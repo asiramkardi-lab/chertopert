@@ -327,7 +327,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     activeTab === 'COMPLEX_ANALYSIS';
 
   return (
-    <aside className="w-full lg:w-[440px] xl:w-[480px] lg:h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
+    <aside className="w-full lg:w-[370px] xl:w-[440px] 2xl:w-[480px] lg:h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
       {/* Sleek 6-Tab Navigation Header */}
       <div className="bg-[#0f172a]/95 border-b border-slate-800 p-2 flex items-center gap-1 overflow-x-auto scrollbar-none">
         {tabs.map(tab => {
@@ -631,7 +631,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         {isPatternInspectorTab && (
           <div className="space-y-3">
             {/* Sub-Inspector Switcher (Flat 3-3-5 / Triangle A-E / Complex W-X-Y) */}
-            <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px]">
               <button
                 type="button"
                 data-testid="flat-pattern-inspector-tab"

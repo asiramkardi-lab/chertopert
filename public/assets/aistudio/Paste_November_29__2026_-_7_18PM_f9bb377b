@@ -1,0 +1,876 @@
+# راهنمای گام‌به‌گام موج‌شماری از تایم‌فریم بالا به پایین (برای پیاده‌سازی LLM)
+
+این سند، **الگوریتم کامل و گام‌به‌گام** موج‌شماری را از تایم‌فریم بالا به پایین ارائه می‌دهد، با در نظر گرفتن **تمام قواعد، شرایط مرزی، و سناریوهای مختلف**. این سند به عنوان **راهنمای اجرایی** برای LLM هنگام پیاده‌سازی موتور موج‌شماری است.
+
+---
+
+## بخش ۱: نمای کلی الگوریتم (High-Level Algorithm)
+
+```
+START
+  │
+  ├── گام ۰: اعتبارسنجی داده ورودی
+  │
+  ├── گام ۱: انتخاب تایم‌فریم بالا (ماهانه/هفتگی)
+  │     └── پیدا کردن کف مطلق
+  │
+  ├── گام ۲: درشت‌موج‌شماری از کف مطلق (تایم بالا)
+  │     └── شناسایی سیکل‌های V (Super Cycle)
+  │
+  ├── گام ۳: رفتن به تایم‌فریم میانی (روزانه)
+  │     └── شناسایی سیکل‌های W (Cycle)
+  │
+  ├── گام ۴: رفتن به تایم‌فریم پایین (۴ ساعته/۱ ساعته)
+  │     └── شناسایی سیکل‌های BOLD (Primary)
+  │
+  ├── گام ۵: رفتن به تایم‌فریم پایین‌تر (ساعتی/۱۵ دقیقه)
+  │     └── شناسایی سیکل‌های SIMPLE (Intermediate)
+  │
+  ├── گام ۶: توقف در درجه ۴ (بورس) / ۱۵ (فارکس)
+  │
+  ├── گام ۷: اعتبارسنجی نهایی (قوانین، هم‌خوانی، Edge Cases)
+  │
+  ├── گام ۸: سناریو بندی (چند سناریو ممکن)
+  │
+  ├── گام ۹: محاسبه PRZ و TMV
+  │
+  ├── گام ۱۰: توصیه ورود و مدیریت ریسک
+  │
+  └── END
+```
+
+---
+
+## گام ۰: اعتبارسنجی داده ورودی
+
+### ۰.۱ بررسی حداقل داده
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 0.1 | `len(candles) < 10` | خطا: `"Insufficient data (min 10 candles)"` | 5 |
+| 0.2 | `len(candles) == 0` | خطا: `"No data"` | 5 |
+| 0.3 | `NaN` در OHLCV | Forward-fill یا خطا | 5 |
+| 0.4 | `timestamp` تکراری | خطا: `"Duplicate timestamps"` | 5 |
+| 0.5 | `open == high == low == close` (همه یکسان) | خطا: `"No price movement"` | 5 |
+| 0.6 | `timestamp` خارج از ترتیب | مرتب‌سازی + هشدار | 5 |
+
+### ۰.۲ تعیین تایم‌فریم شروع
+
+```python
+def select_start_timeframe(candles: list[Candle]) -> str:
+    """انتخاب تایم‌فریم شروع بر اساس طول داده."""
+    days = (candles[-1].timestamp - candles[0].timestamp).days
+    
+    if days < 180:  # < 6 ماه
+        return "daily"  # کف مطلق در روزانه قابل تشخیص است
+    elif days < 365:  # 6 ماه - 1 سال
+        return "weekly"  # از هفتگی شروع کن
+    elif days < 365 * 5:  # 1-5 سال
+        return "weekly"  # از هفتگی شروع کن
+    else:  # > 5 سال
+        return "monthly"  # از ماهانه شروع کن
+```
+
+**قواعد انتخاب تایم‌فریم (از جلسه ۵):**
+- **دیتای < ۶ ماه:** از روزانه شروع کن (کف مطلق قابل تشخیص).
+- **دیتای ۶ ماه - ۵ سال:** از هفتگی شروع کن.
+- **دیتای > ۵ سال:** از ماهانه شروع کن.
+
+### ۰.۳ تعیین حداکثر درجه بر اساس تایم‌فریم
+
+| تایم‌فریم | حداکثر درجه (بورس) | حداکثر درجه (فارکس) | جلسه |
+|-----------|-------------------|---------------------|------|
+| ماهانه | ۲ | ۵ | 3, 5 |
+| هفتگی | ۳ | ۷ | 3, 5 |
+| روزانه | ۴ | ۱۰ | 3, 5 |
+| ۴ ساعته | ۵ | ۱۲ | 3, 5 |
+| ۱ ساعته | ۶ | ۱۵ | 3, 5 |
+| ۱۵ دقیقه | - (بورس) | ۱۵ | 3, 5 |
+
+```python
+MAX_DEGREES = {
+    "monthly": {"stock": 2, "forex": 5},
+    "weekly": {"stock": 3, "forex": 7},
+    "daily": {"stock": 4, "forex": 10},
+    "4h": {"stock": 5, "forex": 12},
+    "1h": {"stock": 6, "forex": 15},
+    "15m": {"stock": 0, "forex": 15},
+}
+
+def get_max_degree(timeframe: str, market: str) -> int:
+    return MAX_DEGREES.get(timeframe, {}).get(market, 0)
+```
+
+---
+
+## گام ۱: پیدا کردن کف مطلق (Absolute Bottom)
+
+### ۱.۱ الگوریتم پیدا کردن کف مطلق
+
+```python
+def find_absolute_bottom(candles: list[Candle]) -> int | None:
+    """پیدا کردن پایین‌ترین نقطه در کل نمودار."""
+    if not candles:
+        return None
+    
+    lowest_idx = min(range(len(candles)), key=lambda i: candles[i].low)
+    return lowest_idx
+```
+
+### ۱.۲ اعتبارسنجی کف مطلق
+
+**قاعده از جلسه ۴:** اگر نمودار از موج ۱ شروع شده و موج ۲ آن را ۱۰۰٪ پوشش دهد → کف مطلق هنوز تشکیل نشده.
+
+```python
+def validate_absolute_bottom(candles: list[Candle], bottom_idx: int) -> tuple[bool, str]:
+    """بررسی اینکه کف مطلق واقعاً تشکیل شده."""
+    if bottom_idx is None or bottom_idx == 0:
+        return False, "No data before bottom; cannot validate"
+    
+    # بررسی: آیا کندل‌های قبل از کف مطلق وجود دارند؟
+    # اگر کف مطلق در ابتدای نمودار است، ممکن است کف واقعی نباشد
+    if bottom_idx < 5:
+        return False, "Bottom too close to start; possible incomplete data"
+    
+    # بررسی: آیا قیمت بعد از کف مطلق، ۱۰۰٪ آن را پوشش داده؟
+    post_bottom = candles[bottom_idx:]
+    if len(post_bottom) > 20:
+        # اگر قیمت به کف مطلق برگشته و آن را شکسته → کف مطلق جدید
+        if min(c.low for c in post_bottom[10:]) < candles[bottom_idx].low:
+            return False, "Bottom broken; new bottom formed"
+    
+    return True, f"Absolute bottom at index {bottom_idx} (low={candles[bottom_idx].low})"
+```
+
+### ۱.۳ شرایط مرزی کف مطلق
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 1.1 | کف مطلق در ابتدای نمودار (index < 5) | خطا: `"Bottom too close to start"` | 4, 5 |
+| 1.2 | کف مطلق توسط کندل بعدی شکسته شده | کف مطلق جدید | 4, 5 |
+| 1.3 | کف مطلق در تایم ماهانه قابل تشخیص نیست | از هفتگی شروع کن | 5 |
+| 1.4 | کف مطلق در تایم روزانه قابل تشخیص است | نیازی به تایم بالاتر نیست | 5 |
+
+---
+
+## گام ۲: درشت‌موج‌شماری از کف مطلق (تایم بالا)
+
+### ۲.۱ الگوریتم درشت‌موج‌شماری
+
+```python
+def coarse_wave_count(
+    candles: list[Candle],
+    bottom_idx: int,
+    max_degree: int
+) -> list[Wave]:
+    """درشت‌موج‌شماری از کف مطلق تا کف معتبر."""
+    # ۱. پیدا کردن پیوت‌ها
+    pivots = find_pivots(candles[bottom_idx:], window=5)
+    
+    # ۲. ساخت کاندیدهای سیکل
+    candidates = build_cycle_candidates(pivots, candles[bottom_idx:])
+    
+    # ۳. اعتبارسنجی هر کاندید
+    valid_cycles = []
+    for cand in candidates:
+        result = validate_cycle(cand)
+        if result.valid or result.alternative:
+            valid_cycles.append(cand)
+    
+    # ۴. انتخاب بهترین کاندید (بیشترین confidence)
+    best = max(valid_cycles, key=lambda c: c.confidence, default=None)
+    
+    return best
+```
+
+### ۲.۲ پیدا کردن پیوت‌ها (Pivot Detection)
+
+```python
+def find_pivots(candles: list[Candle], window: int = 5) -> list[Pivot]:
+    """پیدا کردن نقاط چرخش (high/low) با window متغیر."""
+    pivots = []
+    for i in range(window, len(candles) - window):
+        # High pivot
+        if candles[i].high == max(c.high for c in candles[i-window:i+window+1]):
+            pivots.append(Pivot(index=i, type="high", price=candles[i].high))
+        # Low pivot
+        if candles[i].low == min(c.low for c in candles[i-window:i+window+1]):
+            pivots.append(Pivot(index=i, type="low", price=candles[i].low))
+    return pivots
+```
+
+**انتخاب window بهینه:**
+- **تایم ماهانه:** window = 3
+- **تایم هفتگی:** window = 4
+- **تایم روزانه:** window = 5
+- **تایم ۴ ساعته:** window = 6
+- **تایم ۱ ساعته:** window = 8
+
+### ۲.۳ ساخت کاندیدهای سیکل
+
+```python
+def build_cycle_candidates(pivots: list[Pivot], candles: list[Candle]) -> list[Cycle]:
+    """ساخت کاندیدهای سیکل از پیوت‌ها."""
+    candidates = []
+    
+    # سیکل ایده‌آل: ۸ پیوت (۵ موج صعودی + ۳ موج نزولی)
+    for i in range(len(pivots) - 7):
+        wave_points = pivots[i:i+8]
+        if is_alternating(wave_points):  # high-low-high-low...
+            candidates.append(Cycle(points=wave_points, type="ideal"))
+    
+    # سیکل ترمینال: ۸ پیوت با نقض قانون ۳
+    for i in range(len(pivots) - 7):
+        wave_points = pivots[i:i+8]
+        if is_alternating(wave_points) and violates_rule_3(wave_points):
+            candidates.append(Cycle(points=wave_points, type="terminal"))
+    
+    # سیکل آنتی‌سیکل: ۸ پیوت با نقض قانون ۱
+    for i in range(len(pivots) - 7):
+        wave_points = pivots[i:i+8]
+        if is_alternating(wave_points) and violates_rule_1(wave_points):
+            candidates.append(Cycle(points=wave_points, type="anti_cycle"))
+    
+    return candidates
+```
+
+### ۲.۴ اعتبارسنجی سیکل (ترتیب اولویت)
+
+```python
+def validate_cycle(cycle: Cycle) -> ValidationResult:
+    """اعتبارسنجی سیکل با ترتیب اولویت."""
+    waves = cycle.to_waves()
+    
+    # اولویت ۱: سیکل ایده‌آل
+    if validate_ideal_cycle(waves).valid:
+        return ValidationResult(valid=True, type="ideal", confidence=0.9)
+    
+    # اولویت ۲: الگوی قطر
+    if validate_diagonal(waves).valid:
+        return ValidationResult(valid=True, type="diagonal", confidence=0.8)
+    
+    # اولویت ۳: ترمینال / آنتی‌سیکل
+    if validate_terminal(waves).valid:
+        return ValidationResult(valid=True, type="terminal", confidence=0.8)
+    if validate_anti_cycle(waves).valid:
+        return ValidationResult(valid=True, type="anti_cycle", confidence=0.75)
+    
+    # اولویت ۴: زیگزاگ
+    if validate_zigzag(waves).valid:
+        return ValidationResult(valid=True, type="zigzag", confidence=0.7)
+    
+    # اولویت ۵: فلت
+    if validate_flat(waves).valid:
+        return ValidationResult(valid=True, type="flat", confidence=0.65)
+    
+    # اولویت ۶: مثلث
+    if validate_triangle(waves).valid:
+        return ValidationResult(valid=True, type="triangle", confidence=0.7)
+    
+    # اولویت ۷: ترکیبی
+    if validate_complex(waves).valid:
+        return ValidationResult(valid=True, type="complex", confidence=0.5)
+    
+    return ValidationResult(valid=False, reason="No valid pattern")
+```
+
+### ۲.۵ شرایط مرزی درشت‌موج‌شماری
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 2.1 | کمبود پیوت (کمتر از ۸) | خطا: `"Insufficient pivots"` | 2 |
+| 2.2 | پیوت‌های غیرمتناوب (high-high) | خطا: `"Non-alternating pivots"` | 2 |
+| 2.3 | سیکل ایده‌آل ممکن نیست + قطر ممکن | قطر (اولویت ۲) | 6, 9 |
+| 2.4 | سیکل ایده‌آل + ترمینال هر دو ممکن | سیکل ایده‌آل (اولویت ۱) | 4 |
+| 2.5 | هیچ الگوی ساده ممکن نیست | ترکیبی (اولویت ۷) | 16 |
+| 2.6 | نقض قانون ۳ + موج ۵ کوتاه | ترمینال | 6 |
+| 2.7 | نقض قانون ۳ + موج ۵ بلند | آنتی‌ترمینال | 6 |
+| 2.8 | نقض قانون ۱ + ساختار ۳-۵ | آنتی‌سیکل | 6 |
+
+---
+
+## گام ۳: رفتن به تایم‌فریم میانی (روزانه)
+
+### ۳.۱ الگوریتم انتقال به تایم پایین‌تر
+
+```python
+def refine_to_lower_timeframe(
+    candles_high_tf: list[Candle],
+    candles_low_tf: list[Candle],
+    cycles_high_tf: list[Cycle]
+) -> list[Cycle]:
+    """پالایش سیکل‌ها با تایم‌فریم پایین‌تر."""
+    refined = []
+    
+    for high_cycle in cycles_high_tf:
+        # برای هر موج اصلی در سیکل بالا، ساختار درونی را در تایم پایین بررسی کن
+        for wave in high_cycle.main_waves:  # 1, 3, 5, A, C
+            internal = detect_internal_structure(
+                candles_low_tf, wave.start_idx, wave.end_idx
+            )
+            
+            if internal is None:
+                # شتابدار → فرض ۵ موجی
+                wave.is_impulsive = True
+                wave.internal_structure = 5
+            elif internal.count == 5:
+                wave.internal_structure = 5
+                wave.sub_waves = internal.waves
+            elif internal.count == 3:
+                # نقض ساختار (موج اصلی با ۳ موج)
+                wave.warning = f"Wave {wave.label} has 3 sub-waves; possible mislabel"
+                # بررسی الگوی جایگزین
+                if validate_diagonal_internal(internal).valid:
+                    wave.pattern = "diagonal"
+                else:
+                    wave.valid = False
+        
+        if high_cycle.valid:
+            refined.append(high_cycle)
+    
+    return refined
+```
+
+### ۳.۲ شرایط مرزی انتقال تایم‌فریم
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 3.1 | موج اصلی در تایم بالا شتابدار | در تایم پایین ساختار ۵ موجی → فرکتالی؛ بدون ساختار → شتابدار (فرض ۵) | 3, 5 |
+| 3.2 | موج اصلی در تایم بالا ۵ موجی | در تایم پایین ۵ موجی → تأیید | 3 |
+| 3.3 | موج اصلی در تایم بالا ۳ موجی | شمارش اشتباه → بازشمارش | 3 |
+| 3.4 | موج اصلاحی در تایم بالا ۵ موجی | آنتی‌سیکل یا ترکیبی | 3, 6 |
+| 3.5 | موج شتابدار + ساختار ۵ موجی در تایم پایین | فرکتالی (نه شتابدار) | 5 |
+| 3.6 | موج شتابدار + بدون ساختار در تایم پایین | شتابدار (فرض ۵) | 5 |
+
+---
+
+## گام ۴: رفتن به تایم‌فریم پایین (۴ ساعته/۱ ساعته)
+
+### ۴.۱ الگوریتم تکراری
+
+```python
+def iterative_refinement(
+    candles_by_tf: dict[str, list[Candle]],
+    cycles: list[Cycle],
+    current_degree: int,
+    max_degree: int
+) -> list[Cycle]:
+    """پالایش تکراری تا رسیدن به درجه ۴."""
+    if current_degree >= max_degree:
+        return cycles  # توقف
+    
+    # انتقال به تایم پایین‌تر
+    next_tf = get_next_timeframe(current_degree)
+    
+    for cycle in cycles:
+        cycle.sub_cycles = refine_cycle(
+            candles_by_tf[next_tf], cycle
+        )
+    
+    return iterative_refinement(
+        candles_by_tf, cycles, current_degree + 1, max_degree
+    )
+```
+
+### ۴.۲ شرایط مرزی تایم‌فریم پایین
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 4.1 | رسیدن به درجه ۴ (بورس) | توقف شمارش | 3, 5 |
+| 4.2 | رسیدن به درجه ۱۵ (فارکس) | توقف شمارش | 3 |
+| 4.3 | کمبود داده در تایم پایین | توقف در درجه فعلی | 5 |
+| 4.4 | قیمت از سقف درجه ۴ فراتر رفته | ارتقاء لیبل‌ها | 3, 5 |
+
+---
+
+## گام ۵: توقف در درجه ۴ (بورس) / ۱۵ (فارکس)
+
+### ۵.۱ قانون توقف
+
+```python
+def should_stop_counting(current_degree: int, timeframe: str, market: str) -> bool:
+    """بررسی توقف شمارش در درجه مجاز."""
+    max_deg = get_max_degree(timeframe, market)
+    return current_degree >= max_deg
+```
+
+### ۵.۲ ارتقاء لیبل‌ها
+
+```python
+def promote_degrees(cycles: list[Cycle]) -> list[Cycle]:
+    """ارتقاء لیبل‌ها وقتی درجه ۴ تمام شود."""
+    DEGREE_ORDER = ["SIMPLE", "BOLD", "W", "V"]
+    
+    for cycle in cycles:
+        for wave in cycle.waves:
+            current_idx = DEGREE_ORDER.index(wave.degree)
+            new_idx = min(current_idx + 1, len(DEGREE_ORDER) - 1)
+            wave.degree = DEGREE_ORDER[new_idx]
+    
+    return cycles
+```
+
+### ۵.۳ شرایط مرزی توقف
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 5.1 | رسیدن به درجه ۴ (بورس) | توقف + ارتقاء | 3, 5 |
+| 5.2 | رسیدن به درجه ۱۵ (فارکس) | توقف | 3 |
+| 5.3 | قیمت از سقف درجه ۴ فراتر رفته | ارتقاء (V→W، W→BOLD، BOLD→SIMPLE، SIMPLE حذف) | 3, 5 |
+| 5.4 | درجه ۵ در بورس | نباید شمارش شود | 3, 5 |
+
+---
+
+## گام ۶: اعتبارسنجی نهایی
+
+### ۶.۱ چک‌لیست اعتبارسنجی
+
+```python
+def final_validation(cycles: list[Cycle], context: dict) -> ValidationReport:
+    """اعتبارسنجی نهایی همه قواعد."""
+    report = ValidationReport()
+    
+    for cycle in cycles:
+        # ۱. قوانین بنیادین
+        report.add(validate_rule_1(cycle))
+        report.add(validate_rule_2(cycle))
+        report.add(validate_rule_3(cycle))
+        
+        # ۲. فرکتال
+        report.add(validate_fractal(cycle))
+        
+        # ۳. هم‌خوانی درجات
+        report.add(validate_degree_consistency(cycle))
+        
+        # ۴. آخرین موج
+        report.add(validate_last_wave_no_correction(cycle))
+        
+        # ۵. Edge Cases
+        report.add(validate_edge_cases(cycle, context))
+    
+    return report
+```
+
+### ۶.۲ جدول اعتبارسنجی نهایی
+
+| # | قاعده | منبع | جلسه |
+|---|-------|------|------|
+| 6.1 | موج ۲ < ۱۰۰٪ موج ۱ | قانون ۱ | 4 |
+| 6.2 | موج ۳ کوتاه‌ترین نباشد | قانون ۲ | 4 |
+| 6.3 | موج ۴ وارد محدوده ۱ نشود | قانون ۳ | 4 |
+| 6.4 | موج اصلی ۵ موجی | فرکتال | 3 |
+| 6.5 | موج اصلاحی ۳ موجی | فرکتال | 3 |
+| 6.6 | هم‌خوانی درجات | حرکت‌شناسی | 5 |
+| 6.7 | آخرین موج روند، اصلاح ندارد | قانون | 3 |
+| 6.8 | کف مطلق تشکیل شده | کف مطلق | 4, 5 |
+| 6.9 | زیر درجه ۴ نشمار | محدودیت | 3, 5 |
+| 6.10 | X-Wave ≥ ۳ کندل | ترکیبی | 16 |
+
+---
+
+## گام ۷: سناریو بندی (چند سناریو ممکن)
+
+### ۷.۱ الگوریتم تولید سناریو
+
+```python
+def generate_scenarios(cycles: list[Cycle]) -> list[Scenario]:
+    """تولید سناریوهای ممکن برای آینده."""
+    scenarios = []
+    
+    # سناریو ۱: ادامه روند اصلی (ادامه صعود)
+    if cycles[-1].type in ["ideal", "terminal", "diagonal"]:
+        scenarios.append(Scenario(
+            name="uptrend_continuation",
+            description="Uptrend resumes after correction",
+            probability=0.6,
+            target=compute_tmv(cycles[-1]),
+            stop=compute_stop_loss(cycles[-1])
+        ))
+    
+    # سناریو ۲: ریزش (شروع روند نزولی)
+    if cycles[-1].wave_5.is_extended:
+        scenarios.append(Scenario(
+            name="downtrend_start",
+            description="Sharp reversal after extended wave 5",
+            probability=0.4,
+            target=compute_abc_target(cycles[-1]),
+            stop=compute_stop_loss(cycles[-1])
+        ))
+    
+    # سناریو ۳: رنج (خنثی)
+    scenarios.append(Scenario(
+        name="range_bound",
+        description="Sideways movement; wait for breakout",
+        probability=0.3,
+        target=None,
+        stop=None
+    ))
+    
+    return scenarios
+```
+
+### ۷.۲ جدول سناریوهای ممکن
+
+| # | سناریو | شرایط | احتمال | جلسه |
+|---|-------|-------|--------|------|
+| 7.1 | ادامه صعود | سیکل ایده‌آل + موج ۵ کوتاه | ۶۰٪ | 6 |
+| 7.2 | ریزش | کشیدگی موج ۵ | ۴۰٪ | 18 |
+| 7.3 | رنج | موج ۴ پیچیده | ۳۰٪ | 12 |
+| 7.4 | W2 vs A | ساختار ۵-۳-۵ + ۶۱.۸٪ → W2 | ۸۵٪ | 11 |
+| 7.5 | W2 vs A | ساختار ۳-۳ + ۳۸.۲٪ → A | ۸۰٪ | 11 |
+| 7.6 | ترمینال | نقض قانون ۳ + موج ۵ کوتاه | ۹۰٪ | 6 |
+| 7.7 | آنتی‌سیکل | نقض قانون ۱ + ساختار ۳-۵ | ۸۰٪ | 6 |
+
+### ۷.۳ شرایط مرزی سناریو بندی
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 7.1 | دو سناریو (W2 و A) | خرید پله‌ای | 11 |
+| 7.2 | W2 قطعی (۵-۳-۵ + ۶۱.۸٪) | خرید تک‌پله‌ای | 11 |
+| 7.3 | A قطعی (۳-۳ + ۳۸.۲٪) | خرید نکن | 11 |
+| 7.4 | سناریو مبهم + حمایت قوی | W2 (اعتبار بیشتر) | 11 |
+| 7.5 | سناریو مبهم + مقاومت قوی | A (اعتبار بیشتر) | 11 |
+
+---
+
+## گام ۸: محاسبه PRZ و TMV
+
+### ۸.۱ محاسبه PRZ
+
+```python
+def compute_prz(wave: Wave, fib_level: float) -> PRZ:
+    """محاسبه محدوده پرپتانسیل چرخش."""
+    if wave.direction == "up":
+        start = wave.end_price - wave.length * fib_level
+        end = wave.end_price - wave.length * (fib_level - 0.05)
+    else:
+        start = wave.end_price + wave.length * (fib_level - 0.05)
+        end = wave.end_price + wave.length * fib_level
+    
+    return PRZ(
+        start=start, end=end,
+        level=fib_level,
+        confidence=get_prz_confidence(fib_level)
+    )
+```
+
+### ۸.۲ محاسبه TMV
+
+```python
+def compute_tmv(wave1: Wave, wave2: Wave) -> TMV:
+    """محاسبه هدف حرکت موج ۳."""
+    x = wave1.start_price
+    y = wave1.end_price
+    z = wave2.end_price
+    
+    direction = "up" if y > x else "down"
+    sign = 1 if direction == "up" else -1
+    length = abs(y - x)
+    
+    return TMV(
+        prime=y,
+        ideal=z + sign * length * 1.0,
+        alternate=z + sign * length * 1.618,
+        direction=direction
+    )
+```
+
+### ۸.۳ جدول PRZ و TMV
+
+| # | مفهوم | فرمول | جلسه |
+|---|-------|-------|------|
+| 8.1 | PRZ موج ۲ | ۶۱.۸٪ یا ۷۸.۶٪ رتریسمنت موج ۱ | 7 |
+| 8.2 | PRZ موج ۴ | ۳۸.۲٪ یا ۵۰٪ رتریسمنت موج ۳ | 7 |
+| 8.3 | TMV Prime | سقف/کف موج ۱ | 8 |
+| 8.4 | TMV Ideal | ۱۰۰٪ پروجکشن | 8 |
+| 8.5 | TMV Alternate | ۱۶۱.۸٪ پروجکشن | 8 |
+| 8.6 | کشیدگی موج ۳ | TMV موج ۵ = ۶۱.۸٪ | 18 |
+| 8.7 | کشیدگی موج ۵ | TMV موج ۵ = ۲۶۱.۸٪ | 18 |
+
+---
+
+## گام ۹: توصیه ورود و مدیریت ریسک
+
+### ۹.۱ الگوریتم توصیه ورود
+
+```python
+def recommend_entry(cycles: list[Cycle], scenarios: list[Scenario]) -> EntryRecommendation:
+    """توصیه ورود بر اساس سناریوها."""
+    primary = max(scenarios, key=lambda s: s.probability)
+    
+    if primary.name == "uptrend_continuation":
+        # ورود در شروع موج ۳
+        return EntryRecommendation(
+            action="buy",
+            zone="start_wave_3",
+            entry_price=cycles[-1].wave_2.end_price,
+            stop_loss=cycles[-1].wave_2.end_price * 0.98,
+            targets=[
+                cycles[-1].tmv.prime,
+                cycles[-1].tmv.ideal,
+                cycles[-1].tmv.alternate
+            ],
+            risk="low"
+        )
+    
+    elif primary.name == "downtrend_start":
+        return EntryRecommendation(
+            action="sell",
+            zone="start_wave_A",
+            entry_price=cycles[-1].wave_5.end_price,
+            stop_loss=cycles[-1].wave_5.end_price * 1.02,
+            targets=[
+                cycles[-1].wave_4.start_price,
+                cycles[-1].wave_3.end_price
+            ],
+            risk="medium"
+        )
+    
+    else:  # range_bound
+        return EntryRecommendation(
+            action="wait",
+            zone="none",
+            entry_price=None,
+            stop_loss=None,
+            targets=[],
+            risk="high"
+        )
+```
+
+### ۹.۲ جدول توصیه ورود
+
+| # | سناریو | ورود | استاپ | هدف | ریسک | جلسه |
+|---|-------|------|-------|-----|------|------|
+| 9.1 | W2 تأیید | ۶۱.۸٪ | زیر موج ۲ | TMV Ideal | کم | 11 |
+| 9.2 | W2 احتمالی | ۶۱.۸٪ + ۷۸.۶٪ (پله‌ای) | زیر موج ۲ | TMV Ideal | متوسط | 11 |
+| 9.3 | A تأیید | نخر | - | - | - | 11 |
+| 9.4 | شروع موج ۳ | شروع موج ۳ | زیر موج ۲ | TMV Alternate | کم | 11 |
+| 9.5 | کشیدگی موج ۵ | سیو سود فوری | - | - | - | 18 |
+| 9.6 | ترمینال | سیو سود فوری | - | - | - | 6 |
+| 9.7 | قطر پایانی | سیو سود فوری | - | - | - | 9 |
+
+### ۹.۳ شرایط مرزی توصیه ورود
+
+| # | شرایط | اقدام | جلسه |
+|---|-------|-------|------|
+| 9.1 | رتریسمنت < ۵۰٪ | ورود نکن | 11 |
+| 9.2 | رتریسمنت = ۶۱.۸٪ + سیگنال | ورود | 11 |
+| 9.3 | رتریسمنت = ۷۸.۶٪ + سیگنال | ورود (با شتاب‌گیری) | 11 |
+| 9.4 | ۶۱.۸٪ بدون سیگنال | صبر | 11 |
+| 9.5 | عبور از ۶۱.۸٪ به ۷۸.۶٪ | صبر برای ۷۸.۶٪ | 11 |
+| 9.6 | پول‌بک به ۵۰٪ | Fallback ورود | 11 |
+| 9.7 | A قطعی | ورود نکن | 11 |
+| 9.8 | کشیدگی موج ۵ | سیو سود | 18 |
+
+---
+
+## گام ۱۰: مدیریت ریسک
+
+### ۱۰.۱ الگوریتم Trailing Stop
+
+```python
+def update_trailing_stop(
+    current_price: float,
+    entry_price: float,
+    tmv: TMV,
+    extension: str | None
+) -> StopRecommendation:
+    """به‌روزرسانی استاپ بر اساس TMV hit."""
+    if extension == "wave_5":
+        return StopRecommendation(
+            action="immediate_profit_taking",
+            stop_price=current_price,
+            reason="Wave 5 extension: reversal imminent"
+        )
+    
+    if current_price >= tmv.alternate:
+        return StopRecommendation(
+            action="trail_high",
+            stop_price=current_price * 0.95,
+            reason="Alternate hit; lock 5% profit"
+        )
+    elif current_price >= tmv.ideal:
+        return StopRecommendation(
+            action="trail_mid",
+            stop_price=current_price * 0.93,
+            reason="Ideal hit; lock 7% profit"
+        )
+    elif current_price >= tmv.prime:
+        return StopRecommendation(
+            action="trail_low",
+            stop_price=current_price * 0.90,
+            reason="Prime hit; lock 10% profit"
+        )
+    
+    return StopRecommendation(
+        action="initial_stop",
+        stop_price=entry_price * 0.95,
+        reason="No TMV hit yet; initial stop"
+    )
+```
+
+### ۱۰.۲ جدول Trailing Stop
+
+| # | شرایط | استاپ | جلسه |
+|---|-------|-------|------|
+| 10.1 | TMV Prime hit | ۱۰٪ زیر قیمت فعلی | 18 |
+| 10.2 | TMV Ideal hit | ۷٪ زیر قیمت فعلی | 18 |
+| 10.3 | TMV Alternate hit | ۵٪ زیر قیمت فعلی | 18 |
+| 10.4 | کشیدگی موج ۵ | سیو سود فوری | 18 |
+| 10.5 | کشیدگی موج ۳ | Trailing Stop فعال | 18 |
+| 10.6 | بدون Trailing Stop | ریسک بالا | 19 |
+
+---
+
+## جدول خلاصه: ترتیب اجرای گام‌ها
+
+| گام | عنوان | خروجی | جلسات مرجع |
+|-----|-------|-------|-----------|
+| ۰ | اعتبارسنجی داده | تایم‌فریم شروع + حداکثر درجه | 3, 5 |
+| ۱ | کف مطلق | ایندکس کف مطلق | 4, 5 |
+| ۲ | درشت‌موج‌شماری | سیکل‌های V | 2, 4, 6, 9, 16 |
+| ۳ | تایم میانی | سیکل‌های W | 3, 5 |
+| ۴ | تایم پایین | سیکل‌های BOLD | 3, 5 |
+| ۵ | توقف | توقف در درجه ۴ | 3, 5 |
+| ۶ | اعتبارسنجی | گزارش نهایی | 4, 6 |
+| ۷ | سناریو بندی | ۳+ سناریو | 11 |
+| ۸ | PRZ/TMV | محدوده‌های هدف | 7, 8, 18 |
+| ۹ | توصیه ورود | ورود/صبر/فروش | 11 |
+| ۱۰ | مدیریت ریسک | Trailing Stop | 18, 19 |
+
+---
+
+## شبه‌کد کامل الگوریتم
+
+```python
+def full_wave_counting_pipeline(
+    candles_by_tf: dict[str, list[Candle]],
+    market: str = "stock"
+) -> WaveCountingResult:
+    """خط لوله کامل موج‌شماری از بالا به پایین."""
+    
+    # گام ۰: اعتبارسنجی
+    validation = validate_input_data(candles_by_tf)
+    if not validation.valid:
+        return WaveCountingResult(error=validation.error)
+    
+    start_tf = select_start_timeframe(candles_by_tf["daily"])
+    max_degree = get_max_degree(start_tf, market)
+    
+    # گام ۱: کف مطلق
+    bottom_idx = find_absolute_bottom(candles_by_tf[start_tf])
+    if bottom_idx is None:
+        return WaveCountingResult(error="No absolute bottom")
+    
+    bottom_valid, bottom_msg = validate_absolute_bottom(
+        candles_by_tf[start_tf], bottom_idx
+    )
+    if not bottom_valid:
+        return WaveCountingResult(error=bottom_msg)
+    
+    # گام ۲: درشت‌موج‌شماری
+    cycles_v = coarse_wave_count(
+        candles_by_tf[start_tf], bottom_idx, max_degree
+    )
+    if not cycles_v:
+        return WaveCountingResult(error="No valid cycles found")
+    
+    # گام ۳-۴: پالایش تکراری
+    current_tf = start_tf
+    current_degree = 1
+    cycles = cycles_v
+    
+    while current_degree < max_degree:
+        next_tf = get_next_timeframe(current_tf)
+        if next_tf not in candles_by_tf:
+            break
+        
+        cycles = refine_to_lower_timeframe(
+            candles_by_tf[current_tf],
+            candles_by_tf[next_tf],
+            cycles
+        )
+        
+        current_tf = next_tf
+        current_degree += 1
+    
+    # گام ۵: توقف
+    if current_degree >= max_degree:
+        cycles = promote_degrees(cycles)
+    
+    # گام ۶: اعتبارسنجی نهایی
+    validation_report = final_validation(cycles, {
+        "market": market,
+        "timeframe": current_tf,
+        "degree": current_degree
+    })
+    
+    # گام ۷: سناریو بندی
+    scenarios = generate_scenarios(cycles)
+    
+    # گام ۸: PRZ/TMV
+    prz_list = [compute_prz(w, 0.618) for w in cycles[-1].corrective_waves]
+    tmv = compute_tmv(cycles[-1].wave_1, cycles[-1].wave_2)
+    
+    # گام ۹: توصیه ورود
+    entry = recommend_entry(cycles, scenarios)
+    
+    # گام ۱۰: مدیریت ریسک
+    stop = update_trailing_stop(
+        current_price=candles_by_tf[current_tf][-1].close,
+        entry_price=entry.entry_price or 0,
+        tmv=tmv,
+        extension=cycles[-1].wave_5.extension
+    )
+    
+    return WaveCountingResult(
+        cycles=cycles,
+        validation=validation_report,
+        scenarios=scenarios,
+        prz=prz_list,
+        tmv=tmv,
+        entry=entry,
+        stop=stop,
+        bottom_idx=bottom_idx,
+        start_tf=start_tf,
+        final_tf=current_tf,
+        final_degree=current_degree
+    )
+```
+
+---
+
+## نکات کلیدی برای LLM
+
+1. **ترتیب اولویت:** همیشه از ساده‌ترین الگو شروع کن (ایده‌آل → قطر → ترمینال → زیگزاگ → فلت → مثلث → ترکیبی).
+2. **توقف در درجه ۴:** در بورس، زیر درجه ۴ نشمار.
+3. **کف مطلق:** اگر کف مطلق تشکیل نشده → شمارش نکن.
+4. **فرض ساختار:** موج شتابدار → فرض ۵ (اصلی) یا ۳ (اصلاحی).
+5. **هم‌خوانی درجات:** موج ۲ و ۴ باید اندازه مشابه داشته باشند (نسبت < ۱۰).
+6. **سناریو بندی:** همیشه ۲-۳ سناریو ممکن در نظر بگیر.
+7. **PRZ و TMV:** PRZ = محدوده چرخش؛ TMV = هدف حرکت.
+8. **ورود:** رتریسمنت ≥ ۵۰٪ + سیگنال.
+9. **مدیریت ریسک:** Trailing Stop بر اساس TMV hit.
+10. **Edge Cases:** همه شرایط مرزی از سند قبلی را چک کن.
+
+---
+
+## جدول جامع: نگاشت گام‌ها به جلسات
+
+| گام | جلسات مرتبط | مفاهیم کلیدی |
+|-----|-------------|--------------|
+| ۰ | 1, 3, 5 | اعتبارسنجی، انتخاب تایم‌فریم، محدودیت درجه |
+| ۱ | 4, 5 | کف مطلق، کف معتبر |
+| ۲ | 2, 4, 6, 9, 16 | سیکل ایده‌آل، قوانین، ترمینال، قطر، ترکیبی |
+| ۳ | 3, 5 | فرکتال، هم‌خوانی درجات |
+| ۴ | 3, 5 | فرکتال، درجه امواج |
+| ۵ | 3, 5 | توقف در درجه ۴، ارتقاء لیبل‌ها |
+| ۶ | 4, 6, 9 | قوانین، ترمینال، قطر |
+| ۷ | 11 | سناریو بندی W2 vs A |
+| ۸ | 7, 8, 18 | فیبوناچی، TMV، کشیدگی |
+| ۹ | 11 | ستاپ ورود، خرید پله‌ای |
+| ۱۰ | 18, 19 | Trailing Stop، مدیریت ریسک |
+
+---
+
+این سند **راهنمای اجرایی کامل** برای LLM است تا موج‌شماری را از تایم‌فریم بالا به پایین با در نظر گرفتن **تمام قواعد، شرایط مرزی، و سناریوهای مختلف** پیاده‌سازی کند.

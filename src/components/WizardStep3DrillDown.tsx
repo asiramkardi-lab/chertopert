@@ -677,10 +677,10 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         )}
 
         {/* 5 Clean Navigation Sub-Tabs */}
-        <div className="grid grid-cols-5 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px]">
+        <div className="flex items-center gap-1 overflow-x-auto scrollbar-none sm:grid sm:grid-cols-5 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px]">
           <button
             onClick={() => setSubTab('SCENARIOS')}
-            className={`py-1.5 rounded-md font-semibold transition-colors ${
+            className={`py-1.5 px-2.5 sm:px-1 rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
               subTab === 'SCENARIOS' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -691,7 +691,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               setSubTab('LEGS');
               onHoverScenario?.(null);
             }}
-            className={`py-1.5 rounded-md font-semibold transition-colors ${
+            className={`py-1.5 px-2.5 sm:px-1 rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
               subTab === 'LEGS' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -702,7 +702,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               setSubTab('TARGETS');
               onHoverLeg?.(null);
             }}
-            className={`py-1.5 rounded-md font-semibold transition-colors ${
+            className={`py-1.5 px-2.5 sm:px-1 rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
               subTab === 'TARGETS' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -714,7 +714,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               onHoverScenario?.(null);
               onHoverLeg?.(null);
             }}
-            className={`py-1.5 rounded-md font-semibold transition-colors ${
+            className={`py-1.5 px-2.5 sm:px-1 rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
               subTab === 'EDIT' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -726,7 +726,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               onHoverScenario?.(null);
               onHoverLeg?.(null);
             }}
-            className={`py-1.5 rounded-md font-semibold transition-colors ${
+            className={`py-1.5 px-2.5 sm:px-1 rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
               subTab === 'RULES' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
             }`}
           >

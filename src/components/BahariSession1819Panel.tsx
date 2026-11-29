@@ -109,7 +109,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
 
   // Live Session 19 calculations
   const waveTraits = useMemo(
-    () => PatternEngines.analyzeSession19WaveCharacteristics(scenario, candles),
+    () => PatternEngines.analyzeWaveCharacteristics(scenario, candles),
     [scenario, candles]
   );
 

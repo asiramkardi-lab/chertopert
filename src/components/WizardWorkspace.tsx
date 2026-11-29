@@ -19,10 +19,14 @@ import {
 } from '../types/elliott';
 import {
   MarketAssetConfig,
-  generateAllTimeframesForAsset,
-  generateRealisticCandles,
   getLowerTimeframe
 } from '../data/sampleMarketData';
+import {
+  useLiveMultiTfAsset,
+  useLiveWindowCandles,
+  getRealOrFallbackCandles,
+  fetchLiveWindowCandles
+} from '../data/marketDataService';
 import {
   FractalEngine,
   getDegreeForTimeframe,
@@ -89,10 +93,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
 }) => {
   const initialDraft = savedDraftByAsset?.[asset.id] || null;
 
-  // Full multi-TF candles for current asset
-  const dataByTf = useMemo(() => {
-    return generateAllTimeframesForAsset(asset.id, asset.timeframes);
-  }, [asset.id, asset.timeframes]);
+  // Full real multi-TF candles for current asset
+  const { dataByTf, isLive: isLiveMarketData } = useLiveMultiTfAsset(asset);
 
   const boundaryReport: TimeframeBoundaryReport = useMemo(() => {
     return FractalEngine.evaluateTimeframeBoundaries(asset.marketType, asset.timeframes, dataByTf);
@@ -153,6 +155,28 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const prevResetDepsRef = React.useRef({ assetId: asset.id, resetSignal });
   const savedDraftByAssetRef = React.useRef(savedDraftByAsset);
   savedDraftByAssetRef.current = savedDraftByAsset;
+  const userCustomBottomRef = React.useRef<boolean>(Boolean(initialDraft?.absoluteBottom));
+  const syncedLiveAssetRef = React.useRef<string>(isLiveMarketData && !initialDraft ? asset.id : '');
+
+  // Auto-snap Step 1 bottom & timeframe bounds once live real candles arrive (if not overridden by user/draft)
+  useEffect(() => {
+    if (!isLiveMarketData) return;
+    if (syncedLiveAssetRef.current === asset.id) return;
+    syncedLiveAssetRef.current = asset.id;
+
+    const hasDraft = Boolean(savedDraftByAssetRef.current?.[asset.id]);
+    if (hasDraft || step !== 1 || userCustomBottomRef.current) return;
+
+    const highTF = boundaryReport.highestValidTF;
+    const lowTF = boundaryReport.lowestValidTF;
+    const realHighCandles = dataByTf[highTF] || [];
+    setConfirmedHighestTF(highTF);
+    setConfirmedLowestTF(lowTF);
+    setPreviewTF(highTF);
+    if (realHighCandles.length > 0) {
+      setAbsoluteBottom(findAutoAbsoluteBottom(realHighCandles));
+    }
+  }, [isLiveMarketData, asset.id, step, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
 
   // Hydrate or reset wizard ONLY when asset changes or resetSignal explicitly increments
   useEffect(() => {
@@ -162,9 +186,13 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     }
     const isExplicitReset = prev.resetSignal !== resetSignal;
     prevResetDepsRef.current = { assetId: asset.id, resetSignal };
+    if (isExplicitReset) {
+      syncedLiveAssetRef.current = '';
+    }
 
     const nextDraft = !isExplicitReset ? savedDraftByAssetRef.current?.[asset.id] : null;
     if (nextDraft) {
+      userCustomBottomRef.current = true;
       setStep(nextDraft.step);
       setConfirmedHighestTF(nextDraft.confirmedHighestTF);
       setConfirmedLowestTF(nextDraft.confirmedLowestTF);
@@ -187,6 +215,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       return;
     }
 
+    userCustomBottomRef.current = false;
+    syncedLiveAssetRef.current = isLiveMarketData ? asset.id : '';
     const highTF = boundaryReport.highestValidTF;
     const lowTF = boundaryReport.lowestValidTF;
     const initialHighCandles = dataByTf[highTF] || [];
@@ -209,7 +239,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setHighlightedLegIndex(null);
     setShowPRZ(true);
     setShowTMV(true);
-  }, [asset.id, resetSignal, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
+  }, [asset.id, resetSignal, isLiveMarketData, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
 
   const onDraftChangeRef = React.useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
@@ -263,16 +293,19 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setAbsoluteBottom(findAutoAbsoluteBottom(candles));
   };
 
-  // Lower TF corresponding candles for Step 1 inspection
+  // Lower TF corresponding candles for Step 1 inspection (fetches real historical lower-TF bars on demand)
   const lowerTfForStep1 = getLowerTimeframe(confirmedHighestTF);
-  const step1LowerWindowCandles = useMemo(() => {
-    if (!lowerTfForStep1 || highestTfCandles.length === 0) return [];
+  const step1WindowRange = useMemo(() => {
+    if (!isInspectingLowerWindow || !lowerTfForStep1 || highestTfCandles.length === 0) return null;
     const endTs = highestTfCandles[highestTfCandles.length - 1].timestamp;
-    return generateRealisticCandles(asset.id, lowerTfForStep1, 70, {
-      startTs: absoluteBottom.timestamp,
-      endTs
-    });
-  }, [asset.id, lowerTfForStep1, highestTfCandles, absoluteBottom.timestamp]);
+    return { startTs: absoluteBottom.timestamp, endTs };
+  }, [isInspectingLowerWindow, lowerTfForStep1, highestTfCandles, absoluteBottom.timestamp]);
+
+  const step1LowerWindowCandles = useLiveWindowCandles(
+    asset,
+    isInspectingLowerWindow ? lowerTfForStep1 : null,
+    step1WindowRange
+  );
 
   // Proceed Step 1 -> Step 2: Generate all macro scenarios from confirmedHighestTF & absoluteBottom
   const handleProceedToStep2 = useCallback(() => {
@@ -450,57 +483,60 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       const nextStack = baseDrillStack ? [...baseDrillStack, drillCtx] : [...drillStack, drillCtx];
 
       if (!subScenariosByKey[key]) {
-        const legCandles = generateRealisticCandles(asset.id, targetTF, 72, {
+        const buildAlignedSubs = (legCandles: Candle[]) => {
+          const { startIdx, endIdx } = resolveWindowCandleBounds(
+            legCandles,
+            drillCtx.startTimestamp,
+            drillCtx.endTimestamp
+          );
+
+          const rawGenerated = RulesEngine.generateCandidateScenarios(
+            legCandles,
+            targetTF,
+            targetDegree,
+            startIdx,
+            role,
+            direction,
+            parentNodeId,
+            legLabel,
+            endIdx
+          );
+
+          return rawGenerated.map(sc => {
+            const aligned = alignSubwaveToParentInterval(
+              sc.vertices,
+              startIdx,
+              endIdx,
+              legCandles,
+              vStart.price,
+              vEnd.price
+            );
+            const val = RulesEngine.validateStructure(
+              sc.patternType,
+              aligned,
+              sc.direction,
+              role,
+              legLabel,
+              legCandles
+            );
+            return {
+              ...sc,
+              vertices: aligned,
+              validityScore: val.validityScore,
+              idealnessScore: val.idealnessScore,
+              confidenceScore: val.confidenceScore,
+              invalidationPrice: val.invalidationPrice,
+              targets: val.targets,
+              rulesResults: val.rules
+            };
+          });
+        };
+
+        const initialLegCandles = getRealOrFallbackCandles(asset.id, targetTF, 120, {
           startTs: drillCtx.startTimestamp,
           endTs: drillCtx.endTimestamp
         });
-
-        const { startIdx, endIdx } = resolveWindowCandleBounds(
-          legCandles,
-          drillCtx.startTimestamp,
-          drillCtx.endTimestamp
-        );
-
-        const rawGenerated = RulesEngine.generateCandidateScenarios(
-          legCandles,
-          targetTF,
-          targetDegree,
-          startIdx,
-          role,
-          direction,
-          parentNodeId,
-          legLabel,
-          endIdx
-        );
-
-        const generated = rawGenerated.map(sc => {
-          const aligned = alignSubwaveToParentInterval(
-            sc.vertices,
-            startIdx,
-            endIdx,
-            legCandles,
-            vStart.price,
-            vEnd.price
-          );
-          const val = RulesEngine.validateStructure(
-            sc.patternType,
-            aligned,
-            sc.direction,
-            role,
-            legLabel,
-            legCandles
-          );
-          return {
-            ...sc,
-            vertices: aligned,
-            validityScore: val.validityScore,
-            idealnessScore: val.idealnessScore,
-            confidenceScore: val.confidenceScore,
-            invalidationPrice: val.invalidationPrice,
-            targets: val.targets,
-            rulesResults: val.rules
-          };
-        });
+        const generated = buildAlignedSubs(initialLegCandles);
 
         setSubScenariosByKey(prev => ({ ...prev, [key]: generated }));
         if (generated[0]) {
@@ -508,6 +544,21 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           setOverlayIds(prev => Array.from(new Set([...prev, ...generated.slice(0, 2).map(s => s.id)])));
         }
         syncChildrenInTree(parentNodeId, generated, drillCtx, nextStack);
+
+        // Fetch exact remote historical window candles if needed and re-align AI scenarios if untouched
+        void fetchLiveWindowCandles(asset, targetTF, {
+          startTs: drillCtx.startTimestamp,
+          endTs: drillCtx.endTimestamp
+        }).then(remoteCandles => {
+          if (!remoteCandles || remoteCandles.length < 2) return;
+          setSubScenariosByKey(prev => {
+            const curr = prev[key];
+            if (!curr || curr.some(s => s.source !== 'AI')) return prev;
+            const refined = buildAlignedSubs(remoteCandles);
+            syncChildrenInTree(parentNodeId, refined, drillCtx, nextStack);
+            return { ...prev, [key]: refined };
+          });
+        });
       }
 
       setDrillStack(nextStack);
@@ -515,8 +566,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       setInteractionMode('EDIT');
     },
     [
-      asset.id,
-      asset.maxAllowedDegree,
+      asset,
       confirmedLowestTF,
       boundaryReport.recommendedTFs,
       subScenariosByKey,
@@ -618,6 +668,20 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     };
   }, [isInspectingLowerWindow, lowerTfForStep1, previewTF, absoluteBottom.price]);
 
+  const activeDrillWindowRange = useMemo(
+    () =>
+      step === 3 && currentDrill
+        ? { startTs: currentDrill.startTimestamp, endTs: currentDrill.endTimestamp }
+        : null,
+    [step, currentDrill]
+  );
+
+  const step3LiveDrillCandles = useLiveWindowCandles(
+    asset,
+    step === 3 && currentDrill ? currentDrill.targetTimeframe : null,
+    activeDrillWindowRange
+  );
+
   const activeChartCandles: Candle[] = useMemo(() => {
     if (step === 1) {
       if (isInspectingLowerWindow && lowerTfForStep1) {
@@ -630,10 +694,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     }
     // Step 3
     if (currentDrill) {
-      return generateRealisticCandles(asset.id, currentDrill.targetTimeframe, 72, {
-        startTs: currentDrill.startTimestamp,
-        endTs: currentDrill.endTimestamp
-      });
+      return step3LiveDrillCandles;
     }
     return highestTfCandles;
   }, [
@@ -645,7 +706,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     previewTF,
     highestTfCandles,
     currentDrill,
-    asset.id
+    step3LiveDrillCandles
   ]);
 
   // Active Scenario for ChartStudio
@@ -987,7 +1048,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           const branchLabel = prefixPath ? `${prefixPath} › ${node.waveLabel}` : `${node.waveLabel} (${node.timeframe})`;
           const branchCandles =
             node.drillStackPath && node.drillStackPath.length > 0
-              ? generateRealisticCandles(asset.id, node.timeframe, 72, {
+              ? getRealOrFallbackCandles(asset.id, node.timeframe, 120, {
                   startTs: node.startTimestamp,
                   endTs: node.endTimestamp
                 })
@@ -1162,9 +1223,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   ];
 
   return (
-    <div className="flex-1 flex flex-col gap-2.5 lg:overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col gap-2 lg:overflow-hidden">
       {/* Sleek 3-Step Horizontal Stepper Strip */}
-      <div className="bg-[#0b1120] border border-slate-800 rounded-xl px-3 sm:px-4 py-2 flex items-center justify-between gap-4 shrink-0">
+      <div className="bg-[#0b1120] border border-slate-800 rounded-xl px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto scrollbar-none">
           {wizardSteps.map((ws, idx) => {
             const Icon = ws.icon;
@@ -1253,15 +1314,15 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       </div>
 
       {/* Main Split Workspace: Chart on RIGHT (first in RTL), Step Controls on LEFT (second in RTL) */}
-      <div className="flex-1 flex flex-col lg:flex-row gap-3 lg:overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 lg:overflow-hidden">
         {/* RIGHT: Interactive Candlestick Chart */}
         <section
-          className={`flex-1 flex-col min-w-0 ${
+          className={`flex-1 min-h-0 flex-col min-w-0 ${
             wizardMobileView === 'PANEL'
               ? 'hidden lg:flex lg:h-full'
               : wizardMobileView === 'CHART'
-              ? 'flex h-[76vh] min-h-[440px] lg:h-full'
-              : 'flex h-[58vh] min-h-[380px] lg:h-full'
+              ? 'flex h-[calc(100dvh-11rem)] min-h-[400px] lg:h-full'
+              : 'flex h-[60dvh] min-h-[360px] sm:h-[62dvh] sm:min-h-[420px] lg:h-full'
           }`}
         >
           <ChartStudio
@@ -1292,6 +1353,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             onUpdateAbsoluteBottom={
               step === 1
                 ? v => {
+                    userCustomBottomRef.current = true;
                     setAbsoluteBottom(v);
                   }
                 : undefined
@@ -1342,7 +1404,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
 
         {/* LEFT: Step-Specific Sleek Sidebar */}
         <aside
-          className={`w-full lg:w-[440px] xl:w-[480px] lg:h-full flex-col bg-[#0b1120] border border-slate-800 rounded-xl overflow-hidden shrink-0 ${
+          className={`w-full lg:w-[370px] xl:w-[440px] 2xl:w-[480px] lg:h-full min-h-0 flex-col bg-[#0b1120] border border-slate-800 rounded-xl overflow-hidden shrink-0 ${
             wizardMobileView === 'CHART' ? 'hidden lg:flex' : 'flex'
           }`}
         >
@@ -1367,10 +1429,14 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               onTogglePickBottom={() =>
                 setInteractionMode(prev => (prev === 'PICK_BOTTOM' ? 'EDIT' : 'PICK_BOTTOM'))
               }
-              onResetAutoBottom={() => setAbsoluteBottom(findAutoAbsoluteBottom(highestTfCandles))}
+              onResetAutoBottom={() => {
+                userCustomBottomRef.current = false;
+                setAbsoluteBottom(findAutoAbsoluteBottom(highestTfCandles));
+              }}
               onSelectStartCandleIndex={idx => {
                 const c = highestTfCandles[idx];
                 if (!c) return;
+                userCustomBottomRef.current = true;
                 setAbsoluteBottom({
                   label: '0 (کف مطلق)',
                   candleIndex: idx,

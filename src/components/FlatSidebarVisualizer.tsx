@@ -353,7 +353,7 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
 
       {/* B/A & C/B Live Ratio + Detected Sub-Type Summary Strip */}
       <div className="px-3.5 py-2 bg-slate-950/60 space-y-1.5 text-[10.5px]">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div>
             <div className="text-slate-400 text-[9.5px]">اصلاح B به A</div>
             <div

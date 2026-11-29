@@ -82,6 +82,20 @@ export function mapAssetToTradingViewSymbol(assetId: string, fallbackSymbol?: st
         displayNameFa: 'بیت‌کوین / تتر (Binance)',
         exchangeLabel: 'BINANCE'
       };
+    case 'ETHUSDT':
+      return {
+        tvSymbol: 'BINANCE:ETHUSDT',
+        isNativeOnTradingView: true,
+        displayNameFa: 'اتریوم / تتر (Binance)',
+        exchangeLabel: 'BINANCE'
+      };
+    case 'SOLUSDT':
+      return {
+        tvSymbol: 'BINANCE:SOLUSDT',
+        isNativeOnTradingView: true,
+        displayNameFa: 'سولانا / تتر (Binance)',
+        exchangeLabel: 'BINANCE'
+      };
     case 'XAUUSD':
       return {
         tvSymbol: 'OANDA:XAUUSD',
@@ -89,29 +103,53 @@ export function mapAssetToTradingViewSymbol(assetId: string, fallbackSymbol?: st
         displayNameFa: 'انس جهانی طلا (XAU/USD)',
         exchangeLabel: 'OANDA'
       };
+    case 'EURUSD':
+      return {
+        tvSymbol: 'OANDA:EURUSD',
+        isNativeOnTradingView: true,
+        displayNameFa: 'یورو / دلار (EUR/USD)',
+        exchangeLabel: 'OANDA'
+      };
     case 'TSE_SHAPNA':
       return {
         tvSymbol: 'BINANCE:BTCUSDT',
         isNativeOnTradingView: false,
-        displayNameFa: 'شپنا (بورس تهران - فید محلی)',
+        displayNameFa: 'شپنا (بورس تهران - TSETMC)',
         exchangeLabel: 'TSE'
       };
     case 'TSE_ZOB':
       return {
         tvSymbol: 'BINANCE:BTCUSDT',
         isNativeOnTradingView: false,
-        displayNameFa: 'ذوب‌آهن (بورس تهران - فید محلی)',
+        displayNameFa: 'ذوب‌آهن (بورس تهران - TSETMC)',
         exchangeLabel: 'TSE'
       };
     case 'TSE_FARS':
       return {
         tvSymbol: 'BINANCE:BTCUSDT',
         isNativeOnTradingView: false,
-        displayNameFa: 'فارس (بورس تهران - فید محلی)',
+        displayNameFa: 'فارس (بورس تهران - TSETMC)',
         exchangeLabel: 'TSE'
       };
     default: {
       const clean = (fallbackSymbol || assetId || 'BINANCE:BTCUSDT').replace(/\s+/g, '').toUpperCase();
+      if (clean.includes('TSE') || clean.startsWith('TSE_INS_')) {
+        return {
+          tvSymbol: 'BINANCE:BTCUSDT',
+          isNativeOnTradingView: false,
+          displayNameFa: fallbackSymbol || assetId,
+          exchangeLabel: 'TSE'
+        };
+      }
+      if (clean.endsWith('USDT') && !clean.includes(':')) {
+        const pair = clean.replace('BINANCE_', '').replace('/', '');
+        return {
+          tvSymbol: `BINANCE:${pair}`,
+          isNativeOnTradingView: true,
+          displayNameFa: fallbackSymbol || pair,
+          exchangeLabel: 'BINANCE'
+        };
+      }
       return {
         tvSymbol: clean.includes(':') ? clean : 'BINANCE:BTCUSDT',
         isNativeOnTradingView: clean.includes(':'),
@@ -120,6 +158,38 @@ export function mapAssetToTradingViewSymbol(assetId: string, fallbackSymbol?: st
       };
     }
   }
+}
+
+export function getPriceFormatForCandles(
+  candles: Candle[],
+  assetSymbol?: string
+): { precision: number; minMove: number } {
+  const isTse = Boolean(assetSymbol && (assetSymbol.includes('TSE') || assetSymbol.includes('بورس')));
+  const sample = candles.length > 0 ? candles[candles.length - 1].close : 100;
+  const abs = Math.abs(sample);
+
+  if (isTse && abs >= 50) {
+    return { precision: 0, minMove: 1 };
+  }
+  if (abs >= 10000) {
+    return { precision: 1, minMove: 0.1 };
+  }
+  if (abs >= 100) {
+    return { precision: 2, minMove: 0.01 };
+  }
+  if (abs >= 1) {
+    return { precision: 4, minMove: 0.0001 };
+  }
+  if (abs >= 0.01) {
+    return { precision: 5, minMove: 0.00001 };
+  }
+  return { precision: 6, minMove: 0.000001 };
+}
+
+export function roundByPrecision(val: number, precision: number): number {
+  if (!Number.isFinite(val)) return 0;
+  const factor = Math.pow(10, Math.max(0, Math.min(8, precision)));
+  return Math.round(val * factor) / factor;
 }
 
 /**
@@ -149,6 +219,7 @@ export function mapTimeframeToTradingViewInterval(timeframe: string): string {
  */
 export function toHeikinAshi(candles: Candle[]): Candle[] {
   if (candles.length === 0) return [];
+  const { precision } = getPriceFormatForCandles(candles);
   const result: Candle[] = [];
   let prevOpen = (candles[0].open + candles[0].close) / 2;
   let prevClose = (candles[0].open + candles[0].high + candles[0].low + candles[0].close) / 4;
@@ -161,10 +232,10 @@ export function toHeikinAshi(candles: Candle[]): Candle[] {
     const haLow = Math.min(c.low, haOpen, haClose);
     result.push({
       ...c,
-      open: Math.round(haOpen * 100) / 100,
-      high: Math.round(haHigh * 100) / 100,
-      low: Math.round(haLow * 100) / 100,
-      close: Math.round(haClose * 100) / 100
+      open: roundByPrecision(haOpen, precision),
+      high: roundByPrecision(haHigh, precision),
+      low: roundByPrecision(haLow, precision),
+      close: roundByPrecision(haClose, precision)
     });
     prevOpen = haOpen;
     prevClose = haClose;
@@ -414,14 +485,22 @@ export function formatScalePrice(
   mode: PriceScaleMode,
   percentBaseline: number = 1
 ): string {
+  if (!Number.isFinite(price)) return '0';
   if (mode === 'PERCENT') {
     const base = Math.max(1e-6, Math.abs(percentBaseline));
     const pct = ((price - base) / base) * 100;
     return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
   }
-  if (Math.abs(price) >= 1000) return Math.round(price).toLocaleString('en-US');
-  if (Math.abs(price) >= 10) return price.toFixed(1);
-  return price.toFixed(2);
+  const abs = Math.abs(price);
+  if (abs >= 5000) return Math.round(price).toLocaleString('en-US');
+  if (abs >= 100) {
+    const hasFrac = Math.abs(price - Math.round(price)) > 0.005;
+    return hasFrac ? price.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 }) : Math.round(price).toLocaleString('en-US');
+  }
+  if (abs >= 10) return price.toFixed(2);
+  if (abs >= 0.5) return price.toFixed(4);
+  if (abs >= 0.01) return price.toFixed(5);
+  return price.toFixed(6);
 }
 
 /**

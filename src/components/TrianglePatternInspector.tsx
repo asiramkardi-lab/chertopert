@@ -359,7 +359,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             >
               <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
               <span>
-                پرچم حذف مثلث نامعتبر (isInvalidTriangle):{' '}
+                مثلث نامعتبر (خارج از جایگاه مجاز):{' '}
                 {validationResult.invalidTriangleReasonFa ||
                   'مثلث در موج ۱، ۳ یا ۵ قرار دارد یا ساختار درونی ۳-۳-۳-۳-۳ نیست.'}
               </span>
@@ -397,7 +397,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
       {/* Primary KPI Grid */}
       <div className="px-3.5 py-2.5 bg-slate-950/60 space-y-2 text-[10.5px]">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div>
             <div className="text-slate-400 text-[9.5px]">نوع مثلث و خطوط روند</div>
             <div
@@ -412,9 +412,9 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
               {validationResult.isParallelRectangle
                 ? 'موازی: مستطیل (نامعتبر)'
                 : validationResult.isExpanding
-                ? 'واگرا: گستشی (Expanding)'
+                ? 'واگرا (انبساطی)'
                 : validationResult.trendlinesConverge && validationResult.isContracting
-                ? 'همگرا: مانع (Contracting)'
+                ? 'همگرا (انقباضی)'
                 : 'نامعتبر'}
             </div>
           </div>
@@ -436,7 +436,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-800/70">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-slate-800/70">
           <div>
             <div className="text-slate-400 text-[9.5px]">هم‌راستایی خلاف روند</div>
             <div
@@ -496,7 +496,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
         {/* Session 15 Advanced Dimensions Row: Directional/Scope, 50% Retrace + Timing Box, Entry Risk */}
         <div
           data-testid="triangle-inspector-session15-metrics"
-          className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-800/70"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-slate-800/70"
         >
           <div>
             <div className="text-slate-400 text-[9.5px]">جهت / محدود یا نامحدود</div>

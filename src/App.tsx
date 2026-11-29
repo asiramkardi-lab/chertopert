@@ -31,7 +31,15 @@ import {
   relabelVerticesForDegree,
   DEGREE_CONFIGS
 } from './engine/fractalEngine';
-import { SUPPORTED_ASSETS, generateRealisticCandles, generateAllTimeframesForAsset } from './data/sampleMarketData';
+import { SUPPORTED_ASSETS, MarketAssetConfig } from './data/sampleMarketData';
+import {
+  useLiveMultiTfAsset,
+  useLiveWindowCandles,
+  getRealOrFallbackCandles,
+  fetchLiveWindowCandles,
+  searchRemoteMarketAssets,
+  registerCustomMarketAsset
+} from './data/marketDataService';
 import {
   loadDraft,
   saveDraft,
@@ -53,7 +61,9 @@ import {
   FileCode2,
   RotateCcw,
   ArchiveRestore,
-  X
+  X,
+  Search,
+  RefreshCw
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'STUDIO' | 'SDD';
@@ -104,17 +114,34 @@ export default function App() {
   const [studioHoveredLegIndex, setStudioHoveredLegIndex] = useState<number | null>(null);
   const [studioMobileView, setStudioMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('SPLIT');
 
+  const [customAssets, setCustomAssets] = useState<MarketAssetConfig[]>([]);
+  const [symbolSearchOpen, setSymbolSearchOpen] = useState<boolean>(false);
+  const [symbolSearchQuery, setSymbolSearchQuery] = useState<string>('');
+  const [symbolSearchResults, setSymbolSearchResults] = useState<MarketAssetConfig[]>([]);
+  const [symbolSearchLoading, setSymbolSearchLoading] = useState<boolean>(false);
+
+  const allAvailableAssets = useMemo(() => {
+    const map = new Map<string, MarketAssetConfig>();
+    for (const a of SUPPORTED_ASSETS) map.set(a.id, a);
+    for (const a of customAssets) map.set(a.id, a);
+    return Array.from(map.values());
+  }, [customAssets]);
+
   const currentAsset = useMemo(() => {
-    return SUPPORTED_ASSETS.find(a => a.id === selectedAssetId) || SUPPORTED_ASSETS[0];
-  }, [selectedAssetId]);
+    return allAvailableAssets.find(a => a.id === selectedAssetId) || SUPPORTED_ASSETS[0];
+  }, [allAvailableAssets, selectedAssetId]);
+
+  const {
+    dataByTf: multiTfData,
+    isLoading: isMarketLoading,
+    isLive: isLiveMarketData,
+    sourceLabel: liveSourceLabel,
+    refresh: refreshMarketData
+  } = useLiveMultiTfAsset(currentAsset);
 
   const candles = useMemo(() => {
-    return generateRealisticCandles(selectedAssetId, selectedTimeframe, 80);
-  }, [selectedAssetId, selectedTimeframe]);
-
-  const multiTfData = useMemo(() => {
-    return generateAllTimeframesForAsset(selectedAssetId, currentAsset.timeframes);
-  }, [selectedAssetId, currentAsset.timeframes]);
+    return multiTfData[selectedTimeframe] || multiTfData['1D'] || [];
+  }, [multiTfData, selectedTimeframe]);
 
   const boundaryReport = useMemo(() => {
     return FractalEngine.evaluateTimeframeBoundaries(
@@ -123,6 +150,30 @@ export default function App() {
       multiTfData
     );
   }, [currentAsset, multiTfData]);
+
+  useEffect(() => {
+    if (!symbolSearchOpen) return;
+    const trimmed = symbolSearchQuery.trim();
+    if (!trimmed) {
+      setSymbolSearchResults([]);
+      return;
+    }
+    let cancelled = false;
+    setSymbolSearchLoading(true);
+    const timer = window.setTimeout(() => {
+      void searchRemoteMarketAssets(trimmed)
+        .then(res => {
+          if (!cancelled) setSymbolSearchResults(res);
+        })
+        .finally(() => {
+          if (!cancelled) setSymbolSearchLoading(false);
+        });
+    }, 280);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [symbolSearchOpen, symbolSearchQuery]);
 
   // Free Studio scenarios generated dynamically when asset or TF changes
   const buildStudioScenarios = useCallback((assetCandles: Candle[], tf: string): WaveScenario[] => {
@@ -194,6 +245,7 @@ export default function App() {
   });
   const studioCacheRef = useRef(studioCacheByAssetTf);
   studioCacheRef.current = studioCacheByAssetTf;
+  const lastLiveStudioSyncKeyRef = useRef<string>('');
 
   useEffect(() => {
     const prev = prevStudioAssetTfRef.current;
@@ -222,6 +274,26 @@ export default function App() {
     setStudioActiveSubIdByKey({});
     setHoveredStudioScenarioId(null);
   }, [selectedAssetId, selectedTimeframe, candles, buildStudioScenarios]);
+
+  // Re-run automatic AI discovery cleanly once real live candles arrive for an untouched Studio view
+  useEffect(() => {
+    if (!isLiveMarketData || candles.length < 10) return;
+    const syncKey = `${selectedAssetId}::${selectedTimeframe}::${candles[0]?.timestamp ?? 0}::${
+      candles[candles.length - 1]?.timestamp ?? 0
+    }::${candles.length}`;
+    if (lastLiveStudioSyncKeyRef.current === syncKey) return;
+    lastLiveStudioSyncKeyRef.current = syncKey;
+
+    setScenarios(prev => {
+      const hasUserEdits = prev.some(s => s.source !== 'AI' || s.isLocked);
+      if (hasUserEdits) return prev;
+      const refreshed = buildStudioScenarios(candles, selectedTimeframe);
+      if (refreshed[0]) {
+        setActiveScenarioId(curr => (refreshed.some(r => r.id === curr) ? curr : refreshed[0].id));
+      }
+      return refreshed;
+    });
+  }, [isLiveMarketData, selectedAssetId, selectedTimeframe, candles, buildStudioScenarios]);
 
   // Keep studioCacheByAssetTf synced and persist full Draft Auto-Save (debounced + beforeunload/pagehide flush)
   const currentStudioPayload: StudioDraftPayload = useMemo(
@@ -298,13 +370,24 @@ export default function App() {
   const currentStudioDrill = studioDrillStack.length > 0 ? studioDrillStack[studioDrillStack.length - 1] : null;
   const effectiveTimeframe = currentStudioDrill ? currentStudioDrill.targetTimeframe : selectedTimeframe;
 
+  const activeStudioDrillRange = useMemo(
+    () =>
+      currentStudioDrill
+        ? { startTs: currentStudioDrill.startTimestamp, endTs: currentStudioDrill.endTimestamp }
+        : null,
+    [currentStudioDrill]
+  );
+
+  const liveStudioDrillCandles = useLiveWindowCandles(
+    currentAsset,
+    currentStudioDrill ? currentStudioDrill.targetTimeframe : null,
+    activeStudioDrillRange
+  );
+
   const effectiveCandles = useMemo(() => {
     if (!currentStudioDrill) return candles;
-    return generateRealisticCandles(selectedAssetId, currentStudioDrill.targetTimeframe, 72, {
-      startTs: currentStudioDrill.startTimestamp,
-      endTs: currentStudioDrill.endTimestamp
-    });
-  }, [currentStudioDrill, selectedAssetId, candles]);
+    return liveStudioDrillCandles;
+  }, [currentStudioDrill, candles, liveStudioDrillCandles]);
 
   const effectiveScenarios = useMemo(() => {
     if (!currentStudioDrill) return scenarios;
@@ -357,55 +440,70 @@ export default function App() {
       const key = `${parentPrefix}__${parentSc.id}__${legIndex}__${targetTF}`;
 
       if (!studioSubScenariosByKey[key]) {
-        const legCandles = generateRealisticCandles(selectedAssetId, targetTF, 72, {
+        const buildAlignedSubList = (legCandles: Candle[]) => {
+          const { startIdx, endIdx } = resolveWindowCandleBounds(legCandles, startTimestamp, endTimestamp);
+          const rawGenerated = RulesEngine.generateCandidateScenarios(
+            legCandles,
+            targetTF,
+            targetDegree,
+            startIdx,
+            role,
+            direction,
+            parentSc.id,
+            waveLabel,
+            endIdx
+          );
+          return rawGenerated.map(sc => {
+            const aligned = alignSubwaveToParentInterval(
+              sc.vertices,
+              startIdx,
+              endIdx,
+              legCandles,
+              vStart.price,
+              vEnd.price
+            );
+            const val = RulesEngine.validateStructure(
+              sc.patternType,
+              aligned,
+              sc.direction,
+              role,
+              waveLabel,
+              legCandles
+            );
+            return {
+              ...sc,
+              vertices: aligned,
+              validityScore: val.validityScore,
+              idealnessScore: val.idealnessScore,
+              confidenceScore: val.confidenceScore,
+              invalidationPrice: val.invalidationPrice,
+              targets: val.targets,
+              rulesResults: val.rules
+            };
+          });
+        };
+
+        const legCandles = getRealOrFallbackCandles(selectedAssetId, targetTF, 120, {
           startTs: startTimestamp,
           endTs: endTimestamp
         });
-        const { startIdx, endIdx } = resolveWindowCandleBounds(legCandles, startTimestamp, endTimestamp);
-
-        const rawGenerated = RulesEngine.generateCandidateScenarios(
-          legCandles,
-          targetTF,
-          targetDegree,
-          startIdx,
-          role,
-          direction,
-          parentSc.id,
-          waveLabel,
-          endIdx
-        );
-        const generated = rawGenerated.map(sc => {
-          const aligned = alignSubwaveToParentInterval(
-            sc.vertices,
-            startIdx,
-            endIdx,
-            legCandles,
-            vStart.price,
-            vEnd.price
-          );
-          const val = RulesEngine.validateStructure(
-            sc.patternType,
-            aligned,
-            sc.direction,
-            role,
-            waveLabel,
-            legCandles
-          );
-          return {
-            ...sc,
-            vertices: aligned,
-            validityScore: val.validityScore,
-            idealnessScore: val.idealnessScore,
-            confidenceScore: val.confidenceScore,
-            invalidationPrice: val.invalidationPrice,
-            targets: val.targets,
-            rulesResults: val.rules
-          };
-        });
+        const generated = buildAlignedSubList(legCandles);
         setStudioSubScenariosByKey(prev => ({ ...prev, [key]: generated }));
         if (generated[0]) {
           setStudioActiveSubIdByKey(prev => ({ ...prev, [key]: generated[0].id }));
         }
+
+        void fetchLiveWindowCandles(currentAsset, targetTF, {
+          startTs: startTimestamp,
+          endTs: endTimestamp
+        }).then(remoteCandles => {
+          if (!remoteCandles || remoteCandles.length < 2) return;
+          setStudioSubScenariosByKey(prev => {
+            const curr = prev[key];
+            if (!curr || curr.some(s => s.source !== 'AI')) return prev;
+            return { ...prev, [key]: buildAlignedSubList(remoteCandles) };
+          });
+        });
       }
 
       setStudioDrillStack(prev => [
@@ -431,7 +529,7 @@ export default function App() {
       effectiveActiveScenario,
       effectiveTimeframe,
       getNextValidLowerTF,
-      currentAsset.maxAllowedDegree,
+      currentAsset,
       currentStudioDrill,
       studioSubScenariosByKey,
       selectedAssetId
@@ -446,52 +544,67 @@ export default function App() {
       const nextDegree = getDegreeForTimeframe(newTf);
 
       if (!studioSubScenariosByKey[nextKey]) {
-        const legCandles = generateRealisticCandles(selectedAssetId, newTf, 72, {
+        const buildSwitchedSubList = (legCandles: Candle[]) => {
+          const { startIdx, endIdx } = resolveWindowCandleBounds(
+            legCandles,
+            currentStudioDrill.startTimestamp,
+            currentStudioDrill.endTimestamp
+          );
+          const rawGenerated = RulesEngine.generateCandidateScenarios(
+            legCandles,
+            newTf,
+            nextDegree,
+            startIdx,
+            currentStudioDrill.role,
+            currentStudioDrill.direction,
+            currentStudioDrill.parentScenarioId,
+            currentStudioDrill.waveLabel,
+            endIdx
+          );
+          return rawGenerated.map(sc => {
+            const aligned = alignSubwaveToParentInterval(sc.vertices, startIdx, endIdx, legCandles);
+            const val = RulesEngine.validateStructure(
+              sc.patternType,
+              aligned,
+              sc.direction,
+              currentStudioDrill.role,
+              currentStudioDrill.waveLabel,
+              legCandles
+            );
+            return {
+              ...sc,
+              vertices: aligned,
+              validityScore: val.validityScore,
+              idealnessScore: val.idealnessScore,
+              confidenceScore: val.confidenceScore,
+              invalidationPrice: val.invalidationPrice,
+              targets: val.targets,
+              rulesResults: val.rules
+            };
+          });
+        };
+
+        const legCandles = getRealOrFallbackCandles(selectedAssetId, newTf, 120, {
           startTs: currentStudioDrill.startTimestamp,
           endTs: currentStudioDrill.endTimestamp
         });
-        const { startIdx, endIdx } = resolveWindowCandleBounds(
-          legCandles,
-          currentStudioDrill.startTimestamp,
-          currentStudioDrill.endTimestamp
-        );
-
-        const rawGenerated = RulesEngine.generateCandidateScenarios(
-          legCandles,
-          newTf,
-          nextDegree,
-          startIdx,
-          currentStudioDrill.role,
-          currentStudioDrill.direction,
-          currentStudioDrill.parentScenarioId,
-          currentStudioDrill.waveLabel,
-          endIdx
-        );
-        const generated = rawGenerated.map(sc => {
-          const aligned = alignSubwaveToParentInterval(sc.vertices, startIdx, endIdx, legCandles);
-          const val = RulesEngine.validateStructure(
-            sc.patternType,
-            aligned,
-            sc.direction,
-            currentStudioDrill.role,
-            currentStudioDrill.waveLabel,
-            legCandles
-          );
-          return {
-            ...sc,
-            vertices: aligned,
-            validityScore: val.validityScore,
-            idealnessScore: val.idealnessScore,
-            confidenceScore: val.confidenceScore,
-            invalidationPrice: val.invalidationPrice,
-            targets: val.targets,
-            rulesResults: val.rules
-          };
-        });
+        const generated = buildSwitchedSubList(legCandles);
         setStudioSubScenariosByKey(prev => ({ ...prev, [nextKey]: generated }));
         if (generated[0]) {
           setStudioActiveSubIdByKey(prev => ({ ...prev, [nextKey]: generated[0].id }));
         }
+
+        void fetchLiveWindowCandles(currentAsset, newTf, {
+          startTs: currentStudioDrill.startTimestamp,
+          endTs: currentStudioDrill.endTimestamp
+        }).then(remoteCandles => {
+          if (!remoteCandles || remoteCandles.length < 2) return;
+          setStudioSubScenariosByKey(prev => {
+            const curr = prev[nextKey];
+            if (!curr || curr.some(s => s.source !== 'AI')) return prev;
+            return { ...prev, [nextKey]: buildSwitchedSubList(remoteCandles) };
+          });
+        });
       }
 
       setStudioDrillStack(prev =>
@@ -503,7 +616,7 @@ export default function App() {
       );
       setStudioInteractionMode('EDIT');
     },
-    [currentStudioDrill, studioSubScenariosByKey, selectedAssetId]
+    [currentAsset, currentStudioDrill, studioSubScenariosByKey, selectedAssetId]
   );
 
   const handleStudioJumpDrillLevel = useCallback((levelIndex: number) => {
@@ -1002,24 +1115,24 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen lg:h-screen w-full bg-[#070b14] text-slate-100 flex flex-col lg:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
+      className="min-h-screen lg:h-screen w-full bg-[#070b14] text-slate-100 flex flex-col overflow-x-hidden lg:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
       dir="rtl"
     >
       {/* Top 3-Zone Header Bar (Responsive across mobile, tablet, desktop) */}
-      <header className="min-h-14 bg-[#0a101f] border-b border-slate-800 px-3 sm:px-4 py-1.5 lg:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4 shrink-0">
+      <header className="min-h-11 sm:min-h-14 bg-[#0a101f] border-b border-slate-800 px-2.5 sm:px-4 py-1 sm:py-1.5 lg:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-4 shrink-0">
         {/* Zone 1: Brand Wordmark */}
         <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
-            <BrainCircuit className="w-4.5 h-4.5 text-white" />
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
+            <BrainCircuit className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
           </div>
-          <span className="text-sm font-black text-white tracking-wide">FEI Studio</span>
+          <span className="text-xs sm:text-sm font-black text-white tracking-wide">FEI Studio</span>
         </div>
 
         {/* Zone 2: Primary Mode Navigation */}
-        <nav className="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 whitespace-nowrap overflow-x-auto scrollbar-none">
+        <nav className="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-0.5 sm:p-1 whitespace-nowrap overflow-x-auto scrollbar-none">
           <button
             onClick={() => setAppMode('WIZARD')}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               appMode === 'WIZARD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -1029,7 +1142,7 @@ export default function App() {
 
           <button
             onClick={() => setAppMode('STUDIO')}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               appMode === 'STUDIO' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -1039,37 +1152,37 @@ export default function App() {
 
           <button
             onClick={() => setAppMode('SDD')}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               appMode === 'SDD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             <FileCode2 className="w-3.5 h-3.5" />
-            <span>مستندات SDD و کدها</span>
+            <span>مستندات SDD</span>
           </button>
         </nav>
 
         {/* Zone 3: 1 Primary Action */}
         <button
           onClick={handleReset}
-          className="order-2 sm:order-3 flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+          className="order-2 sm:order-3 flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] sm:text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
+          <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           <span className="hidden sm:inline">شروع مجدد تحلیل</span>
           <span className="sm:hidden">شروع مجدد</span>
         </button>
       </header>
 
-      {/* Secondary Workspace Context Bar (Asset & Timeframe Controls) */}
+      {/* Secondary Workspace Context Bar (Asset, Live Search & Timeframe Controls) */}
       {appMode !== 'SDD' && (
-        <div className="bg-[#090e1a] border-b border-slate-800/80 px-4 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-xs text-slate-400">نماد تحلیلی:</span>
-            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5">
-              {SUPPORTED_ASSETS.map(asset => (
+        <div className="bg-[#090e1a] border-b border-slate-800/80 px-2.5 sm:px-4 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 shrink-0 relative">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
+            <span className="text-xs text-slate-400 hidden sm:inline">نماد تحلیلی:</span>
+            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none max-w-full">
+              {allAvailableAssets.map(asset => (
                 <button
                   key={asset.id}
                   onClick={() => setSelectedAssetId(asset.id)}
-                  className={`px-3 py-1 text-xs rounded-md font-semibold transition-colors ${
+                  className={`px-2 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     selectedAssetId === asset.id
                       ? 'bg-indigo-600 text-white'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1079,11 +1192,100 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <span className="text-[11px] text-slate-500 hidden md:inline">{currentAsset.descriptionFa}</span>
+
+            {/* Search Any Live Market Symbol (Binance, Global FX/Gold, TSE Tehran) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setSymbolSearchOpen(o => !o)}
+                title="جستجو و افزودن هر نماد واقعی بورس تهران، ارز دیجیتال یا طلا/فارکس"
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  symbolSearchOpen
+                    ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                }`}
+              >
+                <Search className="w-3 h-3" />
+                <span className="hidden sm:inline">جستجوی نماد</span>
+              </button>
+
+              {symbolSearchOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-80 bg-[#0b1326] border border-slate-700 rounded-xl p-2.5 shadow-2xl z-50 space-y-2">
+                  <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                    <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={symbolSearchQuery}
+                      onChange={e => setSymbolSearchQuery(e.target.value)}
+                      placeholder="نام نماد: شپنا، خودرو، ETH، AAPL، EURUSD..."
+                      className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                    />
+                    {symbolSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSymbolSearchQuery('')}
+                        className="text-slate-500 hover:text-slate-300"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-52 overflow-y-auto space-y-1">
+                    {symbolSearchLoading && (
+                      <div className="text-[11px] text-slate-400 py-2 text-center">در حال جستجوی زنده بازار...</div>
+                    )}
+                    {!symbolSearchLoading && symbolSearchQuery.trim() && symbolSearchResults.length === 0 && (
+                      <div className="text-[11px] text-slate-500 py-2 text-center">نمادی یافت نشد.</div>
+                    )}
+                    {symbolSearchResults.map(res => (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onClick={() => {
+                          registerCustomMarketAsset(res);
+                          setCustomAssets(prev => (prev.some(a => a.id === res.id) ? prev : [...prev, res]));
+                          setSelectedAssetId(res.id);
+                          setStudioDrillStack([]);
+                          setSymbolSearchOpen(false);
+                        }}
+                        className="w-full text-right px-2.5 py-1.5 rounded-lg bg-slate-900/70 hover:bg-indigo-600/25 border border-slate-800 hover:border-indigo-500/40 transition-colors flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-100 truncate">{res.symbol}</div>
+                          <div className="text-[10.5px] text-slate-400 truncate">{res.name}</div>
+                        </div>
+                        <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-950 text-cyan-300 border border-slate-800 shrink-0">
+                          {res.marketType === 'TSE_IRAN' ? 'TSE' : res.marketType === 'CRYPTO' ? 'CRYPTO' : 'GLOBAL'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {liveSourceLabel && (
+              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/80 border border-slate-800 text-[10.5px] text-cyan-300/90 font-medium">
+                {liveSourceLabel}
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void refreshMarketData()}
+              disabled={isMarketLoading}
+              title="به‌روزرسانی داده‌های واقعی کندل‌ها"
+              className="p-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-cyan-300 disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isMarketLoading ? 'animate-spin text-cyan-400' : ''}`} />
+            </button>
+
+            <span className="text-[11px] text-slate-500 hidden xl:inline">{currentAsset.descriptionFa}</span>
           </div>
 
           {appMode === 'STUDIO' && (
-            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 font-mono text-xs">
+            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 font-mono text-xs overflow-x-auto scrollbar-none max-w-full">
               {currentAsset.timeframes.map(tf => (
                 <button
                   key={tf}
@@ -1091,7 +1293,7 @@ export default function App() {
                     setStudioDrillStack([]);
                     setSelectedTimeframe(tf);
                   }}
-                  className={`px-2.5 py-1 rounded-md font-bold transition-colors ${
+                  className={`px-2.5 py-1 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors ${
                     effectiveTimeframe === tf
                       ? 'bg-cyan-500 text-slate-950'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1139,7 +1341,7 @@ export default function App() {
 
       {/* Main Content */}
       {appMode === 'WIZARD' && (
-        <main className="flex-1 flex flex-col p-2 sm:p-3 lg:overflow-hidden">
+        <main className="flex-1 min-h-0 flex flex-col p-2 sm:p-3 lg:overflow-hidden">
           <WizardWorkspace
             asset={currentAsset}
             resetSignal={wizardResetCounter}
@@ -1150,7 +1352,7 @@ export default function App() {
       )}
 
       {appMode === 'STUDIO' && (
-        <main className="flex-1 flex flex-col gap-2.5 p-2 sm:p-3 lg:overflow-hidden">
+        <main className="flex-1 min-h-0 flex flex-col gap-2.5 p-2 sm:p-3 lg:overflow-hidden">
           {/* Mobile & Tablet Focused View Switcher */}
           <div className="lg:hidden grid grid-cols-3 gap-1 bg-[#0b1120] border border-slate-800 rounded-xl p-1 text-xs shrink-0">
             <button
@@ -1182,14 +1384,14 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex-1 flex flex-col lg:flex-row gap-3 lg:overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 lg:overflow-hidden">
             <section
-              className={`flex-1 flex-col min-w-0 gap-2 ${
+              className={`flex-1 min-h-0 flex-col min-w-0 gap-2 ${
                 studioMobileView === 'PANEL'
                   ? 'hidden lg:flex lg:h-full'
                   : studioMobileView === 'CHART'
-                  ? 'flex h-[76vh] min-h-[440px] lg:h-full'
-                  : 'flex h-[58vh] min-h-[380px] lg:h-full'
+                  ? 'flex h-[calc(100dvh-10.5rem)] min-h-[400px] lg:h-full'
+                  : 'flex h-[60dvh] min-h-[360px] sm:h-[62dvh] sm:min-h-[420px] lg:h-full'
               }`}
             >
               {scenarioCreationError && (
@@ -1247,7 +1449,7 @@ export default function App() {
               />
             </section>
 
-            <div className={studioMobileView === 'CHART' ? 'hidden lg:flex lg:h-full' : 'flex lg:h-full'}>
+            <div className={studioMobileView === 'CHART' ? 'hidden lg:flex lg:h-full min-h-0 w-full lg:w-auto' : 'flex lg:h-full min-h-0 w-full lg:w-auto'}>
               <SleekSidebar
                 activeScenario={effectiveActiveScenario}
                 scenarios={effectiveScenarios}
@@ -1315,7 +1517,7 @@ export default function App() {
       )}
 
       {appMode === 'SDD' && (
-        <main className="flex-1 overflow-y-auto p-4">
+        <main className="flex-1 overflow-y-auto p-2.5 sm:p-4">
           <div className="max-w-6xl mx-auto">
             <SddAndCodeViewer />
           </div>

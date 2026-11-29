@@ -557,7 +557,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       </div>
 
       {/* Professional 4-Step Interactive Progress Stepper */}
-      <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 grid grid-cols-4 gap-1">
+      <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-1">
         {STEP_LABELS.map(item => {
           const isCurrent = activeStep === item.step;
           const isDisabled = !hasIssues && item.step > 1;

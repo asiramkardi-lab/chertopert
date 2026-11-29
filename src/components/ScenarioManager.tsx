@@ -309,7 +309,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                       <div className="bg-slate-900/80 border border-slate-800/80 rounded-lg px-2 py-1.5">
                         <div className="text-[10px] text-slate-400">موج‌های تاییدشده</div>
                         <div className="font-mono font-bold text-cyan-300 tabular-nums mt-0.5">

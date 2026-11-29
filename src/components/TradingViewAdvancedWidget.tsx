@@ -117,20 +117,21 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
   }, [selectedSymbol, tvInterval, widgetLocale, showSideWatchlist, reloadNonce]);
 
   return (
-    <div className="flex-1 flex flex-col w-full h-full min-h-[460px] bg-[#080d1a] relative overflow-hidden">
+    <div className="flex-1 flex flex-col w-full h-full min-h-[240px] sm:min-h-[380px] bg-[#080d1a] relative overflow-hidden">
       {/* Official TradingView Live Control Strip */}
-      <div className="bg-[#0b1326] border-b border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-        <div className="flex items-center gap-2 flex-wrap">
+      <div className="bg-[#0b1326] border-b border-slate-800 px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
           <button
             type="button"
             onClick={onBackToInteractiveCanvas}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-colors whitespace-nowrap"
           >
             <ArrowRight className="w-3.5 h-3.5" />
-            <span>بازگشت به بوم الیوت + TradingView Canvas</span>
+            <span className="hidden sm:inline">بازگشت به بوم الیوت + TradingView Canvas</span>
+            <span className="sm:hidden">بازگشت به بوم الیوت</span>
           </button>
 
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none max-w-full">
             {PRESET_TV_SYMBOLS.map(preset => (
               <button
                 key={preset.symbol}
@@ -139,7 +140,7 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
                   setSelectedSymbol(preset.symbol);
                   setCustomTickerInput(preset.symbol);
                 }}
-                className={`px-2 py-0.5 rounded-md font-mono text-[10px] transition-colors whitespace-nowrap ${
+                className={`px-2 py-0.5 rounded-md font-mono text-[10px] transition-colors whitespace-nowrap shrink-0 ${
                   selectedSymbol === preset.symbol
                     ? 'bg-cyan-600 text-white font-bold'
                     : 'text-slate-400 hover:text-white'
@@ -151,7 +152,7 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           <form
             onSubmit={e => {
               e.preventDefault();
@@ -166,7 +167,7 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
               onChange={e => setCustomTickerInput(e.target.value)}
               placeholder="BINANCE:ETHUSDT"
               dir="ltr"
-              className="w-36 bg-transparent px-2 py-1 text-[10.5px] font-mono text-slate-200 focus:outline-none"
+              className="w-28 sm:w-36 bg-transparent px-2 py-1 text-[10.5px] font-mono text-slate-200 focus:outline-none"
             />
             <button
               type="submit"

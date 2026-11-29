@@ -136,7 +136,7 @@ export const TopDownPipelineAudit: React.FC<TopDownPipelineAuditProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-6 gap-1">
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1">
               {report.steps.map(st => {
                 const isActive = st.stepNumber === activeStep?.stepNumber;
                 const tone =
@@ -192,6 +192,35 @@ export const TopDownPipelineAudit: React.FC<TopDownPipelineAuditProps> = ({
                     </li>
                   ))}
                 </ul>
+              )}
+
+              {activeStep.stepNumber === 3 && report.coarseCycleAudit && (
+                <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+                  <div>
+                    <div className="text-slate-400">پنجره پیوت</div>
+                    <div className="font-mono font-bold text-cyan-300 tabular-nums">
+                      {report.coarseCycleAudit.windowUsed} کندل ({report.coarseCycleAudit.pivotCount} پیوت)
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">کاندیدهای سیکل</div>
+                    <div className="font-mono font-bold text-white tabular-nums">
+                      {report.coarseCycleAudit.candidateCount} کاندید
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">اولویت برگزیده</div>
+                    <div className="font-mono font-bold text-emerald-300 tabular-nums">
+                      {report.coarseCycleAudit.selectedPriorityRank ? `رده ${report.coarseCycleAudit.selectedPriorityRank}/۷` : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-400">اطمینان ساختار</div>
+                    <div className="font-mono font-bold text-amber-300 tabular-nums">
+                      {Math.round(report.coarseCycleAudit.confidence * 100)}٪
+                    </div>
+                  </div>
+                </div>
               )}
 
               {activeStep.stepNumber === 4 && report.multiTfRefinementSummary && (
@@ -266,6 +295,67 @@ export const TopDownPipelineAudit: React.FC<TopDownPipelineAuditProps> = ({
                       ارتقاء درجه به {DEGREE_CONFIGS[report.promotionOpportunity.toDegree].nameFa}
                     </span>
                   </button>
+                )}
+
+              {activeStep.stepNumber === 7 &&
+                report.finalValidationChecklist &&
+                report.finalValidationChecklist.length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5 text-[10px]">
+                    <div className="flex items-center justify-between gap-2 font-bold text-cyan-300">
+                      <span>چک‌لیست ۲۰گانه اعتبارسنجی نهایی (جدول ۷.۲):</span>
+                      <span className="font-mono text-[9.5px] text-slate-400">
+                        {report.finalValidationChecklist.filter(c => c.passed).length}/{report.finalValidationChecklist.length}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {report.finalValidationChecklist.map(item => (
+                        <div
+                          key={item.id}
+                          className={`px-2 py-1 rounded-lg border flex items-center justify-between gap-2 ${
+                            item.passed
+                              ? 'bg-emerald-950/20 border-emerald-500/25 text-emerald-200'
+                              : 'bg-amber-950/25 border-amber-500/35 text-amber-200'
+                          }`}
+                        >
+                          <span className="truncate">
+                            <span className="font-mono text-slate-400 ml-1">{item.ruleRef}</span>
+                            {item.titleFa}
+                          </span>
+                          <span className="font-mono text-[9.5px] shrink-0">{item.noteFa}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {activeStep.stepNumber === 8 &&
+                report.futureScenarios &&
+                report.futureScenarios.length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5 text-[10px]">
+                    <div className="font-bold text-cyan-300">سناریوهای اولویت‌بندی‌شده آینده (حداکثر ۳ سناریو):</div>
+                    <div className="space-y-1.5">
+                      {report.futureScenarios.slice(0, 3).map((sc, idx) => (
+                        <div
+                          key={sc.id}
+                          className={`px-2.5 py-1.5 rounded-lg border space-y-0.5 ${
+                            idx === 0
+                              ? 'bg-cyan-950/25 border-cyan-500/35 text-cyan-100'
+                              : 'bg-slate-900/60 border-slate-800 text-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 font-bold">
+                            <span className="truncate">{idx + 1}. {sc.labelFa}</span>
+                            <span className="font-mono tabular-nums text-emerald-300 shrink-0">
+                              {sc.probabilityPct}٪
+                            </span>
+                          </div>
+                          <div className="text-[9.5px] text-slate-400">
+                            {sc.conditionFa} ← <span className="text-slate-200">{sc.actionFa}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
 
               {activeStep.stepNumber === 9 &&

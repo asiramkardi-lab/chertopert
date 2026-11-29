@@ -1,7 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { PatternEngines } from '../src/engine/patternEngines';
 import { FractalEngine } from '../src/engine/fractalEngine';
-import { TopDownPipelineEngine } from '../src/engine/topDownPipeline';
+import {
+  TopDownPipelineEngine,
+  selectStartTimeframe,
+  getMaxDegree,
+  findAbsoluteBottom,
+  validateAbsoluteBottom,
+  findOptimalPivots,
+  buildCycleCandidates,
+  validateCycleCandidate,
+  coarseWaveCount
+} from '../src/engine/topDownPipeline';
 import { Candle, WaveScenario, WaveVertex } from '../src/types/elliott';
 
 function makeSeries(
@@ -408,6 +418,177 @@ describe('TopDownPipelineEngine & Edge-Case Boundary Tables (Steps 0-11, Tables 
       expect(FractalEngine.getMaxDegreesForTimeframe('1W', 'TSE_IRAN', true)).toBe(3);
       expect(FractalEngine.getMaxDegreesForTimeframe('1M', 'TSE_IRAN', true)).toBe(2);
       expect(FractalEngine.getMaxDegreesForTimeframe('4H', 'CRYPTO', true)).toBeGreaterThanOrEqual(5);
+    });
+  });
+
+  describe('Step-by-Step Guide (Steps 0-10): Standalone Functions, Boundary Rules & Full End-to-End Execution', () => {
+    it('0.2 & 0.3 & 0.5: selectStartTimeframe, getMaxDegree, and flat-price no-movement detection', () => {
+      expect(selectStartTimeframe(makeSeries(60, 86400_000))).toBe('1D'); // < 6 months
+      expect(selectStartTimeframe(makeSeries(100, 7 * 86400_000))).toBe('1W'); // ~2 years
+      expect(selectStartTimeframe(makeSeries(80, 30 * 86400_000))).toBe('1M'); // ~6.6 years
+
+      expect(getMaxDegree('1M', 'TSE_IRAN')).toBe(2);
+      expect(getMaxDegree('1D', 'TSE_IRAN')).toBe(4);
+      expect(getMaxDegree('15M', 'TSE_IRAN')).toBe(0);
+      expect(getMaxDegree('1H', 'CRYPTO')).toBe(15);
+
+      const flatCandles: Candle[] = Array.from({ length: 20 }, (_, i) => ({
+        time: `f${i}`,
+        timestamp: Date.UTC(2025, 0, 1) + i * 86400_000,
+        open: 100,
+        high: 100,
+        low: 100,
+        close: 100,
+        volume: 500
+      }));
+      const flatReport = TopDownPipelineEngine.run({
+        candles: flatCandles,
+        scenario: makeScenario(flatCandles),
+        timeframe: '1D'
+      });
+      expect(flatReport.steps[0].status).toBe('BLOCKED');
+      expect(flatReport.edgeCasesTriggered.some(e => e.id === 'T1_0_5_NO_MOVEMENT')).toBe(true);
+    });
+
+    it('1.1 & 1.2: findAbsoluteBottom & validateAbsoluteBottom enforce index >= 5 and unbroken post[10..]', () => {
+      const candles = makeSeries(35);
+      // Force absolute bottom at index 2 (< 5) -> invalid boundary 1.1
+      const tooEarly = candles.map((c, idx) => (idx === 2 ? { ...c, low: 10 } : c));
+      const earlyIdx = findAbsoluteBottom(tooEarly, 'BULLISH');
+      expect(earlyIdx).toBe(2);
+      const earlyVal = validateAbsoluteBottom(tooEarly, earlyIdx, 'BULLISH');
+      expect(earlyVal.valid).toBe(false);
+      expect(earlyVal.boundaryCode).toBe('1.1');
+
+      // Valid bottom at index 10 without lower break afterward
+      const validSet = candles.map((c, idx) => (idx === 10 ? { ...c, low: 50 } : { ...c, low: 80 + idx * 0.5 }));
+      const validIdx = findAbsoluteBottom(validSet, 'BULLISH');
+      expect(validIdx).toBe(10);
+      expect(validateAbsoluteBottom(validSet, validIdx, 'BULLISH').valid).toBe(true);
+    });
+
+    it('2.1 - 2.8: findOptimalPivots, buildCycleCandidates, validateCycleCandidate (7-tier priority), and coarseWaveCount', () => {
+      // Construct clean oscillating candle wave series from bottom
+      const baseTs = Date.UTC(2024, 0, 1);
+      const waveTargets = [100, 150, 125, 220, 185, 250, 205, 230, 190];
+      const swingCandles: Candle[] = [];
+      for (let seg = 0; seg < waveTargets.length - 1; seg++) {
+        const steps = 10;
+        for (let k = 0; k < steps; k++) {
+          const p = waveTargets[seg] + ((waveTargets[seg + 1] - waveTargets[seg]) * k) / steps;
+          swingCandles.push({
+            time: `s_${seg}_${k}`,
+            timestamp: baseTs + swingCandles.length * 86400_000,
+            open: p - 0.5,
+            high: p + 1.2,
+            low: p - 1.2,
+            close: p,
+            volume: 1200 + seg * 100
+          });
+        }
+      }
+
+      const { pivots, windowUsed } = findOptimalPivots(swingCandles, '1D');
+      expect(windowUsed).toBe(5);
+      expect(pivots.length).toBeGreaterThanOrEqual(4);
+
+      const { candidates } = buildCycleCandidates(pivots, swingCandles, 'BULLISH');
+      expect(candidates.length).toBeGreaterThan(0);
+
+      // Verify explicit 7-tier priority: Ideal Cycle wins tier 1 (0.95 confidence)
+      const idealCand = {
+        id: 'ideal_test',
+        vertices: [0, 10, 20, 30, 40, 50].map((ci, idx) => ({
+          label: String(idx),
+          price: [100, 160, 125, 235, 195, 270][idx],
+          candleIndex: ci,
+          timestamp: swingCandles[ci].timestamp,
+          isConfirmed: true
+        })),
+        candidateHint: 'ideal' as const,
+        direction: 'BULLISH' as const,
+        isAlternating: true,
+        violatesRule1: false,
+        violatesRule3: false
+      };
+      const idealRes = validateCycleCandidate(idealCand, swingCandles);
+      expect(idealRes.valid).toBe(true);
+      expect(idealRes.priorityTier).toBe(1);
+      expect(idealRes.patternType).toBe('IDEAL_CYCLE');
+      expect(idealRes.confidence).toBe(0.95);
+
+      const coarse = coarseWaveCount(swingCandles, 0, 4, '1D', 'BULLISH');
+      expect(coarse.bestScenario).not.toBeNull();
+      expect(coarse.scenarios.length).toBeGreaterThan(0);
+      expect(coarse.scenarios.length).toBeLessThanOrEqual(3);
+    });
+
+    it('7.6 & 7.10 & 20-rule checklist & executeFullPipeline: validates Table 7.2, Table 1 (0.9/0.10), CB-Wave 3.12 & Ending Diagonal', () => {
+      const candles = makeSeries(90);
+
+      // Verify Table 1 negative prices (0.9) and high < low (0.10) explicit edge cases
+      const invalidOHLC = makeSeries(20).map((c, idx) =>
+        idx === 4 ? { ...c, low: -5 } : idx === 9 ? { ...c, high: c.low - 2 } : c
+      );
+      const badDataRep = TopDownPipelineEngine.run({
+        candles: invalidOHLC,
+        scenario: makeScenario(invalidOHLC),
+        timeframe: '1D'
+      });
+      expect(badDataRep.steps[0].status).toBe('BLOCKED');
+      expect(badDataRep.edgeCasesTriggered.some(e => e.id === 'T1_0_9')).toBe(true);
+      expect(badDataRep.edgeCasesTriggered.some(e => e.id === 'T1_0_10')).toBe(true);
+
+      // Make W4 huge (>= 10x W2 amplitude) AND W5 < W4 & < W3 peak -> triggers 7.6 & CB-Wave 3.12 & 7.11
+      const inconsistentVerts: WaveVertex[] = [
+        { label: '0', candleIndex: 5, price: 100, timestamp: candles[5].timestamp, isConfirmed: true },
+        { label: '1', candleIndex: 15, price: 150, timestamp: candles[15].timestamp, isConfirmed: true },
+        { label: '2', candleIndex: 17, price: 148, timestamp: candles[17].timestamp, isConfirmed: true }, // amp=2
+        { label: '3', candleIndex: 40, price: 240, timestamp: candles[40].timestamp, isConfirmed: true },
+        { label: '4', candleIndex: 70, price: 170, timestamp: candles[70].timestamp, isConfirmed: true }, // amp=70 (35x W2!)
+        { label: '5', candleIndex: 85, price: 220, timestamp: candles[85].timestamp, isConfirmed: true } // amp=50 (<70 W4, <240 W3!)
+      ];
+      const badRatioReport = TopDownPipelineEngine.run({
+        candles,
+        scenario: makeScenario(candles, { vertices: inconsistentVerts }),
+        timeframe: '1D'
+      });
+      expect(badRatioReport.edgeCasesTriggered.some(e => e.id === 'T6_6_6_DEGREE_RATIO')).toBe(true);
+      expect(badRatioReport.edgeCasesTriggered.some(e => e.id === 'T4_3_12_CB_WAVE')).toBe(true);
+      expect(badRatioReport.finalValidationChecklist?.length).toBe(20);
+      expect(badRatioReport.finalValidationChecklist?.find(i => i.ruleRef === '7.6')?.passed).toBe(false);
+      expect(badRatioReport.finalValidationChecklist?.find(i => i.ruleRef === '7.11')?.passed).toBe(false);
+
+      // Ending Diagonal checks (9.4 & 14.5 & sorted <= 3 scenarios)
+      const diagReport = TopDownPipelineEngine.run({
+        candles,
+        scenario: makeScenario(candles, { patternType: 'ENDING_DIAGONAL' }),
+        timeframe: '1D'
+      });
+      expect(diagReport.edgeCasesTriggered.some(e => e.id === 'T10_9_4_ENDING_DIAG')).toBe(true);
+      expect(diagReport.edgeCasesTriggered.some(e => e.id === 'T14_ENDING_DIAG_STOP')).toBe(true);
+      expect(diagReport.futureScenarios.length).toBeGreaterThanOrEqual(2);
+      expect(diagReport.futureScenarios.length).toBeLessThanOrEqual(3);
+      expect(diagReport.futureScenarios[0].probabilityPct).toBeGreaterThanOrEqual(
+        diagReport.futureScenarios[1].probabilityPct
+      );
+
+      // End-to-end execution from raw candlesByTf without passing any pre-built scenario
+      const fullRes = TopDownPipelineEngine.executeFullPipeline({
+        candlesByTf: {
+          '1W': makeSeries(50, 7 * 86400_000),
+          '1D': candles,
+          '4H': makeSeries(80, 4 * 3600_000)
+        },
+        marketType: 'CRYPTO',
+        direction: 'BULLISH'
+      });
+      expect(fullRes.fullPipelineOutput?.primaryScenario).not.toBeNull();
+      expect(fullRes.fullPipelineOutput?.scenarios.length).toBeGreaterThan(0);
+      expect(fullRes.fullPipelineOutput?.scenarios.length).toBeLessThanOrEqual(3);
+      expect(fullRes.coarseCycleAudit).toBeDefined();
+      expect(fullRes.finalValidationChecklist?.length).toBe(20);
+      expect(fullRes.steps.length).toBe(11);
     });
   });
 });

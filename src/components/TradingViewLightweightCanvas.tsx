@@ -37,7 +37,9 @@ import {
   computeBollingerBands,
   computeRSI,
   computeMACD,
-  computeVWAP
+  computeVWAP,
+  getPriceFormatForCandles,
+  roundByPrecision
 } from '../engine/chartToolsEngine';
 
 export interface TradingViewCanvasBridge {
@@ -98,10 +100,11 @@ function normalizeUniqueUtcTimestamps(candles: Candle[]): UTCTimestamp[] {
 }
 
 export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, TradingViewLightweightCanvasProps>(
-  (
-    {
+  (props, ref) => {
+    const {
       candles,
       timeframe,
+      assetSymbol,
       chartStyle,
       scaleMode,
       invertScale,
@@ -120,9 +123,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       onViewportChange,
       onCrosshairChange,
       onEngineAvailabilityChange
-    },
-    ref
-  ) => {
+    } = props;
     const containerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const mainSeriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
@@ -132,6 +133,9 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
     const lastPriceCheckRef = useRef<number | null>(null);
     const samplePriceRef = useRef<number>(candles[candles.length - 1]?.close ?? 100);
     const rafSyncRef = useRef<number>(0);
+    const settleTimerRef = useRef<number>(0);
+    const prevDatasetKeyRef = useRef<string>('');
+    const pricePrecisionRef = useRef<number>(2);
 
     candlesLenRef.current = candles.length;
     samplePriceRef.current = candles[candles.length - 1]?.close ?? 100;
@@ -175,6 +179,10 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         return;
       }
 
+      const initialW = el.clientWidth || 800;
+      const isNarrowInit = initialW < 520;
+      let prevObservedWidth = initialW;
+
       let chart: IChartApi;
       try {
         chart = createChart(el, {
@@ -183,7 +191,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             background: { type: ColorType.Solid, color: '#080d1a' },
             textColor: '#94a3b8',
             fontFamily: "'JetBrains Mono', 'Vazirmatn', sans-serif",
-            fontSize: 11,
+            fontSize: isNarrowInit ? 10 : 11,
             panes: {
               separatorColor: '#1e293b',
               separatorHoverColor: '#38bdf8',
@@ -212,6 +220,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           rightPriceScale: {
             borderColor: '#1e293b',
             autoScale: true,
+            minimumWidth: 52,
             scaleMargins: {
               top: 0.1,
               bottom: 0.14
@@ -219,8 +228,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           },
           timeScale: {
             borderColor: '#1e293b',
-            rightOffset: 8,
-            barSpacing: 9,
+            rightOffset: isNarrowInit ? 3 : 8,
+            barSpacing: isNarrowInit ? 7 : 9,
             minBarSpacing: 2,
             timeVisible: true,
             secondsVisible: false,
@@ -283,8 +292,24 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       };
       chart.subscribeCrosshairMove(handleCrosshair);
 
-      const ro = new ResizeObserver(() => {
-        onViewportChangeRef.current();
+      const ro = new ResizeObserver(entries => {
+        const w = Math.round(entries[0]?.contentRect?.width ?? el.clientWidth);
+        if (w > 0) {
+          const isNarrow = w < 520;
+          chart.applyOptions({
+            layout: { fontSize: isNarrow ? 10 : 11 },
+            timeScale: { rightOffset: isNarrow ? 3 : 8 }
+          });
+          if (prevObservedWidth === 0 || Math.abs(w - prevObservedWidth) > 50) {
+            chart.timeScale().fitContent();
+          }
+          prevObservedWidth = w;
+        } else {
+          prevObservedWidth = 0;
+        }
+        requestAnimationFrame(() => {
+          onViewportChangeRef.current();
+        });
       });
       ro.observe(el);
 
@@ -308,6 +333,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
 
       return () => {
         cancelAnimationFrame(rafSyncRef.current);
+        window.clearTimeout(settleTimerRef.current);
         el.removeEventListener('pointermove', onPointerOrWheel);
         el.removeEventListener('pointerup', onPointerOrWheel);
         el.removeEventListener('wheel', onPointerOrWheel);
@@ -374,6 +400,13 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       const chart = chartRef.current;
       if (!chart) return;
 
+      const datasetKey = `${assetSymbol}::${timeframe}::${candles.length}::${candles[0]?.timestamp ?? 0}::${
+        candles[candles.length - 1]?.timestamp ?? 0
+      }`;
+      const isDatasetChanged = prevDatasetKeyRef.current !== datasetKey;
+      const savedRange = !isDatasetChanged ? chart.timeScale().getVisibleLogicalRange() : null;
+      prevDatasetKeyRef.current = datasetKey;
+
       // Clean old series safely
       if (mainSeriesRef.current) {
         try {
@@ -397,6 +430,14 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         return;
       }
 
+      const dynFormat = getPriceFormatForCandles(displayCandles, assetSymbol);
+      pricePrecisionRef.current = dynFormat.precision;
+      const tvPriceFormat = {
+        type: 'price' as const,
+        precision: dynFormat.precision,
+        minMove: dynFormat.minMove
+      };
+
       // 1. Main Price Series (Pane 0)
       let mainSeries: ISeriesApi<SeriesType>;
       if (chartStyle === 'BARS') {
@@ -405,7 +446,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           {
             upColor: '#10b981',
             downColor: '#f43f5e',
-            thinBars: false
+            thinBars: false,
+            priceFormat: tvPriceFormat
           },
           0
         );
@@ -426,7 +468,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             color: '#22d3ee',
             lineWidth: 2,
             crosshairMarkerVisible: true,
-            crosshairMarkerRadius: 4
+            crosshairMarkerRadius: 4,
+            priceFormat: tvPriceFormat
           },
           0
         );
@@ -444,7 +487,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             lineColor: '#22d3ee',
             topColor: 'rgba(34, 211, 238, 0.32)',
             bottomColor: 'rgba(34, 211, 238, 0.02)',
-            lineWidth: 2
+            lineWidth: 2,
+            priceFormat: tvPriceFormat
           },
           0
         );
@@ -467,7 +511,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             bottomLineColor: '#f43f5e',
             bottomFillColor1: 'rgba(244, 63, 94, 0.03)',
             bottomFillColor2: 'rgba(244, 63, 94, 0.28)',
-            lineWidth: 2
+            lineWidth: 2,
+            priceFormat: tvPriceFormat
           },
           0
         );
@@ -490,7 +535,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             wickUpColor: '#10b981',
             wickDownColor: '#f43f5e',
             borderVisible: true,
-            wickVisible: true
+            wickVisible: true,
+            priceFormat: tvPriceFormat
           },
           0
         );
@@ -546,6 +592,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             lineWidth,
             lineStyle,
             title,
+            priceFormat: tvPriceFormat,
             priceLineVisible: false,
             lastValueVisible: false,
             crosshairMarkerVisible: false
@@ -687,14 +734,24 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         panes[2].setStretchFactor(0.19);
       }
 
-      chart.timeScale().fitContent();
+      if (!isDatasetChanged && savedRange) {
+        chart.timeScale().setVisibleLogicalRange(savedRange);
+      } else {
+        chart.timeScale().fitContent();
+      }
       requestAnimationFrame(() => {
         onViewportChangeRef.current();
       });
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = window.setTimeout(() => {
+        onViewportChangeRef.current();
+      }, 65);
     }, [
       candles,
       displayCandles,
       utcTimes,
+      assetSymbol,
+      timeframe,
       chartStyle,
       showVolume,
       showEMA20,
@@ -733,7 +790,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           const maxIdx = Math.max(0, candlesLenRef.current - 1);
           return {
             candleIndex: Math.max(0, Math.min(maxIdx, Math.round(Number(logical)))),
-            price: Math.round(Number(price) * 100) / 100
+            price: roundByPrecision(Number(price), pricePrecisionRef.current)
           };
         },
         getPlotGeometry: () => {

@@ -121,7 +121,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
         <div
           data-testid="chart-priority-ladder-popover"
           onClick={e => e.stopPropagation()}
-          className="absolute right-0 top-full mt-1.5 z-50 w-72 rounded-xl bg-[#0b1326] border border-slate-700 p-3 shadow-2xl space-y-2 text-[11px]"
+          className="absolute right-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] rounded-xl bg-[#0b1326] border border-slate-700 p-3 shadow-2xl space-y-2 text-[11px]"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-bold text-white border-b border-slate-800 pb-1.5">
             <span>سلسله‌مراتب اولویت شمارش (۱ تا ۷)</span>

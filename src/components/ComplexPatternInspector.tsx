@@ -281,7 +281,7 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
       </div>
 
       {/* Primary KPI Grid (clean hairline surfaces, tabular numerals, zero pills) */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div className="rounded-lg bg-slate-900/70 border border-slate-800/80 p-2.5 space-y-1">
           <div className="text-[10px] text-slate-400">وضعیت ترکیب</div>
           <div className={`font-bold font-mono tabular-nums ${
@@ -327,7 +327,7 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
           <span>هرم اولویت شمارش ۷ سطحی (ساده ← ترکیبی آخرین راه‌حل)</span>
           <span className="font-mono tabular-nums">{report.recommend}</span>
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1">
           {priorityLadder.map(step => {
             const isCurrent = report.priorityRank === step.rank;
             return (

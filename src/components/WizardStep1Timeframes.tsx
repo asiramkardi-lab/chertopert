@@ -183,7 +183,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-[11px] text-slate-400 block">بالاترین تایم‌فریم (شروع کلان)</label>
               <select
@@ -302,7 +302,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
             با انتخاب <strong>کندل شروع</strong> روی نمودار (یا تغییر شماره کندل)، خط <strong className="text-amber-300">افقی کف مطلق</strong> و خط <strong className="text-amber-300">عمودی کندل شروع</strong> هم‌زمان تنظیم می‌شوند.
           </p>
 
-          <div className="grid grid-cols-3 gap-2 text-center bg-slate-950/80 border border-slate-800/80 rounded-lg p-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center bg-slate-950/80 border border-slate-800/80 rounded-lg p-2">
             <div>
               <span className="text-[10px] text-slate-500 block">کندل شروع (عمودی)</span>
               <span className="text-xs font-mono font-bold text-white tabular-nums">

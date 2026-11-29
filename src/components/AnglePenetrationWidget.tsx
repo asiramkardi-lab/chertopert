@@ -302,7 +302,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               <span>مقایسه زاویه امواج (برای بازبینی هر موج کلیک کنید):</span>
               <span className="font-mono tabular-nums">مرجع ایده‌آل: ۴۵°</span>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
               {report.legAngles.slice(-5).map(leg => {
                 const isSelected = focusedLeg?.legIndex === leg.legIndex;
                 const heightPct = Math.min(100, Math.max(14, (leg.absAngleDeg / 84) * 100));

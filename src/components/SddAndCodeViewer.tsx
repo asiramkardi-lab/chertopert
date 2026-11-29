@@ -1251,13 +1251,13 @@ const runAnalysis = async () => {
 `;
 
   return (
-    <div className="bg-[#0b1120] border border-slate-800 rounded-2xl p-5 shadow-2xl flex flex-col gap-4 font-['Vazirmatn',sans-serif]">
+    <div className="bg-[#0b1120] border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-2xl flex flex-col gap-3 sm:gap-4 font-['Vazirmatn',sans-serif]">
       {/* Tab Switcher & Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1 sm:pb-0 sm:flex-wrap flex-1 min-w-0">
           <button
             onClick={() => setActiveTab('CATALOG')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'CATALOG'
                 ? 'bg-gradient-to-r from-cyan-600 to-cyan-500 text-white shadow-lg shadow-cyan-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1269,7 +1269,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION2')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION2'
                 ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1281,7 +1281,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSIONS_3_8')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSIONS_3_8'
                 ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1293,7 +1293,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION11')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION11'
                 ? 'bg-gradient-to-r from-amber-600 to-amber-500 text-white shadow-lg shadow-amber-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1305,7 +1305,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION12')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION12'
                 ? 'bg-gradient-to-r from-amber-600 to-amber-500 text-white shadow-lg shadow-amber-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1317,7 +1317,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION13')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION13'
                 ? 'bg-gradient-to-r from-amber-600 to-amber-500 text-white shadow-lg shadow-amber-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1329,7 +1329,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION14')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION14'
                 ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1341,7 +1341,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION15')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION15'
                 ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1353,7 +1353,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION16')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION16'
                 ? 'bg-gradient-to-r from-violet-600 to-violet-500 text-white shadow-lg shadow-violet-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1365,7 +1365,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION17')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION17'
                 ? 'bg-gradient-to-r from-violet-600 to-indigo-500 text-white shadow-lg shadow-violet-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1377,7 +1377,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION18')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION18'
                 ? 'bg-gradient-to-r from-sky-600 to-cyan-500 text-white shadow-lg shadow-sky-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1389,7 +1389,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSION19')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSION19'
                 ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-lg shadow-emerald-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1401,7 +1401,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SESSIONS_9_19')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SESSIONS_9_19'
                 ? 'bg-gradient-to-r from-emerald-600 to-emerald-500 text-white shadow-lg shadow-emerald-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1413,7 +1413,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('SDD')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'SDD'
                 ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-lg shadow-indigo-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1425,7 +1425,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('FASTAPI')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'FASTAPI'
                 ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-lg shadow-indigo-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -1437,7 +1437,7 @@ const runAnalysis = async () => {
 
           <button
             onClick={() => setActiveTab('NUXT4')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'NUXT4'
                 ? 'bg-gradient-to-r from-indigo-600 to-indigo-500 text-white shadow-lg shadow-indigo-600/30'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'

@@ -102,7 +102,7 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
               <div
                 data-testid="analysis-confidence-tooltip-popover"
                 role="tooltip"
-                className="absolute left-0 top-full mt-1.5 z-50 w-72 rounded-xl bg-[#070d1c] border border-cyan-500/40 p-3 shadow-2xl space-y-2 text-[11px]"
+                className="absolute left-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] rounded-xl bg-[#070d1c] border border-cyan-500/40 p-3 shadow-2xl space-y-2 text-[11px]"
               >
                 <div className="flex items-center gap-1.5 font-bold text-cyan-200 border-b border-slate-800 pb-1.5">
                   <Users className="w-3.5 h-3.5 text-cyan-400 shrink-0" />

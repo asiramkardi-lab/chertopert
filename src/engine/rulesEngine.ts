@@ -4669,15 +4669,15 @@ export class RulesEngine {
       boundaryIssuesFa.push(`جدول ۳ (۲.۱): کف/سقف مطلق در index ${extremeIdx} (< ۵) است؛ احتمال ناقص‌بودن تاریخچه پیشین وجود دارد.`);
     }
 
-    // Table 3.3: post_bottom[10..20] break check
+    // Table 3.3 & Guide §1.2: post_bottom[10:] break check
     const postSlice = candles.slice(extremeIdx);
     if (postSlice.length > 20) {
-      const window10to20 = postSlice.slice(10, 20);
-      const brokePost = window10to20.some(c =>
+      const windowAfter10 = postSlice.slice(10);
+      const brokePost = windowAfter10.some(c =>
         isBull ? c.low < extremePrice * 0.999 : c.high > extremePrice * 1.001
       );
       if (brokePost) {
-        boundaryIssuesFa.push('جدول ۳ (۲.۳): کف مطلق در فاصله ۱۰ تا ۲۰ کندل بعدی شکسته شده است؛ کف جدید مبنا قرار گیرد.');
+        boundaryIssuesFa.push('جدول ۳ (۲.۳): کف مطلق در کندل‌های پس از شاخص ۱۰+ شکسته شده است؛ کف جدید مبنا قرار گیرد.');
       }
     }
 

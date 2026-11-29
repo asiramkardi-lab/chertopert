@@ -799,6 +799,31 @@ export interface TopDownPipelineReport {
     toDegree: WaveDegree;
     reasonFa: string;
   };
+  coarseCycleAudit?: {
+    windowUsed: number;
+    pivotCount: number;
+    nonAlternatingSkipped: number;
+    candidateCount: number;
+    selectedPattern: PatternFamily | null;
+    selectedPriorityRank: number | null;
+    confidence: number;
+    boundaryFlags: string[];
+  };
+  finalValidationChecklist?: Array<{
+    id: string;
+    ruleRef: string;
+    titleFa: string;
+    passed: boolean;
+    sessionRef: string;
+    noteFa: string;
+  }>;
+  fullPipelineOutput?: {
+    primaryScenario: WaveScenario | null;
+    scenarios: WaveScenario[];
+    przZones: PrzZone[];
+    tmvSummary?: TmvTierSummary;
+    error?: string;
+  };
 }
 
 export interface MarketTerminalScenarioWarning {

@@ -18,7 +18,7 @@ import {
   WaveScenario,
   WaveVertex
 } from '../types/elliott';
-import { generateRealisticCandles } from '../data/sampleMarketData';
+import { getRealOrFallbackCandles } from '../data/marketDataService';
 import { RulesEngine, inferWaveRole } from './rulesEngine';
 
 export const MOTIVE_PATTERN_FAMILIES: PatternFamily[] = [
@@ -297,7 +297,7 @@ export function syncFractalHierarchyBottomUp(input: BottomUpSyncInput): BottomUp
       const parentDrill = nextDrillStack[level - 1];
       const parentKey = parentDrill.nodeId;
       const parentList = nextSubMap[parentKey] || [];
-      const parentCandles = generateRealisticCandles(assetId, parentDrill.targetTimeframe, 72, {
+      const parentCandles = getRealOrFallbackCandles(assetId, parentDrill.targetTimeframe, 120, {
         startTs: parentDrill.startTimestamp,
         endTs: parentDrill.endTimestamp
       });
@@ -517,7 +517,7 @@ export function syncFractalHierarchyTopDown(params: {
     const legLabel = `موج ${vStart.label}→${vEnd.label}`;
 
     nextSubMap[key] = list.map(childSc => {
-      const childCandles = generateRealisticCandles(assetId, childSc.timeframe, 72, { startTs, endTs });
+      const childCandles = getRealOrFallbackCandles(assetId, childSc.timeframe, 120, { startTs, endTs });
       const bounds = resolveWindowCandleBounds(childCandles, startTs, endTs);
       const alignedVerts = alignSubwaveToParentInterval(
         childSc.vertices,
