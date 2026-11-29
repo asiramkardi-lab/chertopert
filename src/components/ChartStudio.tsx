@@ -35,7 +35,8 @@ import {
   formatScalePrice,
   formatCandleAxisTime,
   getPriceFormatForCandles,
-  roundByPrecision
+  roundByPrecision,
+  computeResponsiveChartMetrics
 } from '../engine/chartToolsEngine';
 import {
   TradingViewLightweightCanvas,
@@ -279,13 +280,16 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   useEffect(() => {
     let rafId = 0;
     const measure = () => {
-      if (!containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const nextW = Math.max(220, Math.round(rect.width || containerRef.current.clientWidth));
-      const nextH = Math.max(220, Math.round(rect.height || containerRef.current.clientHeight));
-      if (nextW > 0 && nextH > 0) {
-        setDimensions(prev => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }));
-      }
+      const el = containerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const rawW = rect.width || el.clientWidth;
+      const rawH = rect.height || el.clientHeight;
+      if (rawW <= 0 || rawH <= 0) return;
+      const nextW = Math.max(120, Math.round(rawW));
+      const nextH = Math.max(120, Math.round(rawH));
+      setDimensions(prev => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }));
+      setTvSyncTick(t => t + 1);
     };
     const updateSize = () => {
       cancelAnimationFrame(rafId);
@@ -295,12 +299,23 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     const ro = new ResizeObserver(updateSize);
     if (containerRef.current) ro.observe(containerRef.current);
     window.addEventListener('resize', updateSize);
+    window.addEventListener('orientationchange', updateSize);
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
       window.removeEventListener('resize', updateSize);
+      window.removeEventListener('orientationchange', updateSize);
     };
-  }, [candles.length > 0, showVolume]);
+  }, [
+    candles.length > 0,
+    showVolume,
+    showRSI,
+    showMACD,
+    chartEngineMode,
+    isFullscreen,
+    showMobileToolsBar,
+    showMobileDrawDock
+  ]);
 
   // Reset selected vertex popover, hovered leg & custom TMV width when active scenario, timeframe, or mode changes
   useEffect(() => {
@@ -661,28 +676,37 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   };
 
   const { width, height } = dimensions;
-  const isCompactChart = width < 580;
   const tvPlotGeom =
     tvEngineAvailable && tvBridgeRef.current?.isReady()
       ? tvBridgeRef.current.getPlotGeometry()
       : null;
-  const volumeHeight = showVolume ? (isCompactChart ? 36 : 52) : 0;
-  const rsiHeight = showRSI ? (isCompactChart ? 48 : 66) : 0;
-  const padding = tvPlotGeom
-    ? {
-        top: 0,
-        right: Math.max(52, width - tvPlotGeom.plotWidth),
-        bottom: Math.max(22, height - tvPlotGeom.plotHeight),
-        left: 0
-      }
-    : isCompactChart
-    ? { top: 28, right: 64, bottom: 22, left: 10 }
-    : { top: 48, right: 86, bottom: 26, left: 22 };
-  const bottomReserved = tvPlotGeom
-    ? Math.max(0, height - tvPlotGeom.plotHeight)
-    : padding.bottom + volumeHeight + rsiHeight;
-  const axisTagW = Math.max(46, Math.min(82, padding.right - 4));
-  const axisFontSize = axisTagW < 64 ? '7.8' : '8.8';
+  const chartMetrics = computeResponsiveChartMetrics(width, height, {
+    showVolume,
+    showRSI,
+    tvPlotGeom
+  });
+  const {
+    isCompact: isCompactChart,
+    isTablet: isTabletChart,
+    padding,
+    volumeHeight,
+    rsiHeight,
+    bottomReserved,
+    usableWidth,
+    axisTagW,
+    axisFontSize,
+    gridSteps,
+    xAxisMaxTicks,
+    vertexRadius,
+    vertexBadgeW,
+    vertexBadgeH,
+    vertexFontSize,
+    waveStrokeWidth,
+    minPrzWidth,
+    minBandWidth,
+    minCorridorWidth,
+    tooltipMaxWidth
+  } = chartMetrics;
 
   const displayCandles = useMemo(() => {
     return chartStyle === 'HEIKIN_ASHI' ? toHeikinAshi(candles) : candles;
@@ -1485,7 +1509,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       '15M': 0.52
     };
     const tfMinShare = tfMinShareMap[timeframe] ?? 0.34;
-    const minTfBandW = Math.min(usableW, Math.max(140, usableW * tfMinShare));
+    const minTfBandW = Math.min(usableW, Math.max(minPrzWidth, usableW * tfMinShare));
 
     const verts = activeScenario.vertices;
     const prevV = verts.length >= 2 ? verts[verts.length - 2] : verts[0];
@@ -1516,7 +1540,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         const xEnd = Math.min(endX, Math.max(padding.left + minTfBandW, Math.max(rawX1, rawX2)));
         const maxAllowedXStart = Math.max(padding.left, xEnd - minTfBandW);
         const xStart = Math.max(padding.left, Math.min(maxAllowedXStart, Math.min(rawX1, rawX2)));
-        const bandW = Math.max(120, xEnd - xStart);
+        const bandW = Math.max(minBandWidth, xEnd - xStart);
 
         const anchorVertX = lastV ? Math.max(padding.left, Math.min(endX, xAt(lastV.candleIndex))) : xStart;
         const anchorVertY = lastV ? Math.max(plotTop, Math.min(plotBottom, yAt(lastV.price))) : yMid;
@@ -1587,7 +1611,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       // Responsive horizontal width synchronized with Analysis Window / Mode / Custom Drag
       const xEnd = endX;
       let xStart = padding.left;
-      const minHorizW = Math.min(usableW, Math.max(128, usableW * 0.24));
+      const minHorizW = Math.min(usableW, minCorridorWidth);
 
       if (tmvCustomRatio !== null) {
         const customW = Math.max(minHorizW, Math.min(usableW, usableW * tmvCustomRatio));
@@ -1782,7 +1806,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     const lastV = verts[verts.length - 1];
     const prevV = verts[verts.length - 2];
     const cleanLast = lastV.label.replace(/[()VW\s]/g, '').toUpperCase();
-    const isCycleFinished = cleanLast === '5' || cleanLast === 'C';
+    const isCycleFinished =
+      cleanLast === '5' ||
+      cleanLast === 'C' ||
+      cleanLast === 'E' ||
+      cleanLast === 'Y' ||
+      cleanLast === 'Z';
 
     const nextDir: 'BULLISH' | 'BEARISH' =
       projectionReport?.nextDirection ||
@@ -1822,13 +1851,31 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     const endPtX = Math.min(endX - 8, startX + spanX);
     const deltaY = destY - startY;
 
-    const isCorrectiveCadence =
-      isCycleFinished ||
-      parentRole === 'CORRECTIVE' ||
-      ['2', '4', 'B', 'D'].includes(cleanLast) === false &&
-        ['ZIGZAG', 'FLAT_REGULAR', 'FLAT_EXPANDED', 'FLAT_RUNNING', 'TRIANGLE_CONVERGING', 'TRIANGLE_EXPANDING', 'COMPLEX_COMBINATION'].includes(
-          activeScenario.patternType
-        );
+    const pType = activeScenario.patternType;
+    const isCorrectiveCadence = (() => {
+      if (pType === 'ZIGZAG') {
+        if (cleanLast === '0' || cleanLast === 'B' || cleanLast === 'C') return false; // A, C, or resumption = 5-wave
+        return true; // B = 3-wave
+      }
+      if (pType === 'FLAT_REGULAR' || pType === 'FLAT_EXPANDED' || pType === 'FLAT_RUNNING') {
+        if (cleanLast === 'B' || cleanLast === 'C') return false; // Wave C or resumption = 5-wave
+        return true; // Wave A, B = 3-wave
+      }
+      if (pType === 'TRIANGLE_CONVERGING' || pType === 'TRIANGLE_EXPANDING') {
+        if (cleanLast === 'E') return false; // Post-triangle thrust = 5-wave
+        return true; // A, B, C, D, E = 3-wave
+      }
+      if (pType === 'COMPLEX_COMBINATION') {
+        if (cleanLast === 'Y' || cleanLast === 'Z') return false; // Resumption after complex correction
+        return true;
+      }
+      if (pType.includes('DIAGONAL')) {
+        return true; // 3-3-3-3-3 diagonal internal waves & post-diagonal correction
+      }
+      if (isCycleFinished) return true; // After wave 5 impulse -> 3-wave correction
+      if (['1', '3'].includes(cleanLast)) return true; // Waves 2 & 4 are 3-wave corrective
+      return parentRole === 'CORRECTIVE' && !['2', '4', 'B'].includes(cleanLast);
+    })();
 
     const rawPts: Array<{ x: number; y: number }> = isCorrectiveCadence
       ? [
@@ -1923,7 +1970,6 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     invertScale
   ]);
 
-  const gridSteps = 6;
   const gridLines = useMemo(() => {
     const lines = [];
     for (let i = 0; i <= gridSteps; i++) {
@@ -1933,7 +1979,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       lines.push({ price: p, label: formatScalePrice(p, scaleMode, percentBaseline), y });
     }
     return lines;
-  }, [sMin, sRange, scaleMode, percentBaseline, height, bottomReserved, tvEngineAvailable, tvSyncTick, invertScale]);
+  }, [sMin, sRange, scaleMode, percentBaseline, gridSteps, height, bottomReserved, tvEngineAvailable, tvSyncTick, invertScale]);
 
   const lastCandle = displayCandles[displayCandles.length - 1];
   const lastPrice = lastCandle?.close || 0;
@@ -2527,7 +2573,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 {showIndicatorsMenu && (
                   <div
                     onClick={e => e.stopPropagation()}
-                    className="absolute left-0 sm:right-0 top-full mt-1.5 w-56 max-w-[calc(100vw-2rem)] bg-[#0b1326] border border-slate-700 rounded-xl p-2 shadow-2xl z-40 space-y-1 text-[11px]"
+                    className="absolute left-0 sm:right-0 top-full mt-1.5 w-56 max-w-[calc(100vw-2rem)] max-h-[min(320px,65vh)] overflow-y-auto overflow-x-hidden bg-[#0b1326] border border-slate-700 rounded-xl p-2 shadow-2xl z-40 space-y-1 text-[11px]"
                   >
                     {[
                       { label: 'EMA (20)', active: showEMA20, toggle: () => setShowEMA20(v => !v), color: 'text-amber-300' },
@@ -2992,6 +3038,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           <svg
             ref={svgRef}
             viewBox={`0 0 ${width} ${height}`}
+            preserveAspectRatio="none"
             className={`absolute inset-0 w-full h-full block z-[2] ${svgPassThrough ? 'pointer-events-none' : 'pointer-events-auto'}`}
           >
           <defs>
@@ -3164,10 +3211,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     strokeWidth="1"
                   />
                   <text
-                    x={width - padding.right + 8}
+                    x={width - padding.right + 5}
                     y={line.y + 3.5}
                     fill="#64748b"
-                    fontSize="10"
+                    fontSize={axisFontSize}
                     fontFamily="JetBrains Mono, monospace"
                   >
                     {line.label}
@@ -3621,11 +3668,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     const tmvText = isCompactChart
                       ? `TMV · ${tmv.ideal100Price.toLocaleString()}`
                       : `TMV افقی (${tmv.basisPairLabel}) · هدف ${tmv.ideal100Price.toLocaleString()}`;
-                    const tmvBadgeW = Math.min(
-                      Math.max(isCompactChart ? 96 : 165, bandW - 16),
-                      Math.max(isCompactChart ? 112 : 195, tmvText.length * (isCompactChart ? 4.4 : 5.0) + 22)
+                    const maxBadgeAllow = Math.max(54, Math.min(bandW - 8, usableWidth - 12));
+                    const rawBadgeDesired = Math.max(
+                      isCompactChart ? 76 : 140,
+                      tmvText.length * (isCompactChart ? 4.3 : 5.0) + 20
                     );
-                    const tmvBadgeX = Math.max(padding.left + 6, Math.min(xStart + 10, xEnd - tmvBadgeW - 6));
+                    const tmvBadgeW = Math.min(maxBadgeAllow, rawBadgeDesired);
+                    const tmvBadgeX = Math.max(padding.left + 4, Math.min(xStart + 8, xEnd - tmvBadgeW - 4));
                     const preferredTmvY = bandH >= 32 ? yTop + 6 : yTop - 22 >= plotTop ? yTop - 22 : yBot + 4;
                     const tmvTagY = showBand ? resolveTagY(preferredTmvY, tmvBadgeX, tmvBadgeW, 19) : 0;
                     const distPct = lastPrice > 0 ? (((tmv.ideal100Price - lastPrice) / lastPrice) * 100).toFixed(1) : '0.0';
@@ -3754,9 +3803,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               <g pointerEvents="none">
                                 {(() => {
                                   const topRungs = tmvLevels.slice(0, 3);
-                                  const cardW = Math.min(264, Math.max(175, width - padding.left - padding.right - 16));
+                                  const cardW = Math.min(tooltipMaxWidth, Math.max(140, usableWidth - 16));
                                   const cardH = 38 + topRungs.length * 14;
-                                  const cardX = Math.max(padding.left + 8, Math.min(xEnd - cardW - 10, xStart + 16));
+                                  const cardX = Math.max(padding.left + 6, Math.min(xEnd - cardW - 6, xStart + 12));
                                   const cardY =
                                     yTop - cardH - 8 >= plotTop ? yTop - cardH - 8 : Math.min(plotBottom - cardH - 6, yBot + 8);
                                   return (
@@ -3901,8 +3950,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     const overlapYBot = hasOverlapBand ? Math.min(plotBottom, getY(st.overlapLow!)) : 0;
                     const overlapH = hasOverlapBand ? Math.max(10, overlapYBot - overlapYTop) : 0;
 
-                    const statusBadgeW = Math.min(bandW - 10, Math.max(isCompactChart ? 110 : 190, st.statusLabelFa.length * 5.0 + 28));
-                    const statusBadgeX = Math.max(padding.left + 8, endX - statusBadgeW - 10);
+                    const statusBadgeW = Math.min(
+                      Math.max(60, Math.min(bandW - 10, usableWidth - 16)),
+                      Math.max(isCompactChart ? 90 : 175, st.statusLabelFa.length * 5.0 + 24)
+                    );
+                    const statusBadgeX = Math.max(padding.left + 6, endX - statusBadgeW - 8);
                     const statusAnchorY =
                       hasOverlapBand && overlapYTop >= plotTop + 26
                         ? overlapYTop - 22
@@ -4274,11 +4326,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         {hoveredLayer &&
                           (() => {
                             const style = tierStyle(hoveredLayer.tier);
-                            const startX = Math.max(padding.left, Math.min(endX - 110, getX(hoveredLayer.anchorCandleIndex)));
+                            const startX = Math.max(padding.left, Math.min(endX - Math.min(110, usableWidth * 0.4), getX(hoveredLayer.anchorCandleIndex)));
                             const yTarget = getY(hoveredLayer.price);
                             const yAnchor = Math.max(plotTop, Math.min(plotBottom, getY(hoveredLayer.anchorPrice)));
                             const bracketX = startX + 3;
-                            const infoX = Math.min(endX - 285, Math.max(padding.left + 8, startX + 162));
+                            const infoW = Math.min(276, Math.max(140, usableWidth - 16));
+                            const infoX = Math.max(padding.left + 6, Math.min(endX - infoW - 6, startX + 20));
                             const infoY = yTarget - 32 >= plotTop ? yTarget - 30 : Math.min(plotBottom - 26, yTarget + 10);
                             return (
                               <g pointerEvents="none">
@@ -4296,7 +4349,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                 <rect
                                   x={infoX}
                                   y={infoY}
-                                  width="276"
+                                  width={infoW}
                                   height="22"
                                   rx="5"
                                   fill="#020617"
@@ -4305,11 +4358,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                   strokeWidth="1"
                                 />
                                 <text
-                                  x={infoX + 268}
+                                  x={infoX + infoW - 8}
                                   y={infoY + 14.5}
                                   textAnchor="end"
                                   fill="#f8fafc"
-                                  fontSize="9.5"
+                                  fontSize={isCompactChart ? '8.5' : '9.5'}
                                   fontWeight="700"
                                 >
                                   {hoveredLayer.titleFa} ({hoveredLayer.formulaFa})
@@ -4429,13 +4482,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   })}
                   {sc.vertices.map((v, vIdx) => (
                     <g key={`ov-${sc.id}-${vIdx}`}>
-                      <circle cx={getX(v.candleIndex)} cy={getY(v.price)} r="3.5" fill={sc.color} stroke="#080d1a" strokeWidth="1" />
+                      <circle cx={getX(v.candleIndex)} cy={getY(v.price)} r={isCompactChart ? 2.8 : 3.5} fill={sc.color} stroke="#080d1a" strokeWidth="1" />
                       <text
                         x={getX(v.candleIndex)}
-                        y={getY(v.price) - 8}
+                        y={getY(v.price) - (isCompactChart ? 6 : 8)}
                         textAnchor="middle"
                         fill={sc.color}
-                        fontSize="10"
+                        fontSize={isCompactChart ? '8.5' : '10'}
                         fontWeight="700"
                         fontFamily="JetBrains Mono, monospace"
                       >
@@ -4443,12 +4496,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       </text>
                     </g>
                   ))}
-                  {lastV && (
+                  {lastV && !isCompactChart && (
                     <text
-                      x={getX(lastV.candleIndex) + 10}
+                      x={Math.min(width - padding.right - 6, getX(lastV.candleIndex) + 10)}
                       y={getY(lastV.price) + 4}
                       fill={sc.color}
-                      fontSize="10"
+                      fontSize={isTabletChart ? '9' : '10'}
                       fontWeight="600"
                     >
                       {sc.name.split('(')[0].trim()}
@@ -4484,6 +4537,165 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 pointerEvents="none"
               />
             );
+          })()}
+
+          {/* Corrective Wave Geometry Guides (Triangle Wedges, Flat 0/A Thresholds, Zigzag Parallel Channel) */}
+          {(() => {
+            const verts = activeScenario.vertices;
+            const pType = activeScenario.patternType;
+            if (verts.length < 3) return null;
+
+            // 1. Triangle Converging / Expanding Boundary Lines (A-C-E and B-D)
+            if ((pType === 'TRIANGLE_CONVERGING' || pType === 'TRIANGLE_EXPANDING') && verts.length >= 5) {
+              const vA = verts[1];
+              const vB = verts[2];
+              const vC = verts[3];
+              const vD = verts[4];
+              const vE = verts[5];
+              const xA = getX(vA.candleIndex);
+              const yA = getY(vA.price);
+              const xB = getX(vB.candleIndex);
+              const yB = getY(vB.price);
+              const xC = getX(vC.candleIndex);
+              const yC = getY(vC.price);
+              const xD = getX(vD.candleIndex);
+              const yD = getY(vD.price);
+              const endIdxX = vE ? getX(vE.candleIndex) : Math.max(xC, xD) + 18;
+
+              const acSlope = Math.abs(xC - xA) > 0.5 ? (yC - yA) / (xC - xA) : 0;
+              const bdSlope = Math.abs(xD - xB) > 0.5 ? (yD - yB) / (xD - xB) : 0;
+              const yAC_atEnd = yA + acSlope * (endIdxX - xA);
+              const yBD_atEnd = yB + bdSlope * (endIdxX - xB);
+
+              const polyPts = `${xA},${yA} ${endIdxX},${yAC_atEnd} ${endIdxX},${yBD_atEnd} ${xB},${yB}`;
+              return (
+                <g pointerEvents="none" data-testid="chart-triangle-geometry">
+                  <polygon points={polyPts} fill={scenarioColor} fillOpacity="0.06" />
+                  <line
+                    x1={xA}
+                    y1={yA}
+                    x2={endIdxX}
+                    y2={yAC_atEnd}
+                    stroke={scenarioColor}
+                    strokeWidth="1.4"
+                    strokeDasharray="6 4"
+                    strokeOpacity="0.72"
+                  />
+                  <line
+                    x1={xB}
+                    y1={yB}
+                    x2={endIdxX}
+                    y2={yBD_atEnd}
+                    stroke={scenarioColor}
+                    strokeWidth="1.4"
+                    strokeDasharray="6 4"
+                    strokeOpacity="0.72"
+                  />
+                </g>
+              );
+            }
+
+            // 2. Flat Patterns (Regular / Expanded / Running): Reference lines at Origin (0) & Wave A End
+            if (pType === 'FLAT_REGULAR' || pType === 'FLAT_EXPANDED' || pType === 'FLAT_RUNNING') {
+              const v0 = verts[0];
+              const vA = verts[1];
+              const vB = verts[2];
+              const vLast = verts[verts.length - 1];
+              const x0 = getX(v0.candleIndex);
+              const y0 = getY(v0.price);
+              const xA = getX(vA.candleIndex);
+              const yA = getY(vA.price);
+              const xEnd = Math.max(getX(vLast.candleIndex), getX(vB.candleIndex)) + 12;
+              const lenA = Math.abs(vA.price - v0.price);
+              const bRetPct = lenA > 0 ? Math.round((Math.abs(vB.price - vA.price) / lenA) * 100) : 0;
+
+              return (
+                <g pointerEvents="none" data-testid="chart-flat-geometry">
+                  <line
+                    x1={x0}
+                    y1={y0}
+                    x2={xEnd}
+                    y2={y0}
+                    stroke="#f59e0b"
+                    strokeWidth="1.1"
+                    strokeDasharray="4 4"
+                    strokeOpacity="0.6"
+                  />
+                  <line
+                    x1={xA}
+                    y1={yA}
+                    x2={xEnd}
+                    y2={yA}
+                    stroke="#38bdf8"
+                    strokeWidth="1.1"
+                    strokeDasharray="4 4"
+                    strokeOpacity="0.55"
+                  />
+                  {!isCompactChart && (
+                    <text
+                      x={xEnd - 4}
+                      y={y0 - 4}
+                      textAnchor="end"
+                      fill="#fbbf24"
+                      fontSize="9"
+                      fontFamily="JetBrains Mono, monospace"
+                      opacity="0.85"
+                    >
+                      100% Ref · B={bRetPct}%
+                    </text>
+                  )}
+                </g>
+              );
+            }
+
+            // 3. Zigzag Corrective Channel (0 -> B baseline + parallel projection through A)
+            if (pType === 'ZIGZAG' && verts.length >= 3) {
+              const v0 = verts[0];
+              const vA = verts[1];
+              const vB = verts[2];
+              const vC = verts[3];
+              const x0 = getX(v0.candleIndex);
+              const y0 = getY(v0.price);
+              const xA = getX(vA.candleIndex);
+              const yA = getY(vA.price);
+              const xB = getX(vB.candleIndex);
+              const yB = getY(vB.price);
+              const xEnd = vC ? getX(vC.candleIndex) : xB + 20;
+              const dx = xB - x0;
+              if (Math.abs(dx) > 1) {
+                const slope = (yB - y0) / dx;
+                const yBaseAtA = y0 + slope * (xA - x0);
+                const offset = yA - yBaseAtA;
+                const yBaseEnd = y0 + slope * (xEnd - x0);
+                const yParStart = y0 + offset;
+                const yParEnd = yBaseEnd + offset;
+                return (
+                  <g pointerEvents="none" data-testid="chart-zigzag-channel">
+                    <line
+                      x1={x0}
+                      y1={y0}
+                      x2={xEnd}
+                      y2={yBaseEnd}
+                      stroke={scenarioColor}
+                      strokeWidth="1.1"
+                      strokeDasharray="5 4"
+                      strokeOpacity="0.45"
+                    />
+                    <line
+                      x1={x0}
+                      y1={yParStart}
+                      x2={xEnd}
+                      y2={yParEnd}
+                      stroke={scenarioColor}
+                      strokeWidth="1.1"
+                      strokeDasharray="5 4"
+                      strokeOpacity="0.45"
+                    />
+                  </g>
+                );
+              }
+            }
+            return null;
           })()}
 
           {/* Active Scenario Wave Leg Segments (individually interactive for double-click drill-down) */}
@@ -4570,7 +4782,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     x2={x2}
                     y2={y2}
                     stroke={legStrokeColor}
-                    strokeWidth={isLegHovered ? '4.8' : isXWaveLeg ? '3.1' : '2.8'}
+                    strokeWidth={isLegHovered ? waveStrokeWidth + 1.8 : isXWaveLeg ? waveStrokeWidth + 0.3 : waveStrokeWidth}
                     strokeDasharray={isXWaveLeg ? '7 4 2 4' : undefined}
                     strokeLinecap="round"
                     opacity={hoveredTraceData && hoveredTraceData.scenario.id !== activeScenario.id ? 0.32 : 1}
@@ -4612,24 +4824,27 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     stroke="transparent"
                     strokeWidth="16"
                   />
-                  {onDoubleClickWaveLeg && interactionMode === 'EDIT' && hoveredLeg === legIdx && (
-                    <g
-                      transform={`translate(${Math.max(
-                        padding.left + 110,
-                        Math.min(width - padding.right - 110, (x1 + x2) / 2)
-                      )}, ${Math.max(padding.top + 14, Math.min(height - bottomReserved - 14, (y1 + y2) / 2 - 14))})`}
-                      pointerEvents="none"
-                    >
-                      <rect x="-108" y="-11" width="216" height="20" rx="5" fill="#0f172a" stroke={legStrokeColor} strokeWidth="1" />
-                      <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize="9.5" fontWeight="600">
-                        {isXWaveLeg
-                          ? `موج رابط X (${candleSpan} کندل) · ${nextLowerValidTF ? `کلیک: ${nextLowerValidTF}` : lowestValidTimeframe || timeframe}`
-                          : nextLowerValidTF
-                          ? `کلیک: داده‌ها و سناریوهای ${nextLowerValidTF} (${candleSpan} کندل)`
-                          : `پایین‌ترین تایم‌فریم معتبر (${lowestValidTimeframe || timeframe})`}
-                      </text>
-                    </g>
-                  )}
+                  {onDoubleClickWaveLeg && interactionMode === 'EDIT' && hoveredLeg === legIdx && (() => {
+                    const tipW = Math.min(216, Math.max(120, usableWidth - 16));
+                    const halfTip = tipW / 2;
+                    const tipX = Math.max(padding.left + halfTip + 4, Math.min(width - padding.right - halfTip - 4, (x1 + x2) / 2));
+                    const tipY = Math.max(padding.top + 14, Math.min(height - bottomReserved - 14, (y1 + y2) / 2 - 14));
+                    return (
+                      <g
+                        transform={`translate(${tipX}, ${tipY})`}
+                        pointerEvents="none"
+                      >
+                        <rect x={-halfTip} y="-11" width={tipW} height="20" rx="5" fill="#0f172a" stroke={legStrokeColor} strokeWidth="1" />
+                        <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize={isCompactChart ? '8.5' : '9.5'} fontWeight="600">
+                          {isXWaveLeg
+                            ? `موج X (${candleSpan} کندل) · ${nextLowerValidTF || lowestValidTimeframe || timeframe}`
+                            : nextLowerValidTF
+                            ? `کلیک: ${nextLowerValidTF} (${candleSpan} کندل)`
+                            : `پایین‌ترین تایم‌فریم (${lowestValidTimeframe || timeframe})`}
+                        </text>
+                      </g>
+                    );
+                  })()}
                 </g>
               );
             })}
@@ -4740,12 +4955,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             const isDragging = draggingVertexIndex === idx;
             const isSelected = selectedVertexIndex === idx;
             const vStrength = trendStrengthReport.vertices[idx];
-            const badgeW = isCompactChart ? 28 : 34;
-            const badgeH = isCompactChart ? 18 : 22;
+            const badgeW = vertexBadgeW;
+            const badgeH = vertexBadgeH;
             const badgeX = Math.max(padding.left + badgeW / 2 + 2, Math.min(width - padding.right - badgeW / 2 - 2, vx));
-            const badgeY = Math.max(padding.top + 12, Math.min(height - bottomReserved - 12, vy - (isCompactChart ? 18 : 24)));
+            const badgeY = Math.max(padding.top + 12, Math.min(height - bottomReserved - 12, vy - (isCompactChart ? 16 : isTabletChart ? 20 : 24)));
             const placeSignalOnLeft = vx + 40 > width - padding.right;
-            const signalOffsetX = placeSignalOnLeft ? -28 : 28;
+            const signalOffsetX = placeSignalOnLeft ? -(badgeW / 2 + 13) : badgeW / 2 + 13;
 
             const signalColors = (level: TrendSignalLevel) => {
               if (level === 'GREEN') {
@@ -4781,7 +4996,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 <circle
                   cx={vx}
                   cy={vy}
-                  r={isDragging ? 9 : isHovered || isSelected ? 7.5 : isCompactChart ? 4.8 : 5.5}
+                  r={isDragging ? vertexRadius + 3 : isHovered || isSelected ? vertexRadius + 1.8 : vertexRadius}
                   fill={scenarioColor}
                   stroke="#ffffff"
                   strokeWidth={isSelected || isDragging ? '2.5' : '1.5'}
@@ -4797,14 +5012,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     rx="5"
                     fill={isSelected ? scenarioColor : '#080e1c'}
                     stroke={scenarioColor}
-                    strokeWidth={isCompactChart ? '1.4' : '1.6'}
+                    strokeWidth={isCompactChart ? '1.3' : '1.6'}
                   />
                   <text
                     x="0"
-                    y={isCompactChart ? '2.5' : '3'}
+                    y={isCompactChart ? '2.3' : '3'}
                     textAnchor="middle"
                     fill={isSelected ? '#020617' : '#ffffff'}
-                    fontSize={isCompactChart ? '9.5' : '11'}
+                    fontSize={vertexFontSize}
                     fontWeight="800"
                     fontFamily="JetBrains Mono, monospace"
                   >
@@ -4892,20 +5107,26 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   </g>
                 )}
 
-                {(isHovered || isDragging) && (
+                {(isHovered || isDragging) && (() => {
+                  const hasStrength = Boolean(showTrendStrength && vStrength && sStyle);
+                  const tipW = hasStrength ? Math.min(232, Math.max(140, usableWidth - 16)) : Math.min(116, Math.max(90, usableWidth - 16));
+                  const halfTipW = tipW / 2;
+                  const tipX = Math.max(padding.left + halfTipW + 4, Math.min(width - padding.right - halfTipW - 4, vx));
+                  const tipH = hasStrength ? 38 : 20;
+                  const tipY = vy + 28 + tipH <= height - bottomReserved - 4
+                    ? vy + 28
+                    : Math.max(padding.top + 14, vy - 28 - tipH);
+                  return (
                   <g
-                    transform={`translate(${Math.max(
-                      padding.left + 118,
-                      Math.min(width - padding.right - 118, vx)
-                    )}, ${vy + 28})`}
+                    transform={`translate(${tipX}, ${tipY})`}
                     pointerEvents="none"
                   >
-                    {showTrendStrength && vStrength && sStyle ? (
+                    {hasStrength && vStrength && sStyle ? (
                       <>
                         <rect
-                          x="-116"
+                          x={-halfTipW}
                           y="-12"
-                          width="232"
+                          width={tipW}
                           height="38"
                           rx="6"
                           fill="#020617"
@@ -4919,18 +5140,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           y="2"
                           textAnchor="middle"
                           fill="#f8fafc"
-                          fontSize="9.5"
+                          fontSize={isCompactChart ? '8.2' : '9.5'}
                           fontWeight="bold"
                           fontFamily="JetBrains Mono, monospace"
                         >
-                          {vertex.price.toLocaleString()} ({vertex.label}) · RSI {vStrength.rsi} · VW {vStrength.volumeWeightedMomentum}%
+                          {vertex.price.toLocaleString()} ({vertex.label}) · RSI {vStrength.rsi}
                         </text>
                         <text
                           x="0"
                           y="17.5"
                           textAnchor="middle"
                           fill={sStyle.text}
-                          fontSize="9.2"
+                          fontSize={isCompactChart ? '8.0' : '9.2'}
                           fontWeight="700"
                         >
                           {vStrength.signalLabelFa} ({vStrength.strengthScore}٪) · {vStrength.divergenceLabelFa}
@@ -4938,13 +5159,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       </>
                     ) : (
                       <>
-                        <rect x="-56" y="-11" width="112" height="20" rx="4" fill="#020617" stroke="#334155" strokeWidth="1" />
+                        <rect x={-halfTipW} y="-11" width={tipW} height="20" rx="4" fill="#020617" stroke="#334155" strokeWidth="1" />
                         <text
                           x="0"
                           y="3"
                           textAnchor="middle"
                           fill="#e2e8f0"
-                          fontSize="9.5"
+                          fontSize={isCompactChart ? '8.5' : '9.5'}
                           fontWeight="bold"
                           fontFamily="JetBrains Mono, monospace"
                         >
@@ -4953,7 +5174,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       </>
                     )}
                   </g>
-                )}
+                  );
+                })()}
               </g>
             );
           })}
@@ -5029,7 +5251,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <circle
                       cx={pt.x}
                       cy={pt.y}
-                      r="9.5"
+                      r={vertexRadius + 4}
                       fill={hoveredTraceData.color}
                       fillOpacity="0.24"
                       filter="url(#elliott-wave-glow)"
@@ -5037,18 +5259,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <circle
                       cx={pt.x}
                       cy={pt.y}
-                      r="5.5"
+                      r={vertexRadius}
                       fill={hoveredTraceData.color}
                       stroke="#ffffff"
                       strokeWidth="2"
                     />
                     {showHoverBadge && (
-                      <g transform={`translate(${pt.x}, ${pt.y - 22})`}>
+                      <g transform={`translate(${Math.max(padding.left + vertexBadgeW / 2, Math.min(width - padding.right - vertexBadgeW / 2, pt.x))}, ${Math.max(padding.top + 12, pt.y - (isCompactChart ? 18 : 22))})`}>
                         <rect
-                          x="-15"
-                          y="-11"
-                          width="30"
-                          height="19"
+                          x={-(vertexBadgeW - 4) / 2}
+                          y={-(vertexBadgeH - 2) / 2 - 1}
+                          width={vertexBadgeW - 4}
+                          height={vertexBadgeH - 2}
                           rx="4"
                           fill="#080e1c"
                           stroke={hoveredTraceData.color}
@@ -5059,7 +5281,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           y="2.5"
                           textAnchor="middle"
                           fill="#ffffff"
-                          fontSize="10.5"
+                          fontSize={vertexFontSize}
                           fontWeight="800"
                           fontFamily="JetBrains Mono, monospace"
                         >
@@ -5423,27 +5645,29 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
               {/* Bottom X-Axis Calendar / Time Ticks */}
               {displayCandles.length >= 4 && (() => {
-                const tickCount = Math.min(6, Math.max(2, Math.floor((width - padding.left - padding.right) / 135)));
+                const tickCount = Math.min(xAxisMaxTicks, Math.max(2, Math.floor(usableWidth / (isCompactChart ? 95 : 130))));
                 const stepIdx = Math.max(1, Math.floor(visSpan / tickCount));
                 const ticks: number[] = [];
-                for (let idx = visStart; idx <= visEnd; idx += stepIdx) {
+                for (let idx = visStart + Math.floor(stepIdx / 2); idx <= visEnd; idx += stepIdx) {
                   ticks.push(idx);
                 }
+                if (ticks.length === 0) ticks.push(visStart);
                 return (
                   <g pointerEvents="none">
                     <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="#1e293b" strokeWidth="1" />
                     {ticks.map(idx => {
                       const c = displayCandles[idx];
                       if (!c) return null;
-                      const tx = getX(idx);
+                      const rawTx = getX(idx);
+                      const tx = Math.max(padding.left + 26, Math.min(width - padding.right - 26, rawTx));
                       return (
                         <text
                           key={`xtick-${idx}`}
                           x={tx}
-                          y={height - 8}
+                          y={height - 7}
                           textAnchor="middle"
                           fill="#64748b"
-                          fontSize="9"
+                          fontSize={isCompactChart ? '8' : '9'}
                           fontFamily="JetBrains Mono, monospace"
                         >
                           {formatCandleAxisTime(c.timestamp, timeframe, true)}
@@ -5528,7 +5752,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             const isHovered = hoveredZoneId === prz.id;
             const isDimmed = Boolean(hoveredZoneId && !isHovered);
             const midPct = Math.max(8, Math.min(92, ((yMid - yTop) / Math.max(1, bandH)) * 100));
-            const labelInside = bandH >= 36;
+            const labelInside = bandH >= (isCompactChart ? 28 : 36);
             const showAbove = !labelInside && yTop - 26 >= padding.top;
 
             const neonHex = isBullZone ? '#fbbf24' : '#fb923c';
@@ -5657,8 +5881,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 {/* Glassmorphic Hover Inspector Card */}
                 {isHovered && (
                   <div
-                    className="absolute left-2 w-[min(264px,calc(100vw-2rem))] max-w-full rounded-lg px-3 py-2 backdrop-blur-xl shadow-2xl"
+                    className="absolute w-[min(256px,calc(100vw-3rem))] max-w-[calc(100vw-2rem)] rounded-lg px-3 py-2 backdrop-blur-xl shadow-2xl"
                     style={{
+                      ...(xStart > width * 0.52 ? { right: '4px' } : { left: '4px' }),
                       ...(yTop - 68 >= padding.top ? { bottom: 'calc(100% + 8px)' } : { top: 'calc(100% + 8px)' }),
                       background: 'linear-gradient(135deg, rgba(10, 16, 34, 0.92), rgba(28, 18, 8, 0.88))',
                       border: `1px solid ${neonHex}bb`,
@@ -5666,20 +5891,20 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     }}
                   >
                     <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
-                      <span className={isBullZone ? 'text-amber-200' : 'text-orange-200'}>
+                      <span className={`min-w-0 truncate ${isBullZone ? 'text-amber-200' : 'text-orange-200'}`}>
                         {isBullZone ? '↑ ناحیه حمایت بازگشتی PRZ' : '↓ ناحیه مقاومت بازگشتی PRZ'}
                       </span>
-                      <span className="font-mono tabular-nums text-cyan-300">{signedDist}</span>
+                      <span className="font-mono tabular-nums text-cyan-300 shrink-0">{signedDist}</span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-[9.5px] font-mono tabular-nums text-slate-300">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] font-mono tabular-nums text-slate-300 flex-wrap">
                       <span>Mid {prz.midPrice.toLocaleString()}</span>
                       <span>
                         {loPrice.toLocaleString()} – {hiPrice.toLocaleString()}
                       </span>
                     </div>
-                    <div className="mt-1 pt-1 border-t border-amber-500/20 flex items-center justify-between text-[9px] text-amber-300/90">
-                      <span className="truncate">{prz.contributingRatios.slice(0, 2).join(' · ')}</span>
-                      <span className="font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                    <div className="mt-1 pt-1 border-t border-amber-500/20 flex items-center justify-between gap-2 text-[9px] text-amber-300/90">
+                      <span className="truncate min-w-0">{prz.contributingRatios.slice(0, 2).join(' · ')}</span>
+                      <span className="font-mono tabular-nums text-slate-400 whitespace-nowrap shrink-0">
                         {candleSpan} کندل ({timeframe})
                       </span>
                     </div>
@@ -5693,21 +5918,25 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         {selectedVertex && selectedVertexIndex !== null && (
           <div
             onClick={e => e.stopPropagation()}
-            className="absolute top-12 inset-x-2 sm:inset-x-auto sm:top-14 sm:right-4 z-20 sm:w-72 bg-[#0b1324] border border-slate-700 rounded-xl p-3 shadow-2xl space-y-2.5"
+            className="absolute top-2.5 md:top-14 inset-x-2 sm:inset-x-auto sm:right-3 md:right-4 z-20 sm:w-72 max-w-[calc(100%-1rem)] max-h-[calc(100%-1.25rem)] md:max-h-[calc(100%-4rem)] overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-slate-700 rounded-xl p-3 shadow-2xl space-y-2.5"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
-                <span>ویرایش نقطه «{selectedVertex.label}»</span>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
+                <Edit3 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="truncate">ویرایش نقطه «{selectedVertex.label}»</span>
               </div>
-              <button onClick={() => setSelectedVertexIndex(null)} className="text-slate-400 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setSelectedVertexIndex(null)}
+                className="p-0.5 text-slate-400 hover:text-white shrink-0"
+              >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="text-[11px] text-slate-400 font-mono tabular-nums flex items-center justify-between bg-slate-900/70 px-2.5 py-1.5 rounded-lg">
-              <span>قیمت: {selectedVertex.price.toLocaleString()}</span>
-              <span>کندل: #{selectedVertex.candleIndex + 1}</span>
+            <div className="text-[11px] text-slate-400 font-mono tabular-nums flex items-center justify-between flex-wrap gap-1.5 bg-slate-900/70 px-2.5 py-1.5 rounded-lg">
+              <span className="truncate">قیمت: {selectedVertex.price.toLocaleString()}</span>
+              <span className="shrink-0">کندل: #{selectedVertex.candleIndex + 1}</span>
             </div>
 
             {(() => {
@@ -5722,18 +5951,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               return (
                 <div className={`rounded-lg border px-2.5 py-2 space-y-1 text-[10.5px] ${badgeCls}`}>
                   <div className="flex items-center justify-between gap-2 font-bold">
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 min-w-0">
                       <Activity className="w-3 h-3 shrink-0" />
-                      <span>{selStrength.signalLabelFa}</span>
+                      <span className="truncate">{selStrength.signalLabelFa}</span>
                     </span>
-                    <span className="font-mono tabular-nums">{selStrength.strengthScore}٪</span>
+                    <span className="font-mono tabular-nums shrink-0">{selStrength.strengthScore}٪</span>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] opacity-90 font-mono tabular-nums">
+                  <div className="flex items-center justify-between flex-wrap gap-x-2 gap-y-0.5 text-[10px] opacity-90 font-mono tabular-nums">
                     <span>RSI: {selStrength.rsi}</span>
                     <span>VW-Mom: {selStrength.volumeWeightedMomentum}%</span>
                     <span>حجم: {selStrength.volumeRatio}x</span>
                   </div>
-                  <div className="text-[10px] opacity-90">{selStrength.divergenceLabelFa}</div>
+                  <div className="text-[10px] opacity-90 leading-relaxed">{selStrength.divergenceLabelFa}</div>
                 </div>
               );
             })()}
@@ -5746,6 +5975,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     {QUICK_LABELS.map(lbl => (
                       <button
                         key={lbl}
+                        type="button"
                         onClick={() => handleRenameVertex(selectedVertexIndex, lbl)}
                         className={`px-2 py-0.5 text-[11px] font-mono rounded border transition-colors ${
                           selectedVertex.label === lbl
@@ -5757,41 +5987,44 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center gap-1.5 pt-1">
+                  <div className="flex items-center gap-1.5 pt-1 min-w-0">
                     <input
                       type="text"
                       value={customLabelInput}
                       onChange={e => setCustomLabelInput(e.target.value)}
                       placeholder="لیبل دلخواه..."
-                      className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
+                      className="flex-1 min-w-0 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
                     />
                     <button
+                      type="button"
                       onClick={() => handleRenameVertex(selectedVertexIndex, customLabelInput)}
-                      className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium rounded-lg"
+                      className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium rounded-lg shrink-0"
                     >
                       ثبت
                     </button>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-1.5 border-t border-slate-800 gap-2">
+                <div className="flex items-center justify-between flex-wrap pt-1.5 border-t border-slate-800 gap-2">
                   {onDoubleClickWaveLeg && selectedVertexIndex > 0 && (
                     <button
+                      type="button"
                       onClick={() => {
                         triggerDrillDown(selectedVertexIndex - 1);
                         setSelectedVertexIndex(null);
                       }}
                       disabled={!nextLowerValidTF && Boolean(lowestValidTimeframe)}
-                      className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-300 rounded-lg text-[11px] font-medium disabled:opacity-40"
+                      className="flex-1 min-w-[120px] flex items-center justify-center gap-1 py-1.5 px-2 bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-300 rounded-lg text-[11px] font-medium disabled:opacity-40"
                     >
-                      <Layers className="w-3 h-3" />
-                      <span>{nextLowerValidTF ? `ریزش به ${nextLowerValidTF}` : 'پایین‌ترین تایم معتبر'}</span>
+                      <Layers className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{nextLowerValidTF ? `ریزش به ${nextLowerValidTF}` : 'پایین‌ترین تایم معتبر'}</span>
                     </button>
                   )}
                   <button
+                    type="button"
                     onClick={() => handleDeleteVertex(selectedVertexIndex)}
                     disabled={activeScenario.vertices.length === 0}
-                    className="flex items-center justify-center gap-1 py-1.5 px-2.5 bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 rounded-lg text-[11px] disabled:opacity-35"
+                    className="flex items-center justify-center gap-1 py-1.5 px-2.5 bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 rounded-lg text-[11px] disabled:opacity-35 shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>حذف</span>
@@ -5806,14 +6039,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         {editingNoteDraft && (
           <div
             onClick={e => e.stopPropagation()}
-            className="absolute top-12 inset-x-2 sm:inset-x-auto sm:top-14 sm:right-4 z-30 sm:w-72 bg-[#0b1324] border border-cyan-500/40 rounded-xl p-3 shadow-2xl space-y-2.5"
+            className="absolute top-2.5 md:top-14 inset-x-2 sm:inset-x-auto sm:right-3 md:right-4 z-30 sm:w-72 max-w-[calc(100%-1rem)] max-h-[calc(100%-1.25rem)] md:max-h-[calc(100%-4rem)] overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-cyan-500/40 rounded-xl p-3 shadow-2xl space-y-2.5"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                <Type className="w-3.5 h-3.5 text-cyan-400" />
-                <span>متن یادداشت روی چارت</span>
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
+                <Type className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="truncate">متن یادداشت روی چارت</span>
               </div>
-              <button type="button" onClick={() => setEditingNoteDraft(null)} className="text-slate-400 hover:text-white">
+              <button type="button" onClick={() => setEditingNoteDraft(null)} className="text-slate-400 hover:text-white shrink-0">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -5822,7 +6055,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               value={editingNoteDraft.text}
               onChange={e => setEditingNoteDraft({ ...editingNoteDraft, text: e.target.value })}
               placeholder="متن یادداشت..."
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+              className="w-full min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
             />
             <div className="flex items-center justify-between gap-2">
               <button
@@ -5833,7 +6066,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   );
                   setEditingNoteDraft(null);
                 }}
-                className="flex-1 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded-lg"
+                className="flex-1 min-w-0 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold rounded-lg"
               >
                 ذخیره یادداشت
               </button>
@@ -5843,7 +6076,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   setDrawings(prev => prev.filter(d => d.id !== editingNoteDraft.id));
                   setEditingNoteDraft(null);
                 }}
-                className="px-2.5 py-1.5 bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/35 text-rose-200 text-xs rounded-lg"
+                className="px-2.5 py-1.5 bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/35 text-rose-200 text-xs rounded-lg shrink-0"
               >
                 حذف
               </button>
@@ -5919,10 +6152,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
         {/* Drill-Down Lowest TF Notice Banner */}
         {drillNotice && (
-          <div className="absolute top-3 right-4 z-20 flex items-center gap-2 bg-amber-950/95 border border-amber-500/40 text-amber-200 px-3 py-1.5 rounded-lg text-[11px] shadow-xl">
+          <div className="absolute top-3 inset-x-2 sm:inset-x-auto sm:right-4 max-w-[calc(100%-1rem)] z-20 flex items-center gap-2 bg-amber-950/95 border border-amber-500/40 text-amber-200 px-3 py-1.5 rounded-lg text-[11px] shadow-xl">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>{drillNotice}</span>
-            <button onClick={() => setDrillNotice(null)} className="text-amber-300 hover:text-white mr-1">
+            <span className="min-w-0 truncate">{drillNotice}</span>
+            <button onClick={() => setDrillNotice(null)} className="text-amber-300 hover:text-white mr-1 shrink-0">
               <X className="w-3 h-3" />
             </button>
           </div>
@@ -5932,9 +6165,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         {(diagnosticOpen || validatorOpen) && (
           <div
             onClick={e => e.stopPropagation()}
-            className="absolute inset-2 sm:inset-auto sm:top-3 sm:left-3 sm:bottom-14 z-30 sm:w-[445px] max-w-full flex flex-col justify-start pointer-events-auto"
+            className="absolute inset-2 sm:inset-auto sm:top-3 sm:left-3 sm:bottom-3 md:bottom-14 z-30 sm:w-[min(445px,calc(100%-1.5rem))] max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex flex-col justify-start pointer-events-auto"
           >
-            <div className="flex flex-col max-h-full rounded-2xl overflow-hidden bg-[#0a101f] border border-slate-700/80 shadow-2xl">
+            <div className="flex flex-col min-h-0 max-h-full rounded-2xl overflow-hidden bg-[#0a101f] border border-slate-700/80 shadow-2xl">
               <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[#080e1d] border-b border-slate-800 shrink-0">
                 <div className="grid grid-cols-2 gap-1 flex-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]">
                   <button
@@ -6162,7 +6395,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
         {/* Non-Intrusive Real-Time Hard Rule Violation Toast Notification */}
         {(violationToast || revertedToastMsg) && !hideZoneControls && (
-          <div className="absolute bottom-10 sm:bottom-14 inset-x-2 sm:inset-x-auto sm:right-[96px] sm:w-[420px] z-40 pointer-events-none">
+          <div className="absolute bottom-9 sm:bottom-14 inset-x-2 sm:inset-x-auto sm:right-14 lg:right-[96px] sm:w-[min(420px,calc(100%-4rem))] lg:w-[min(420px,calc(100%-6.75rem))] max-w-[calc(100%-1rem)] z-40 pointer-events-none">
             <RuleViolationToast
               toast={violationToast}
               revertedMessage={revertedToastMsg}

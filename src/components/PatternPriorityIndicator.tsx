@@ -55,13 +55,13 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
   const isHigherAvailable = !priorityStatus.isRightPosition && !isComplexWarning;
 
   return (
-    <div className="relative inline-flex items-center">
+    <div className="relative inline-flex items-center max-w-full">
       <div
         data-testid="chart-priority-hierarchy-badge"
         title={`${priorityStatus.ladderSummaryFa}${
           priorityStatus.warningMessageFa ? ` | ${priorityStatus.warningMessageFa}` : ''
         }`}
-        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
+        className={`flex items-center flex-wrap gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors max-w-full ${
           isComplexWarning
             ? 'bg-amber-300/15 border-amber-300/50 text-amber-100 shadow-sm shadow-amber-500/10'
             : isHigherAvailable
@@ -85,6 +85,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
               ? 'chart-priority-complex-warning'
               : 'chart-priority-position-label'
           }
+          className="min-w-0 truncate"
         >
           {isComplexWarning
             ? `هشدار پیشنهادی: الگوی ساده‌تر ${priorityStatus.recommendedLabelFa} (اولویت ${priorityStatus.recommendedRank}) ممکن است`
@@ -111,7 +112,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
           type="button"
           onClick={() => setShowLadderPopover(prev => !prev)}
           aria-label="نمایش سلسله‌مراتب اولویت الگوها"
-          className="p-0.5 rounded hover:bg-slate-800/70 text-current/80 hover:text-white transition-colors"
+          className="p-0.5 rounded hover:bg-slate-800/70 text-current/80 hover:text-white transition-colors shrink-0"
         >
           <Info className="w-3 h-3 shrink-0" />
         </button>
@@ -121,7 +122,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
         <div
           data-testid="chart-priority-ladder-popover"
           onClick={e => e.stopPropagation()}
-          className="absolute right-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] rounded-xl bg-[#0b1326] border border-slate-700 p-3 shadow-2xl space-y-2 text-[11px]"
+          className="absolute right-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto rounded-xl bg-[#0b1326] border border-slate-700 p-3 shadow-2xl space-y-2 text-[11px]"
         >
           <div className="flex items-center justify-between gap-2 text-xs font-bold text-white border-b border-slate-800 pb-1.5">
             <span>سلسله‌مراتب اولویت شمارش (۱ تا ۷)</span>

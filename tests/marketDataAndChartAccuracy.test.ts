@@ -17,8 +17,10 @@ import {
 import {
   getPriceFormatForCandles,
   toHeikinAshi,
-  formatScalePrice
+  formatScalePrice,
+  computeResponsiveChartMetrics
 } from '../src/engine/chartToolsEngine';
+import { normalizeElliottCandles } from '../src/data/marketDataService';
 import type { Candle } from '../src/types/elliott';
 
 describe('TSETMC Split/Dividend Backward Adjustment & OHLC Aggregation', () => {
@@ -130,5 +132,86 @@ describe('Dynamic Chart Price Precision & Heikin-Ashi Accuracy', () => {
     ];
     expect(getPriceFormatForCandles(goldCandles, 'XAU/USD')).toEqual({ precision: 2, minMove: 0.01 });
     expect(formatScalePrice(3668.5, 'LINEAR')).toBe('3,668.5');
+  });
+});
+
+describe('Elliott-Standard Candle Normalization & Bad-Tick Protection', () => {
+  it('filters corrupt rows, sorts timestamps, merges duplicates, and repairs OHLC envelopes', () => {
+    const t0 = Date.UTC(2026, 0, 1, 0, 0, 0);
+    const raw: Candle[] = [
+      { time: 'c2', timestamp: t0 + 3600_000, open: 102, high: 101, low: 105, close: 104, volume: 500 },
+      { time: 'bad-zero', timestamp: t0 + 7200_000, open: 0, high: 100, low: 0, close: 99, volume: 100 },
+      { time: 'c1a', timestamp: Math.floor(t0 / 1000), open: 100, high: 103, low: 98, close: 101, volume: 250 },
+      { time: 'c1b', timestamp: t0, open: 101, high: 104, low: 99, close: 102, volume: 350 }
+    ];
+
+    const normalized = normalizeElliottCandles(raw, { timeframe: '1H', assetSymbol: 'BTCUSDT' });
+    expect(normalized).toHaveLength(2);
+    expect(normalized[0].timestamp).toBe(t0);
+    expect(normalized[0].open).toBe(100);
+    expect(normalized[0].high).toBe(104);
+    expect(normalized[0].low).toBe(98);
+    expect(normalized[0].close).toBe(102);
+    expect(normalized[0].volume).toBe(600);
+
+    expect(normalized[1].timestamp).toBe(t0 + 3600_000);
+    expect(normalized[1].high).toBe(105);
+    expect(normalized[1].low).toBe(101);
+  });
+
+  it('neutralizes isolated artificial flash-wicks & bad-tick bars while keeping real Elliott impulses intact', () => {
+    const t0 = Date.UTC(2026, 1, 1, 0, 0, 0);
+    const baseSeries: Candle[] = Array.from({ length: 12 }, (_, i) => {
+      const base = 100 + i * 2.5; // steady Wave 3 rally
+      return {
+        time: `b${i}`,
+        timestamp: t0 + i * 86400_000,
+        open: base,
+        high: base + 1.8,
+        low: base - 1.2,
+        close: base + 1.4,
+        volume: 1000
+      };
+    });
+
+    // Inject an artificial bad-tick upper flash wick at index 4 (spiking to 240 while neighbors are ~112)
+    baseSeries[4].high = 240;
+    // Inject an artificial bad-tick lower flash wick at index 8 (dropping to 25 while neighbors are ~120)
+    baseSeries[8].low = 25;
+
+    const cleaned = normalizeElliottCandles(baseSeries, { timeframe: '1D', assetSymbol: 'ETHUSDT' });
+    expect(cleaned).toHaveLength(12);
+    // Artificial extremes clamped well below 130 / above 110
+    expect(cleaned[4].high).toBeLessThan(125);
+    expect(cleaned[8].low).toBeGreaterThan(108);
+    // Authentic Wave 3 rally progression preserved (close rises cleanly from bar 0 to bar 11)
+    expect(cleaned[11].close).toBeGreaterThan(cleaned[0].close + 25);
+    expect(cleaned[5].close).toBeCloseTo(baseSeries[5].close, 2);
+  });
+});
+
+describe('Responsive Chart Scaling & Aspect Ratio Metrics', () => {
+  it('scales padding, grid density, vertices, and corridor bounds cleanly across mobile, tablet, and desktop', () => {
+    const mobile = computeResponsiveChartMetrics(360, 260, { showVolume: true, showRSI: true });
+    expect(mobile.tier).toBe('MOBILE');
+    expect(mobile.isCompact).toBe(true);
+    expect(mobile.isShort).toBe(true);
+    expect(mobile.aspectRatio).toBeCloseTo(360 / 260, 2);
+    expect(mobile.gridSteps).toBeLessThanOrEqual(4);
+    expect(mobile.xAxisMaxTicks).toBe(3);
+    expect(mobile.minPrzWidth).toBeLessThan(mobile.usableWidth);
+    expect(mobile.minCorridorWidth).toBeLessThan(mobile.usableWidth);
+    expect(mobile.tooltipMaxWidth).toBeLessThan(mobile.usableWidth);
+
+    const tablet = computeResponsiveChartMetrics(768, 460, { showVolume: true });
+    expect(tablet.tier).toBe('TABLET');
+    expect(tablet.isTablet).toBe(true);
+    expect(tablet.gridSteps).toBeGreaterThanOrEqual(5);
+    expect(tablet.vertexBadgeW).toBeGreaterThan(mobile.vertexBadgeW);
+
+    const desktop = computeResponsiveChartMetrics(1280, 720, { showVolume: true });
+    expect(desktop.tier).toBe('DESKTOP');
+    expect(desktop.gridSteps).toBe(6);
+    expect(desktop.xAxisMaxTicks).toBe(6);
   });
 });

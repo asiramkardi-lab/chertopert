@@ -14,7 +14,8 @@ import {
   generateAllTimeframesForAsset,
   generateRealisticCandles
 } from './sampleMarketData';
-import { sliceWindowWithPadding } from '../engine/marketAggregation';
+import { formatCandleLabel, sliceWindowWithPadding } from '../engine/marketAggregation';
+import { getPriceFormatForCandles, roundByPrecision } from '../engine/chartToolsEngine';
 
 const multiTfCache = new Map<string, Record<string, Candle[]>>();
 const windowCache = new Map<string, Candle[]>();
@@ -23,6 +24,213 @@ const inFlightMultiTf = new Map<string, Promise<Record<string, Candle[]> | null>
 const inFlightWindow = new Map<string, Promise<Candle[] | null>>();
 const customAssetMap = new Map<string, MarketAssetConfig>();
 const listeners = new Set<() => void>();
+
+function medianOf(nums: number[]): number {
+  if (nums.length === 0) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Normalizes raw OHLCV candles from external market APIs (Binance, Yahoo, TSETMC)
+ * using strict Elliott Wave standards so malformed feeds, duplicate timestamps,
+ * or isolated bad-tick flash wicks do not create artificial peaks or troughs.
+ */
+export function normalizeElliottCandles(
+  rawCandles: Candle[],
+  options?: {
+    timeframe?: string;
+    assetSymbol?: string;
+    marketType?: MarketAssetConfig['marketType'];
+  }
+): Candle[] {
+  if (!Array.isArray(rawCandles) || rawCandles.length === 0) return [];
+  const tf = options?.timeframe || '1D';
+  const assetHint =
+    options?.assetSymbol || (options?.marketType === 'TSE_IRAN' ? 'TSE' : undefined);
+
+  // 1. Filter corrupt/non-finite/non-positive rows & normalize timestamp units to ms
+  const validRows: Candle[] = [];
+  for (const raw of rawCandles) {
+    if (!raw) continue;
+    const rawTs = Number(raw.timestamp);
+    if (!Number.isFinite(rawTs) || rawTs <= 0) continue;
+    const tsMs = rawTs < 1e11 ? Math.round(rawTs * 1000) : Math.round(rawTs);
+
+    const o = Number(raw.open);
+    const h = Number(raw.high);
+    const l = Number(raw.low);
+    const c = Number(raw.close);
+    if (
+      !Number.isFinite(o) || o <= 0 ||
+      !Number.isFinite(h) || h <= 0 ||
+      !Number.isFinite(l) || l <= 0 ||
+      !Number.isFinite(c) || c <= 0
+    ) {
+      continue;
+    }
+
+    const high = Math.max(o, h, l, c);
+    const low = Math.min(o, h, l, c);
+    const vol = Number.isFinite(raw.volume) && raw.volume > 0 ? Math.round(raw.volume) : 0;
+
+    validRows.push({
+      time: raw.time || formatCandleLabel(tsMs, tf),
+      timestamp: tsMs,
+      open: o,
+      high,
+      low,
+      close: c,
+      volume: vol
+    });
+  }
+
+  if (validRows.length === 0) return [];
+
+  // 2. Sort chronologically & merge duplicate timestamps cleanly
+  validRows.sort((a, b) => a.timestamp - b.timestamp);
+  const merged: Candle[] = [];
+  for (const bar of validRows) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.timestamp === bar.timestamp) {
+      prev.high = Math.max(prev.high, bar.high);
+      prev.low = Math.min(prev.low, bar.low);
+      prev.close = bar.close;
+      prev.volume = Math.round(prev.volume + bar.volume);
+      if (bar.time) prev.time = bar.time;
+    } else {
+      merged.push({ ...bar });
+    }
+  }
+
+  // 3. Detect & neutralize isolated bad-tick spikes and flash wicks while preserving real trends/swings
+  const cleaned = merged.map(c => ({ ...c }));
+  const n = cleaned.length;
+  if (n >= 5) {
+    for (let i = 0; i < n; i++) {
+      const bar = cleaned[i];
+      const neighborBodies: number[] = [];
+      const neighborRanges: number[] = [];
+      const neighborWicks: number[] = [];
+
+      const from = Math.max(0, i - 4);
+      const to = Math.min(n - 1, i + 4);
+      for (let j = from; j <= to; j++) {
+        if (j === i) continue;
+        const nb = cleaned[j];
+        const bodyMid = (nb.open + nb.close) / 2;
+        const bodyTopNb = Math.max(nb.open, nb.close);
+        const bodyBotNb = Math.min(nb.open, nb.close);
+        neighborBodies.push(bodyMid);
+        neighborRanges.push(Math.max(0, nb.high - nb.low));
+        neighborWicks.push(Math.max(nb.high - bodyTopNb, bodyBotNb - nb.low));
+      }
+
+      const localBodyMed = Math.max(1e-8, medianOf(neighborBodies));
+      const localRangeMed = Math.max(localBodyMed * 0.0025, medianOf(neighborRanges));
+      const localWickMed = Math.max(localRangeMed * 0.35, medianOf(neighborWicks));
+
+      if (i > 0 && i < n - 1) {
+        const prev = cleaned[i - 1];
+        const next = cleaned[i + 1];
+        const prevMid = (prev.open + prev.close) / 2;
+        const nextMid = (next.open + next.close) / 2;
+        const curMid = (bar.open + bar.close) / 2;
+        const bridgeMid = Math.max(1e-8, (prevMid + nextMid) / 2);
+        const relVol = localRangeMed / localBodyMed;
+
+        // 3a. Single isolated entire-bar flash print that immediately reverts 100% on bar[i+1]
+        const neighborDiff = Math.abs(nextMid - prevMid) / bridgeMid;
+        const curDev = Math.abs(curMid - bridgeMid) / bridgeMid;
+        if (
+          curDev > Math.max(0.22, relVol * 8) &&
+          neighborDiff < Math.max(0.06, relVol * 2.5)
+        ) {
+          const bridgeOpen = prev.close;
+          const bridgeClose = next.open;
+          bar.open = bridgeOpen;
+          bar.close = bridgeClose;
+          bar.high = Math.max(bridgeOpen, bridgeClose) + localWickMed * 0.5;
+          bar.low = Math.max(1e-8, Math.min(bridgeOpen, bridgeClose) - localWickMed * 0.5);
+          continue;
+        }
+
+        // 3b. Isolated upper flash-wick spike not supported by either neighbor
+        const bodyTop = Math.max(bar.open, bar.close);
+        const upperWick = bar.high - bodyTop;
+        const neighborMaxHigh = Math.max(prev.high, next.high);
+        const upperExcess = bar.high - neighborMaxHigh;
+        if (
+          upperWick > Math.max(localRangeMed * 6.5, localBodyMed * 0.14) &&
+          neighborMaxHigh <= bodyTop + localRangeMed * 2.2 &&
+          upperExcess > Math.max(localRangeMed * 4.5, localBodyMed * 0.10)
+        ) {
+          const maxCap = Math.max(bodyTop, neighborMaxHigh) + Math.min(localRangeMed * 1.8, bodyTop * 0.035);
+          bar.high = Math.max(bodyTop, Math.min(bar.high, maxCap));
+        }
+
+        // 3c. Isolated lower flash-wick spike not supported by either neighbor
+        const bodyBot = Math.min(bar.open, bar.close);
+        const lowerWick = bodyBot - bar.low;
+        const neighborMinLow = Math.min(prev.low, next.low);
+        const lowerExcess = neighborMinLow - bar.low;
+        if (
+          lowerWick > Math.max(localRangeMed * 6.5, localBodyMed * 0.14) &&
+          neighborMinLow >= bodyBot - localRangeMed * 2.2 &&
+          lowerExcess > Math.max(localRangeMed * 4.5, localBodyMed * 0.10)
+        ) {
+          const minFloor = Math.max(
+            1e-8,
+            Math.min(bodyBot, neighborMinLow) - Math.min(localRangeMed * 1.8, bodyBot * 0.035)
+          );
+          bar.low = Math.min(bodyBot, Math.max(bar.low, minFloor));
+        }
+      } else {
+        // Conservative boundary guard for first/last bar extreme outlier wicks
+        const adj = i === 0 ? cleaned[1] : cleaned[n - 2];
+        const bodyTop = Math.max(bar.open, bar.close);
+        const bodyBot = Math.min(bar.open, bar.close);
+        if (
+          bar.high - bodyTop > Math.max(localRangeMed * 10, localBodyMed * 0.25) &&
+          adj.high <= bodyTop + localRangeMed * 2.5
+        ) {
+          bar.high = Math.max(bodyTop, adj.high + Math.min(localRangeMed * 1.8, bodyTop * 0.035));
+        }
+        if (
+          bodyBot - bar.low > Math.max(localRangeMed * 10, localBodyMed * 0.25) &&
+          adj.low >= bodyBot - localRangeMed * 2.5
+        ) {
+          bar.low = Math.max(
+            1e-8,
+            Math.min(bodyBot, adj.low - Math.min(localRangeMed * 1.8, bodyBot * 0.035))
+          );
+        }
+      }
+
+      // Final OHLC envelope guarantee
+      bar.high = Math.max(bar.open, bar.high, bar.close);
+      bar.low = Math.min(bar.open, bar.low, bar.close);
+    }
+  }
+
+  // 4. Precision normalization aligned with market scale & Lightweight Charts formatting
+  const { precision } = getPriceFormatForCandles(cleaned, assetHint);
+  return cleaned.map(c => {
+    const open = roundByPrecision(c.open, precision);
+    const close = roundByPrecision(c.close, precision);
+    const high = Math.max(open, close, roundByPrecision(c.high, precision));
+    const low = Math.min(open, close, roundByPrecision(c.low, precision));
+    return {
+      ...c,
+      open,
+      high,
+      low,
+      close,
+      volume: Math.max(0, Math.round(c.volume || 0))
+    };
+  });
+}
 
 function notifyListeners() {
   for (const cb of listeners) {
@@ -107,7 +315,10 @@ export function getRealOrFallbackCandles(
     }
   }
 
-  return generateRealisticCandles(assetId, timeframe, count, windowRange);
+  return normalizeElliottCandles(
+    generateRealisticCandles(assetId, timeframe, count, windowRange),
+    { timeframe, assetSymbol: assetId }
+  );
 }
 
 export function getRealOrFallbackMultiTf(
@@ -120,11 +331,22 @@ export function getRealOrFallbackMultiTf(
     for (const tf of timeframes) {
       out[tf] = cached[tf] && cached[tf].length > 0
         ? cached[tf]
-        : generateRealisticCandles(assetId, tf, 80);
+        : normalizeElliottCandles(generateRealisticCandles(assetId, tf, 80), {
+            timeframe: tf,
+            assetSymbol: assetId
+          });
     }
     return out;
   }
-  return generateAllTimeframesForAsset(assetId, timeframes);
+  const fallback = generateAllTimeframesForAsset(assetId, timeframes);
+  const normalizedOut: Record<string, Candle[]> = {};
+  for (const tf of timeframes) {
+    normalizedOut[tf] = normalizeElliottCandles(fallback[tf] || [], {
+      timeframe: tf,
+      assetSymbol: assetId
+    });
+  }
+  return normalizedOut;
 }
 
 export async function fetchLiveMultiTf(
@@ -154,12 +376,22 @@ export async function fetchLiveMultiTf(
         dataByTf?: Record<string, Candle[]>;
       };
       if (!json.ok || !json.dataByTf) return null;
-      multiTfCache.set(asset.id, json.dataByTf);
+
+      const normalizedByTf: Record<string, Candle[]> = {};
+      for (const [tfKey, series] of Object.entries(json.dataByTf)) {
+        normalizedByTf[tfKey] = normalizeElliottCandles(series, {
+          timeframe: tfKey,
+          assetSymbol: asset.symbol || asset.id,
+          marketType: asset.marketType
+        });
+      }
+
+      multiTfCache.set(asset.id, normalizedByTf);
       if (json.sourceLabel) {
         sourceLabelCache.set(asset.id, json.sourceLabel);
       }
       notifyListeners();
-      return json.dataByTf;
+      return normalizedByTf;
     } catch {
       return null;
     } finally {
@@ -198,9 +430,17 @@ export async function fetchLiveWindowCandles(
         candles?: Candle[];
       };
       if (!json.ok || !Array.isArray(json.candles) || json.candles.length === 0) return null;
-      windowCache.set(wKey, json.candles);
+
+      const normalized = normalizeElliottCandles(json.candles, {
+        timeframe,
+        assetSymbol: asset.symbol || asset.id,
+        marketType: asset.marketType
+      });
+      if (normalized.length === 0) return null;
+
+      windowCache.set(wKey, normalized);
       notifyListeners();
-      return json.candles;
+      return normalized;
     } catch {
       return null;
     } finally {

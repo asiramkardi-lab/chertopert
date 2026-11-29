@@ -525,3 +525,143 @@ export function formatCandleAxisTime(timestamp: number, timeframe: string, compa
   }
   return d.toLocaleDateString('fa-IR');
 }
+
+export type ChartViewportTier = 'MOBILE' | 'TABLET' | 'DESKTOP';
+
+export interface ResponsiveChartMetrics {
+  tier: ChartViewportTier;
+  isCompact: boolean;
+  isTablet: boolean;
+  isShort: boolean;
+  aspectRatio: number;
+  padding: { top: number; right: number; bottom: number; left: number };
+  volumeHeight: number;
+  rsiHeight: number;
+  bottomReserved: number;
+  usableWidth: number;
+  usableHeight: number;
+  axisTagW: number;
+  axisFontSize: string;
+  gridSteps: number;
+  xAxisMaxTicks: number;
+  vertexRadius: number;
+  vertexBadgeW: number;
+  vertexBadgeH: number;
+  vertexFontSize: string;
+  waveStrokeWidth: number;
+  minPrzWidth: number;
+  minBandWidth: number;
+  minCorridorWidth: number;
+  tooltipMaxWidth: number;
+}
+
+/**
+ * Computes responsive padding, axis tags, grid density, vertex sizing, and corridor minimums
+ * dynamically from live container width, height, aspect ratio, and optional TradingView plot geometry.
+ */
+export function computeResponsiveChartMetrics(
+  rawWidth: number,
+  rawHeight: number,
+  options?: {
+    showVolume?: boolean;
+    showRSI?: boolean;
+    tvPlotGeom?: { plotWidth: number; plotHeight: number; priceScaleWidth?: number } | null;
+  }
+): ResponsiveChartMetrics {
+  const width = Math.max(120, Math.round(Number.isFinite(rawWidth) ? rawWidth : 900));
+  const height = Math.max(120, Math.round(Number.isFinite(rawHeight) ? rawHeight : 600));
+  const aspectRatio = Math.round((width / height) * 100) / 100;
+
+  const tier: ChartViewportTier = width < 540 ? 'MOBILE' : width < 920 ? 'TABLET' : 'DESKTOP';
+  const isCompact = tier === 'MOBILE';
+  const isTablet = tier === 'TABLET';
+  const isShort = height < 320;
+
+  const tvGeom = options?.tvPlotGeom || null;
+  const showVolume = Boolean(options?.showVolume);
+  const showRSI = Boolean(options?.showRSI);
+
+  const volumeHeight = showVolume ? (isShort ? 26 : isCompact ? 34 : isTablet ? 42 : 52) : 0;
+  const rsiHeight = showRSI ? (isShort ? 36 : isCompact ? 44 : isTablet ? 54 : 66) : 0;
+
+  const padding = tvGeom
+    ? {
+        top: 0,
+        right: Math.max(isCompact ? 44 : 52, width - tvGeom.plotWidth),
+        bottom: Math.max(18, height - tvGeom.plotHeight),
+        left: 0
+      }
+    : isCompact
+    ? {
+        top: isShort ? 18 : 26,
+        right: Math.max(48, Math.min(66, Math.round(width * 0.16))),
+        bottom: isShort ? 18 : 22,
+        left: 8
+      }
+    : isTablet
+    ? {
+        top: isShort ? 24 : 36,
+        right: 74,
+        bottom: 24,
+        left: 14
+      }
+    : {
+        top: 48,
+        right: 86,
+        bottom: 26,
+        left: 22
+      };
+
+  const bottomReserved = tvGeom
+    ? Math.max(0, height - tvGeom.plotHeight)
+    : padding.bottom + volumeHeight + rsiHeight;
+
+  const usableWidth = Math.max(60, width - padding.left - padding.right);
+  const usableHeight = Math.max(40, height - padding.top - bottomReserved);
+
+  const axisTagW = Math.max(42, Math.min(82, padding.right - 4));
+  const axisFontSize = axisTagW < 54 ? '7.2' : axisTagW < 68 ? '8.0' : '8.8';
+
+  const gridSteps =
+    usableHeight < 170 ? 3 : usableHeight < 280 ? 4 : usableHeight < 400 ? 5 : 6;
+  const xAxisMaxTicks =
+    usableWidth < 320 ? 3 : usableWidth < 540 ? 4 : usableWidth < 840 ? 5 : 6;
+
+  const vertexRadius = isCompact ? 4.4 : isTablet ? 5.0 : 5.5;
+  const vertexBadgeW = isCompact ? 24 : isTablet ? 30 : 34;
+  const vertexBadgeH = isCompact ? 16 : isTablet ? 19 : 22;
+  const vertexFontSize = isCompact ? '9' : isTablet ? '10' : '11';
+  const waveStrokeWidth = isCompact ? 2.2 : isTablet ? 2.5 : 2.8;
+
+  const minBandWidth = Math.min(usableWidth * 0.85, isCompact ? 68 : isTablet ? 96 : 120);
+  const minPrzWidth = Math.min(usableWidth * 0.88, isCompact ? 84 : isTablet ? 116 : 140);
+  const minCorridorWidth = Math.min(usableWidth * 0.85, Math.max(isCompact ? 72 : 108, usableWidth * 0.24));
+  const tooltipMaxWidth = Math.max(130, Math.min(264, usableWidth - 16));
+
+  return {
+    tier,
+    isCompact,
+    isTablet,
+    isShort,
+    aspectRatio,
+    padding,
+    volumeHeight,
+    rsiHeight,
+    bottomReserved,
+    usableWidth,
+    usableHeight,
+    axisTagW,
+    axisFontSize,
+    gridSteps,
+    xAxisMaxTicks,
+    vertexRadius,
+    vertexBadgeW,
+    vertexBadgeH,
+    vertexFontSize,
+    waveStrokeWidth,
+    minPrzWidth,
+    minBandWidth,
+    minCorridorWidth,
+    tooltipMaxWidth
+  };
+}

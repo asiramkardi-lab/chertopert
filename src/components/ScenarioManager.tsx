@@ -268,7 +268,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                   setQuickPreviewId(prev => (prev === sc.id ? null : prev));
                   onHoverScenario?.(null);
                 }}
-                className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
+                className={`p-3 sm:p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 cursor-pointer transition-all overflow-hidden ${
                   isActive
                     ? 'bg-indigo-950/40 border-indigo-500/60 ring-1 ring-indigo-500/30'
                     : 'bg-slate-950/60 border-slate-800/80 hover:border-indigo-500/50'
@@ -278,7 +278,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                 {showQuickTooltip && quickStatus && (
                   <div
                     role="tooltip"
-                    className={`pointer-events-none absolute left-2 right-2 z-40 rounded-xl bg-[#070d1b] border border-cyan-500/45 shadow-2xl p-3 space-y-2 ${
+                    className={`pointer-events-none absolute left-2 right-2 max-w-[calc(100%-1rem)] z-40 rounded-xl bg-[#070d1b] border border-cyan-500/45 shadow-2xl p-3 space-y-2 overflow-hidden ${
                       flipTooltipDown ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
                     }`}
                   >
@@ -466,7 +466,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                 </div>
 
                 {/* Per-Scenario Action buttons */}
-                <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0 self-end sm:self-center" onClick={e => e.stopPropagation()}>
                   <button
                     onClick={() => handleValidate(sc)}
                     title="تأیید و ارزیابی مجزای این سناریو با RulesEngine"
@@ -574,52 +574,52 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
 
       {/* Inline Active Scenario Vertex & Pattern Editor */}
       {showEditor && activeScenario && onUpdateVertices && (
-        <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>ویرایش سناریوی فعال: {activeScenario.name}</span>
+        <div className="p-3 sm:p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-3 overflow-hidden min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
+            <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5 min-w-0">
+              <Edit3 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">ویرایش سناریوی فعال: {activeScenario.name}</span>
             </span>
             {activeScenario.isLocked && (
-              <span className="text-[10px] text-amber-300 font-medium">قفل است</span>
+              <span className="text-[10px] text-amber-300 font-medium shrink-0">قفل است</span>
             )}
           </div>
 
           {onChangeInteractionMode && (
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 onClick={() => onChangeInteractionMode('EDIT')}
-                className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] border ${
+                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] border whitespace-nowrap ${
                   interactionMode === 'EDIT'
                     ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <Move className="w-3 h-3" />
+                <Move className="w-3 h-3 shrink-0" />
                 <span>جابجایی نقاط</span>
               </button>
               <button
                 onClick={() => onChangeInteractionMode('ADD_VERTEX')}
                 disabled={activeScenario.isLocked}
-                className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] border disabled:opacity-40 ${
+                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] border disabled:opacity-40 whitespace-nowrap ${
                   interactionMode === 'ADD_VERTEX'
                     ? 'bg-cyan-600 border-cyan-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <Plus className="w-3 h-3" />
+                <Plus className="w-3 h-3 shrink-0" />
                 <span>افزودن نقطه</span>
               </button>
               <button
                 onClick={() => onChangeInteractionMode('DRAW_SCRATCH')}
                 disabled={activeScenario.isLocked}
-                className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] border disabled:opacity-40 ${
+                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[11px] border disabled:opacity-40 whitespace-nowrap ${
                   interactionMode === 'DRAW_SCRATCH'
                     ? 'bg-emerald-600 border-emerald-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <PenTool className="w-3 h-3" />
+                <PenTool className="w-3 h-3 shrink-0" />
                 <span>رسم دستی</span>
               </button>
             </div>
@@ -643,8 +643,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
             </div>
           )}
 
-          <div className="space-y-1.5 max-h-52 overflow-y-auto">
-            <div className="flex items-center justify-between">
+          <div className="space-y-1.5 max-h-52 overflow-y-auto overflow-x-hidden pr-0.5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="text-[11px] text-slate-400">نقاط پیوت (لیبل و قیمت قابل ویرایش):</span>
               <button
                 disabled={activeScenario.isLocked}
@@ -667,7 +667,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                     }
                   ]);
                 }}
-                className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium disabled:opacity-40"
+                className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium disabled:opacity-40 shrink-0"
               >
                 <Plus className="w-3 h-3" />
                 <span>افزودن نقطه</span>
@@ -676,7 +676,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
             {activeScenario.vertices.map((v, idx) => (
               <div
                 key={`smv-${idx}`}
-                className="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2 py-1"
+                className="flex items-center gap-1.5 sm:gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2 py-1 min-w-0 max-w-full"
               >
                 <input
                   type="text"
@@ -688,7 +688,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                     );
                     onUpdateVertices(next);
                   }}
-                  className="w-11 bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-xs font-mono font-bold text-center text-cyan-300 disabled:opacity-50"
+                  className="w-11 shrink-0 bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-xs font-mono font-bold text-center text-cyan-300 disabled:opacity-50"
                 />
                 <input
                   type="number"
@@ -702,13 +702,13 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                     );
                     onUpdateVertices(next);
                   }}
-                  className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded px-2 py-0.5 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50"
+                  className="flex-1 min-w-0 w-full bg-slate-950 border border-slate-800 rounded px-2 py-0.5 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50"
                 />
-                <span className="text-[11px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
+                <span className="text-[10.5px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
                 <button
                   disabled={activeScenario.isLocked || activeScenario.vertices.length === 0}
                   onClick={() => onUpdateVertices(activeScenario.vertices.filter((_, i) => i !== idx))}
-                  className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30"
+                  className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30 shrink-0"
                   title="حذف نقطه"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

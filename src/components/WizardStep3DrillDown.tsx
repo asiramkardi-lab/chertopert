@@ -26,6 +26,12 @@ import { AnglePenetrationWidget } from './AnglePenetrationWidget';
 import { BahariSession1819Panel } from './BahariSession1819Panel';
 import { TopDownPipelineAudit } from './TopDownPipelineAudit';
 import {
+  buildCompleteElliottTree,
+  ElliottTreeLegBranch,
+  ElliottTreeScenarioNode
+} from '../engine/fractalTreeBuilder';
+import { InteractiveElliottTree } from './InteractiveElliottTree';
+import {
   GitBranch,
   ChevronLeft,
   ChevronDown,
@@ -83,6 +89,12 @@ interface WizardStep3DrillDownProps {
   onBackToStep2: () => void;
   activeLevelScenario: WaveScenario;
   rootScenarios?: WaveScenario[];
+  subScenariosByKey?: Record<string, WaveScenario[]>;
+  activeSubIdByKey?: Record<string, string>;
+  onSelectRootScenario?: (scenarioId: string) => void;
+  onJumpToTreeNode?: (node: ElliottTreeScenarioNode) => void;
+  onDrillTreeLeg?: (parentNode: ElliottTreeScenarioNode, leg: ElliottTreeLegBranch) => void;
+  assetSymbol?: string;
   allTreeBranchItems?: TargetProjectionBranchItem[];
   onValidateScenario?: (id: string, summary: ValidationSummary) => void;
   onHoverScenario?: (id: string | null) => void;
@@ -121,6 +133,12 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   onBackToStep2,
   activeLevelScenario,
   rootScenarios = [],
+  subScenariosByKey = {},
+  activeSubIdByKey = {},
+  onSelectRootScenario,
+  onJumpToTreeNode,
+  onDrillTreeLeg,
+  assetSymbol,
   allTreeBranchItems = [],
   onValidateScenario,
   onHoverScenario,
@@ -137,12 +155,14 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   const [targetsViewMode, setTargetsViewMode] = useState<'ANGLE_RADAR' | 'PRZ_TMV' | 'SESSION_18_19'>('ANGLE_RADAR');
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
   const [expandedNodeIds, setExpandedNodeIds] = useState<Record<string, boolean>>({});
+  const [showFullForestInDrill, setShowFullForestInDrill] = useState<boolean>(false);
 
   const currentDrill = drillStack.length > 0 ? drillStack[drillStack.length - 1] : null;
 
   useEffect(() => {
     if (currentDrill?.nodeId) {
       setSubTab('SCENARIOS');
+      setShowFullForestInDrill(false);
     }
   }, [currentDrill?.nodeId]);
 
@@ -210,6 +230,89 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
   const toggleNodeExpanded = (nodeId: string) => {
     setExpandedNodeIds(prev => ({ ...prev, [nodeId]: !(prev[nodeId] ?? true) }));
+  };
+
+  // Build complete recursive forest across ALL macro/root scenarios and ALL drilled sub-branches
+  const completeForest = useMemo(() => {
+    const resolvedRoots: WaveScenario[] =
+      rootScenarios.length > 0
+        ? rootScenarios
+        : fractalTreeNodes.map(n => resolveScenarioForNode(n));
+
+    return buildCompleteElliottTree({
+      rootScenarios: resolvedRoots.length > 0 ? resolvedRoots : [activeLevelScenario],
+      activeRootScenarioId: activeNode?.scenarioId || activeLevelScenario.id,
+      subScenariosByKey,
+      activeSubIdByKey,
+      fractalTreeNodes,
+      drillStack,
+      activeSubScenarioId,
+      marketType,
+      confirmedLowestTF,
+      maxAllowedDegree,
+      candles,
+      candlesByTf
+    });
+  }, [
+    rootScenarios,
+    fractalTreeNodes,
+    activeLevelScenario,
+    activeNode?.scenarioId,
+    subScenariosByKey,
+    activeSubIdByKey,
+    drillStack,
+    activeSubScenarioId,
+    marketType,
+    confirmedLowestTF,
+    maxAllowedDegree,
+    candles,
+    candlesByTf
+  ]);
+
+  const handleTreeSelectNode = (node: ElliottTreeScenarioNode) => {
+    if (onJumpToTreeNode) {
+      onJumpToTreeNode(node);
+      return;
+    }
+    if (node.depth === 0) {
+      onJumpToBreadcrumb(-1);
+      if (onSelectRootScenario) {
+        onSelectRootScenario(node.scenarioId);
+      } else {
+        const matchedRoot = fractalTreeNodes.find(n => n.scenarioId === node.scenarioId);
+        if (matchedRoot) onSelectRootNode(matchedRoot.id);
+      }
+      return;
+    }
+    if (onJumpToBranch && node.fractalNodeRef) {
+      const rootNodeId = node.drillStackPath?.[0]?.parentScenarioId
+        ? `node_${node.drillStackPath[0].parentScenarioId}`
+        : activeRootNodeId;
+      onJumpToBranch(node.fractalNodeRef, rootNodeId);
+    }
+  };
+
+  const handleTreeDrillLeg = (parentNode: ElliottTreeScenarioNode, leg: ElliottTreeLegBranch) => {
+    if (onDrillTreeLeg) {
+      onDrillTreeLeg(parentNode, leg);
+      return;
+    }
+    const parentScopeId = parentNode.drillKey || parentNode.fractalNodeRef?.id || `node_${parentNode.scenarioId}`;
+    onDrillIntoLeg(parentScopeId, parentNode.scenario, leg.legIndex, parentNode.drillStackPath || []);
+  };
+
+  const handleValidateTreeNode = (node: ElliottTreeScenarioNode) => {
+    const targetCandles = (candlesByTf && candlesByTf[node.timeframe]) || candles;
+    const summary = RulesEngine.validateStructure(
+      node.patternType,
+      node.scenario.vertices,
+      node.scenario.direction,
+      node.parentRole,
+      node.parentWaveLabel,
+      targetCandles
+    );
+    setValidationReportsById(prev => ({ ...prev, [node.scenarioId]: summary }));
+    onValidateScenario?.(node.scenarioId, summary);
   };
 
   // Recursive Bijective Fractal Tree Renderer (Every Node + All Its Wave Legs + All Matching Child Sub-Branches)
@@ -582,7 +685,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-w-0 overflow-hidden">
       {/* Breadcrumb, PRZ/TMV Bar & Navigation */}
       <div className="p-4 pb-3 border-b border-slate-800 space-y-2.5 shrink-0">
         <div className="flex items-center justify-between">
@@ -736,24 +839,24 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-3 min-w-0">
         {/* Quick Active Forecast Preview Strip inside Tree / Scenarios view */}
         {subTab === 'SCENARIOS' && activeProjection && (
           <div
             onClick={() => setSubTab('TARGETS')}
             className="p-2.5 rounded-xl bg-[#091326] border border-cyan-500/35 hover:border-cyan-400/70 cursor-pointer transition-colors space-y-1.5"
           >
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="flex items-center gap-1.5 font-bold text-cyan-300">
-                <Target className="w-3.5 h-3.5" />
-                <span>پیش‌بینی موج آخر ({activeProjection.lastLegLabel})</span>
+            <div className="flex items-center justify-between gap-2 text-[11px] flex-wrap">
+              <span className="flex items-center gap-1.5 font-bold text-cyan-300 min-w-0">
+                <Target className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">پیش‌بینی موج آخر ({activeProjection.lastLegLabel})</span>
               </span>
-              <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-300 font-semibold">
+              <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-300 font-semibold shrink-0">
                 <span>رادار زوایا، تارگت و PRZ</span>
                 <ArrowUpLeft className="w-3 h-3" />
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums text-slate-300">
+            <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums text-slate-300 flex-wrap">
               <span className="truncate text-amber-300">
                 PRZ: {primaryPrz ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}` : '—'}
               </span>
@@ -763,7 +866,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   ? `${activeProjection.tmvZones[0].lowPrice.toLocaleString()}–${activeProjection.tmvZones[0].highPrice.toLocaleString()}`
                   : '—'}
               </span>
-              <span className="text-white font-bold">
+              <span className="text-white font-bold shrink-0">
                 {activeProjection.targets[0] ? activeProjection.targets[0].price.toLocaleString() : '—'}
               </span>
             </div>
@@ -771,27 +874,84 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         )}
 
         {subTab === 'SCENARIOS' && !currentDrill && (
-          <div className="space-y-2.5" onMouseLeave={() => onHoverScenario?.(null)}>
-            <div className="text-[11px] text-slate-400">
-              درخت فرکتالی زنده — هر شاخه و هر گام با چارت و تایم‌فریم متناظر خودش همگام است:
-            </div>
-            {fractalTreeNodes.map(rootNode => (
-              <div key={rootNode.id} className="space-y-2">
-                {renderTreeNodes([rootNode], rootNode.id, 0)}
-              </div>
-            ))}
+          <div className="space-y-2.5 min-w-0" onMouseLeave={() => onHoverScenario?.(null)}>
+            <InteractiveElliottTree
+              forest={completeForest}
+              activeScenarioId={activeLevelScenario.id}
+              onSelectScenarioNode={handleTreeSelectNode}
+              onDrillLeg={handleTreeDrillLeg}
+              onHoverScenario={onHoverScenario}
+              onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
+              onValidateScenario={handleValidateTreeNode}
+              validationReportsById={validationReportsById}
+              onCloseValidation={scId =>
+                setValidationReportsById(prev => {
+                  const next = { ...prev };
+                  delete next[scId];
+                  return next;
+                })
+              }
+              onApplyPattern={(pattern, scId) => onPatternChange(pattern, scId)}
+              onApplyVertices={(verts, scId) => onUpdateVertices(verts, scId)}
+              candles={candles}
+              testIdPrefix="wizard-tree"
+              assetLabel={assetSymbol}
+            />
           </div>
         )}
 
         {subTab === 'SCENARIOS' && currentDrill && (
-          <div className="space-y-2.5" onMouseLeave={() => onHoverScenario?.(null)}>
-            <button
-              onClick={onCreateScratchScenario}
-              className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-300 text-xs font-semibold"
-            >
-              <PenTool className="w-3.5 h-3.5" />
-              <span>ترسیم زیرموج دلخواه از صفر</span>
-            </button>
+          <div className="space-y-2.5 min-w-0" onMouseLeave={() => onHoverScenario?.(null)}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={onCreateScratchScenario}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-300 text-xs font-semibold"
+              >
+                <PenTool className="w-3.5 h-3.5 shrink-0" />
+                <span>ترسیم زیرموج دلخواه</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFullForestInDrill(prev => !prev)}
+                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
+                  showFullForestInDrill
+                    ? 'bg-cyan-600/25 border-cyan-500/55 text-cyan-200'
+                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                }`}
+              >
+                <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                <span>{showFullForestInDrill ? 'بستن درخت کل' : `کل درخت (${completeForest.roots.length})`}</span>
+              </button>
+            </div>
+
+            {showFullForestInDrill && (
+              <InteractiveElliottTree
+                forest={completeForest}
+                activeScenarioId={activeLevelScenario.id}
+                onSelectScenarioNode={node => {
+                  handleTreeSelectNode(node);
+                  setShowFullForestInDrill(false);
+                }}
+                onDrillLeg={handleTreeDrillLeg}
+                onHoverScenario={onHoverScenario}
+                onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
+                onValidateScenario={handleValidateTreeNode}
+                validationReportsById={validationReportsById}
+                onCloseValidation={scId =>
+                  setValidationReportsById(prev => {
+                    const next = { ...prev };
+                    delete next[scId];
+                    return next;
+                  })
+                }
+                onApplyPattern={(pattern, scId) => onPatternChange(pattern, scId)}
+                onApplyVertices={(verts, scId) => onUpdateVertices(verts, scId)}
+                candles={candles}
+                testIdPrefix="wizard-tree"
+                assetLabel={assetSymbol}
+              />
+            )}
 
             {activeSubScenarios.map(sc => {
               const isActive = sc.id === activeSubScenarioId;
@@ -1100,12 +1260,12 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         )}
 
         {subTab === 'TARGETS' && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px]">
+          <div className="space-y-3 min-w-0">
+            <div className="flex flex-wrap sm:grid sm:grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px]">
               <button
                 type="button"
                 onClick={() => setTargetsViewMode('ANGLE_RADAR')}
-                className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`flex-1 min-w-[100px] py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                   targetsViewMode === 'ANGLE_RADAR'
                     ? 'bg-cyan-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -1116,7 +1276,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               <button
                 type="button"
                 onClick={() => setTargetsViewMode('PRZ_TMV')}
-                className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`flex-1 min-w-[85px] py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                   targetsViewMode === 'PRZ_TMV'
                     ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -1127,7 +1287,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               <button
                 type="button"
                 onClick={() => setTargetsViewMode('SESSION_18_19')}
-                className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`flex-1 min-w-[85px] py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                   targetsViewMode === 'SESSION_18_19'
                     ? 'bg-emerald-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -1181,50 +1341,50 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         )}
 
         {subTab === 'EDIT' && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-3 gap-1.5">
+          <div className="space-y-3 min-w-0 max-w-full overflow-hidden">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 onClick={() => onChangeInteractionMode('EDIT')}
-                className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs border ${
+                className={`flex-1 min-w-[88px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
                   interactionMode === 'EDIT'
                     ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <Move className="w-3.5 h-3.5" />
+                <Move className="w-3.5 h-3.5 shrink-0" />
                 <span>جابجایی</span>
               </button>
               <button
                 onClick={() => onChangeInteractionMode('ADD_VERTEX')}
-                className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs border ${
+                className={`flex-1 min-w-[88px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
                   interactionMode === 'ADD_VERTEX'
                     ? 'bg-cyan-600 border-cyan-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>افزودن</span>
               </button>
               <button
                 onClick={onCreateScratchScenario}
-                className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs border ${
+                className={`flex-1 min-w-[88px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
                   interactionMode === 'DRAW_SCRATCH'
                     ? 'bg-emerald-600 border-emerald-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <PenTool className="w-3.5 h-3.5" />
+                <PenTool className="w-3.5 h-3.5 shrink-0" />
                 <span>از صفر</span>
               </button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-0">
               <label className="text-[11px] text-slate-400 block">نوع الگو:</label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 min-w-0">
                 <select
                   value={activeLevelScenario.patternType}
                   onChange={e => onPatternChange(e.target.value as PatternFamily)}
-                  className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="flex-1 min-w-[140px] w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
                 >
                   {filterPatternsForRole(currentDrill?.role || 'ROOT').map(pf => (
                     <option key={pf} value={pf}>
@@ -1234,9 +1394,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 </select>
                 <button
                   onClick={handleValidateActiveLevel}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shrink-0"
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shrink-0 whitespace-nowrap"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>اعتبارسنجی قوانین</span>
                 </button>
               </div>
@@ -1244,8 +1404,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
             {renderValidationBanner()}
 
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[11px] text-slate-400">نقاط موج (لیبل و قیمت قابل ویرایش):</span>
                 <button
                   onClick={() => {
@@ -1267,7 +1427,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                       }
                     ]);
                   }}
-                  className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium"
+                  className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium shrink-0"
                 >
                   <Plus className="w-3 h-3" />
                   <span>افزودن نقطه</span>
@@ -1276,7 +1436,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               {activeLevelScenario.vertices.map((v, idx) => (
                 <div
                   key={`subv-${idx}`}
-                  className="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5"
+                  className="flex items-center gap-1.5 sm:gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2 sm:px-2.5 py-1.5 min-w-0 max-w-full"
                 >
                   <input
                     type="text"
@@ -1287,7 +1447,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                       );
                       onUpdateVertices(next);
                     }}
-                    className="w-12 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-xs font-mono font-bold text-center text-cyan-300"
+                    className="w-11 shrink-0 bg-slate-950 border border-slate-700 rounded px-1 py-1 text-xs font-mono font-bold text-center text-cyan-300"
                   />
                   <input
                     type="number"
@@ -1300,16 +1460,16 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                       );
                       onUpdateVertices(next);
                     }}
-                    className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="flex-1 min-w-0 w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500"
                   />
-                  <span className="text-[11px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
+                  <span className="text-[10.5px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
                   <button
                     onClick={() => {
                       if (activeLevelScenario.vertices.length === 0) return;
                       onUpdateVertices(activeLevelScenario.vertices.filter((_, i) => i !== idx));
                     }}
                     disabled={activeLevelScenario.vertices.length === 0}
-                    className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30"
+                    className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30 shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

@@ -180,8 +180,11 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       }
 
       const initialW = el.clientWidth || 800;
-      const isNarrowInit = initialW < 520;
+      const initialH = el.clientHeight || 500;
+      const isMobileInit = initialW < 480;
+      const isTabletInit = initialW >= 480 && initialW < 880;
       let prevObservedWidth = initialW;
+      let prevObservedHeight = initialH;
 
       let chart: IChartApi;
       try {
@@ -191,7 +194,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             background: { type: ColorType.Solid, color: '#080d1a' },
             textColor: '#94a3b8',
             fontFamily: "'JetBrains Mono', 'Vazirmatn', sans-serif",
-            fontSize: isNarrowInit ? 10 : 11,
+            fontSize: isMobileInit ? 9.5 : isTabletInit ? 10.5 : 11,
             panes: {
               separatorColor: '#1e293b',
               separatorHoverColor: '#38bdf8',
@@ -220,7 +223,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           rightPriceScale: {
             borderColor: '#1e293b',
             autoScale: true,
-            minimumWidth: 52,
+            minimumWidth: isMobileInit ? 46 : isTabletInit ? 52 : 58,
             scaleMargins: {
               top: 0.1,
               bottom: 0.14
@@ -228,8 +231,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           },
           timeScale: {
             borderColor: '#1e293b',
-            rightOffset: isNarrowInit ? 3 : 8,
-            barSpacing: isNarrowInit ? 7 : 9,
+            rightOffset: isMobileInit ? 2 : isTabletInit ? 5 : 8,
+            barSpacing: isMobileInit ? 6 : isTabletInit ? 8 : 9,
             minBarSpacing: 2,
             timeVisible: true,
             secondsVisible: false,
@@ -294,18 +297,31 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
 
       const ro = new ResizeObserver(entries => {
         const w = Math.round(entries[0]?.contentRect?.width ?? el.clientWidth);
-        if (w > 0) {
-          const isNarrow = w < 520;
+        const h = Math.round(entries[0]?.contentRect?.height ?? el.clientHeight);
+        if (w > 0 && h > 0) {
+          const isMobile = w < 480;
+          const isTablet = w >= 480 && w < 880;
           chart.applyOptions({
-            layout: { fontSize: isNarrow ? 10 : 11 },
-            timeScale: { rightOffset: isNarrow ? 3 : 8 }
+            layout: { fontSize: isMobile ? 9.5 : isTablet ? 10.5 : 11 },
+            rightPriceScale: { minimumWidth: isMobile ? 46 : isTablet ? 52 : 58 },
+            timeScale: {
+              rightOffset: isMobile ? 2 : isTablet ? 5 : 8,
+              barSpacing: isMobile ? 6 : isTablet ? 8 : 9
+            }
           });
-          if (prevObservedWidth === 0 || Math.abs(w - prevObservedWidth) > 50) {
+          if (
+            prevObservedWidth === 0 ||
+            prevObservedHeight === 0 ||
+            Math.abs(w - prevObservedWidth) > 36 ||
+            Math.abs(h - prevObservedHeight) > 36
+          ) {
             chart.timeScale().fitContent();
           }
           prevObservedWidth = w;
+          prevObservedHeight = h;
         } else {
           prevObservedWidth = 0;
+          prevObservedHeight = 0;
         }
         requestAnimationFrame(() => {
           onViewportChangeRef.current();

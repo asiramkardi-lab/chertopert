@@ -1,0 +1,927 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ * Complete Elliott Wave Fractal Tree Builder Engine
+ * Builds the full multi-scenario, multi-depth recursive tree across ALL scenarios
+ * and ALL wave legs (both drilled sub-scenarios and canonical Elliott sub-wave expectations),
+ * enforcing Cardinal Rules, Motive/Corrective exclusivity, Pattern subdivision signatures
+ * (5-3-5-3-5, 3-3-3-3-3, 5-3-5, 3-3-5, 3-3-3), and Market/Timeframe Degree Caps.
+ */
+
+import {
+  Candle,
+  DegreeConfig,
+  DrillDownContext,
+  FractalNode,
+  PatternFamily,
+  WaveDegree,
+  WaveNature,
+  WaveRole,
+  WaveScenario,
+  WaveVertex
+} from '../types/elliott';
+import {
+  DEGREE_CONFIGS,
+  DegreeAssignmentResult,
+  FractalEngine,
+  formatVertexLabelForDegree,
+  getLowerDegree
+} from './fractalEngine';
+import {
+  FlatPatternFlag,
+  MarketTerminalFlag,
+  PATTERN_LABELS_FA,
+  RulesEngine,
+  inferWaveRole
+} from './rulesEngine';
+
+const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
+
+export interface ElliottTreeBlueprintSubwave {
+  index: number;
+  rawLabel: string;
+  formattedLabel: string;
+  role: WaveRole;
+  expectedSubCount: 3 | 5;
+}
+
+export interface ElliottTreeLegBranch {
+  id: string;
+  legIndex: number;
+  legLabel: string;
+  shortLabel: string;
+  vStart: WaveVertex;
+  vEnd: WaveVertex;
+  role: WaveRole;
+  expectedSubwaveCount: 3 | 5;
+  expectedRuleTagFa: string;
+  expectedPatternNoteFa: string;
+  nature: WaveNature;
+  natureSummaryFa: string;
+  pctChange: number;
+  retracementOfPrevPct: number | null;
+  candleSpan: number;
+  targetTimeframe: string | null;
+  targetDegree: WaveDegree;
+  canDrillDeeper: boolean;
+  stopReasonFa: string | null;
+  drillKeyMatched: string | null;
+  isOnActiveDrillPath: boolean;
+  drilledScenarios: ElliottTreeScenarioNode[];
+  expectedSubwaves: ElliottTreeBlueprintSubwave[];
+}
+
+export interface ElliottTreeScenarioNode {
+  id: string;
+  scenarioId: string;
+  scenario: WaveScenario;
+  depth: number;
+  parentScenarioId?: string;
+  parentLegIndex?: number;
+  parentRole: WaveRole;
+  parentWaveLabel: string;
+  drillKey?: string;
+  drillStackPath?: DrillDownContext[];
+  studioPathKeys?: Array<{
+    key: string;
+    parentScenarioId: string;
+    parentScenarioName: string;
+    parentTimeframe: string;
+    targetTimeframe: string;
+    waveLabel: string;
+    role: WaveRole;
+    direction: 'BULLISH' | 'BEARISH';
+    degree: WaveDegree;
+    startTimestamp: number;
+    endTimestamp: number;
+    legIndex: number;
+  }>;
+  fractalNodeRef?: FractalNode;
+  degree: WaveDegree;
+  degreeConfig: DegreeConfig;
+  timeframe: string;
+  patternType: PatternFamily;
+  patternShortFa: string;
+  subdivisionSignature: string;
+  isActive: boolean;
+  isOnActivePath: boolean;
+  isSelectedForTree: boolean;
+  isDiscarded: boolean;
+  isValid: boolean;
+  hardPassCount: number;
+  hardTotalCount: number;
+  softPassCount: number;
+  softTotalCount: number;
+  consistency: { isConsistent: boolean; warningFa?: string };
+  endpointAligned: boolean;
+  flatFlag?: FlatPatternFlag;
+  terminalFlag?: MarketTerminalFlag;
+  legs: ElliottTreeLegBranch[];
+  totalDescendantsCount: number;
+  drilledBranchCount: number;
+}
+
+export interface ElliottFractalForest {
+  roots: ElliottTreeScenarioNode[];
+  totalScenarios: number;
+  validScenariosCount: number;
+  invalidScenariosCount: number;
+  totalLegsCount: number;
+  totalDrilledBranchesCount: number;
+  maxDepthReached: number;
+  maxAllowedDegree: number;
+  degreeAssignment: DegreeAssignmentResult;
+}
+
+export interface TreeDrillEntryLike {
+  key?: string;
+  nodeId?: string;
+  parentScenarioId: string;
+  parentScenarioName?: string;
+  parentTimeframe?: string;
+  targetTimeframe: string;
+  waveLabel: string;
+  role: string;
+  direction?: 'BULLISH' | 'BEARISH';
+  degree?: WaveDegree;
+  startTimestamp?: number;
+  endTimestamp?: number;
+  legIndex?: number;
+}
+
+export interface BuildElliottTreeInput {
+  rootScenarios: WaveScenario[];
+  activeRootScenarioId: string;
+  subScenariosByKey?: Record<string, WaveScenario[]>;
+  activeSubIdByKey?: Record<string, string>;
+  fractalTreeNodes?: FractalNode[];
+  drillStack?: TreeDrillEntryLike[];
+  activeSubScenarioId?: string;
+  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  confirmedLowestTF?: string;
+  maxAllowedDegree?: number;
+  candles?: Candle[];
+  candlesByTf?: Record<string, Candle[]>;
+}
+
+export function getPatternSubdivisionSignature(pattern: PatternFamily): string {
+  switch (pattern) {
+    case 'IDEAL_CYCLE':
+      return '5-3-5-3-5';
+    case 'TERMINAL':
+    case 'ANTI_TERMINAL':
+      return '5-3-5-3-5 · همپوشانی';
+    case 'LEADING_DIAGONAL':
+    case 'ANTI_LEADING_DIAGONAL':
+    case 'ENDING_DIAGONAL':
+    case 'ANTI_DIAGONAL':
+      return '3-3-3-3-3';
+    case 'ZIGZAG':
+      return '5-3-5';
+    case 'FLAT_REGULAR':
+    case 'FLAT_EXPANDED':
+    case 'FLAT_RUNNING':
+      return '3-3-5';
+    case 'TRIANGLE_CONVERGING':
+    case 'TRIANGLE_EXPANDING':
+      return '3-3-3-3-3 (A-E)';
+    case 'COMPLEX_COMBINATION':
+      return '3-3-3 (W-X-Y)';
+    case 'ANTI_CYCLE':
+      return '3-5';
+    default:
+      return '5-3-5';
+  }
+}
+
+export interface LegElliottRuleMeta {
+  role: WaveRole;
+  expectedSubwaveCount: 3 | 5;
+  expectedRuleTagFa: string;
+  expectedPatternNoteFa: string;
+  blueprintRawLabels: string[];
+}
+
+export function getExpectedLegElliottRule(
+  parentPattern: PatternFamily,
+  vEndLabel: string
+): LegElliottRuleMeta {
+  const clean = vEndLabel.replace(/[()VW\[\]\s]/g, '').toUpperCase();
+  const role = inferWaveRole(vEndLabel, parentPattern);
+
+  const isDiagonal =
+    parentPattern === 'LEADING_DIAGONAL' ||
+    parentPattern === 'ANTI_LEADING_DIAGONAL' ||
+    parentPattern === 'ENDING_DIAGONAL' ||
+    parentPattern === 'ANTI_DIAGONAL';
+  const isTriangle =
+    parentPattern === 'TRIANGLE_CONVERGING' || parentPattern === 'TRIANGLE_EXPANDING';
+  const isFlat =
+    parentPattern === 'FLAT_REGULAR' ||
+    parentPattern === 'FLAT_EXPANDED' ||
+    parentPattern === 'FLAT_RUNNING';
+  const isComplex = parentPattern === 'COMPLEX_COMBINATION';
+
+  if (isDiagonal) {
+    const isLeading =
+      parentPattern === 'LEADING_DIAGONAL' || parentPattern === 'ANTI_LEADING_DIAGONAL';
+    return {
+      role,
+      expectedSubwaveCount: 3,
+      expectedRuleTagFa: isLeading ? 'قطر پیشرو (۳ یا ۵)' : 'قطر ۳ موجی (۳-۳-۳-۳-۳)',
+      expectedPatternNoteFa:
+        clean === '4'
+          ? 'موج ۴ قطر با موج ۱ همپوشانی دارد و باید ۳ موجی باشد.'
+          : isLeading && ['1', '3', '5'].includes(clean)
+          ? 'در قطر پیشرو ساختار زیرموج ۳-۳-۳-۳-۳ (یا ۵-۳-۵-۳-۵) مجاز است.'
+          : 'در قطر پایانی تمام ۵ موج به صورت ۳ موجی (زیگزاگ) تشکیل می‌شوند.',
+      blueprintRawLabels: ['A', 'B', 'C']
+    };
+  }
+
+  if (isTriangle) {
+    return {
+      role: 'CORRECTIVE',
+      expectedSubwaveCount: 3,
+      expectedRuleTagFa: '۳ موجی مثلث (۳-۳-۳-۳-۳)',
+      expectedPatternNoteFa: `موج ${clean} در مثلث همگرا/واگرا ساختار ۳ موجی (زیگزاگ/دوبل زیگزاگ) دارد.`,
+      blueprintRawLabels: ['A', 'B', 'C']
+    };
+  }
+
+  if (isComplex) {
+    return {
+      role: 'CORRECTIVE',
+      expectedSubwaveCount: 3,
+      expectedRuleTagFa: '۳ موجی ترکیبی (W-X-Y)',
+      expectedPatternNoteFa:
+        clean === 'X' || clean === 'XX'
+          ? 'موج رابط X ساختار ۳ موجی دارد و نباید بیش از ۹۵٪ بازگردد.'
+          : `موج ${clean} ساختار اصلاحی ۳ موجی (زیگزاگ/فلت/مثلث) است.`,
+      blueprintRawLabels: ['a', 'b', 'c']
+    };
+  }
+
+  if (isFlat) {
+    if (clean === 'A') {
+      return {
+        role: 'CORRECTIVE',
+        expectedSubwaveCount: 3,
+        expectedRuleTagFa: '۳ موجی (A فلت)',
+        expectedPatternNoteFa: 'در فلت ۳-۳-۵ موج A باید ۳ موجی غیرمثلثی باشد.',
+        blueprintRawLabels: ['a', 'b', 'c']
+      };
+    }
+    if (clean === 'B') {
+      return {
+        role: 'CORRECTIVE',
+        expectedSubwaveCount: 3,
+        expectedRuleTagFa: '۳ موجی (B فلت ≥۶۱.۸٪)',
+        expectedPatternNoteFa: 'موج B باید حداقل ۶۱.۸٪ (یا بالای ۱۰۰٪ در گسترش‌یافته) موج A را بازگردد.',
+        blueprintRawLabels: ['a', 'b', 'c']
+      };
+    }
+    return {
+      role: 'MOTIVE',
+      expectedSubwaveCount: 5,
+      expectedRuleTagFa: '۵ موجی پیشرو (C فلت)',
+      expectedPatternNoteFa:
+        parentPattern === 'FLAT_RUNNING'
+          ? 'موج C ساختار ۵ موجی است اما در فلت جاری از انتهای A فراتر نمی‌رود.'
+          : 'موج C فلت ساختار ۵ موجی شتابدار یا قطر پایانی دارد.',
+      blueprintRawLabels: ['1', '2', '3', '4', '5']
+    };
+  }
+
+  if (parentPattern === 'ZIGZAG') {
+    if (clean === 'B') {
+      return {
+        role: 'CORRECTIVE',
+        expectedSubwaveCount: 3,
+        expectedRuleTagFa: '۳ موجی (B زیگزاگ)',
+        expectedPatternNoteFa: 'موج B ساختار ۳ موجی است و هرگز نباید ۱۰۰٪ موج A را نقض کند.',
+        blueprintRawLabels: ['A', 'B', 'C']
+      };
+    }
+    return {
+      role: 'MOTIVE',
+      expectedSubwaveCount: 5,
+      expectedRuleTagFa: `۵ موجی شتابدار (${clean} زیگزاگ)`,
+      expectedPatternNoteFa:
+        clean === 'A'
+          ? 'موج A زیگزاگ باید ۵ موج شتابدار یا قطر پیشرو باشد (هرگز مثلث نیست).'
+          : 'موج C زیگزاگ باید ۵ موج شتابدار هم‌جهت موج A باشد.',
+      blueprintRawLabels: ['1', '2', '3', '4', '5']
+    };
+  }
+
+  // Impulse / Terminal / Anti-Terminal / Anti-Cycle
+  if (role === 'MOTIVE') {
+    const noteByWave: Record<string, string> = {
+      '1': 'آغاز سیکل؛ ۵ موج پیشرو (قوانین ۱ تا ۳ در ریزساختار آن برقرار است).',
+      '3': 'قلب روند؛ ۵ موج شتابدار که در کل سیکل هرگز کوتاه‌ترین موج نیست.',
+      '5':
+        parentPattern === 'TERMINAL'
+          ? 'موج ۵ ترمینال (کوتاه‌شده / همپوشانی موج ۴ با ۱ مجاز است).'
+          : 'موج پایانی سیکل؛ ۵ موج شتابدار یا قطر پایانی ۳-۳-۳-۳-۳.',
+      A: 'موج A اصلاحی ۵ موجی (شروع فاز اصلاح).',
+      C: 'موج C پایانی ۵ موجی هم‌جهت A.'
+    };
+    return {
+      role: 'MOTIVE',
+      expectedSubwaveCount: 5,
+      expectedRuleTagFa: '۵ موجی پیشرو (Motive)',
+      expectedPatternNoteFa: noteByWave[clean] || 'موج پیشرو با ساختار درونی ۵ موجی (۱-۲-۳-۴-۵).',
+      blueprintRawLabels: ['1', '2', '3', '4', '5']
+    };
+  }
+
+  const corrNote =
+    clean === '2'
+      ? 'اصلاح عمیق ۳ موجی؛ هرگز از کف موج ۱ فراتر نمی‌رود و مثلث نیست.'
+      : clean === '4'
+      ? parentPattern === 'TERMINAL' || parentPattern === 'ANTI_TERMINAL'
+        ? 'اصلاح ۳ موجی/مثلثی متناوب با موج ۲ (همپوشانی با موج ۱ در ترمینال مجاز است).'
+        : 'اصلاح متناوب با موج ۲ (۳ موجی/مثلثی)؛ نباید وارد حریم موج ۱ شود (قانون ۳).'
+      : 'ساختار اصلاحی ۳ موجی (A-B-C یا W-X-Y).';
+
+  return {
+    role: 'CORRECTIVE',
+    expectedSubwaveCount: 3,
+    expectedRuleTagFa: '۳ موجی اصلاحی (Corrective)',
+    expectedPatternNoteFa: corrNote,
+    blueprintRawLabels: ['A', 'B', 'C']
+  };
+}
+
+function getTargetTimeframeAndStopRule(
+  currentTf: string,
+  currentDegree: WaveDegree,
+  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY',
+  confirmedLowestTF?: string,
+  maxAllowedDegreeProp?: number,
+  candlesByTf?: Record<string, Candle[]>
+): {
+  targetTimeframe: string | null;
+  targetDegree: WaveDegree;
+  canDrillDeeper: boolean;
+  stopReasonFa: string | null;
+} {
+  const tfUpper = (currentTf || '1D').toUpperCase();
+  const idx = TF_ORDER.indexOf(tfUpper);
+  const nextTf = idx >= 0 && idx + 1 < TF_ORDER.length ? TF_ORDER[idx + 1] : null;
+  const targetDegree = getLowerDegree(currentDegree);
+  const currentDegLevel = (DEGREE_CONFIGS[currentDegree] ?? DEGREE_CONFIGS.INTERMEDIATE).level;
+  const effectiveMaxDegree =
+    marketType === 'TSE_IRAN'
+      ? Math.min(4, maxAllowedDegreeProp ?? 4)
+      : maxAllowedDegreeProp ?? 4;
+
+  if (!nextTf) {
+    return {
+      targetTimeframe: null,
+      targetDegree,
+      canDrillDeeper: false,
+      stopReasonFa: 'پایین‌ترین تایم‌فریم ساختاری (15M)'
+    };
+  }
+
+  if (marketType === 'TSE_IRAN' && (nextTf === '1H' || nextTf === '15M')) {
+    return {
+      targetTimeframe: nextTf,
+      targetDegree,
+      canDrillDeeper: false,
+      stopReasonFa: `توقف بورس ایران: زیر ۴ ساعته (${nextTf}) مجاز نیست`
+    };
+  }
+
+  if (currentDegLevel >= effectiveMaxDegree) {
+    return {
+      targetTimeframe: nextTf,
+      targetDegree,
+      canDrillDeeper: false,
+      stopReasonFa: `توقف در سقف ${effectiveMaxDegree} درجه`
+    };
+  }
+
+  if (confirmedLowestTF) {
+    const lowestIdx = TF_ORDER.indexOf(confirmedLowestTF.toUpperCase());
+    const nextIdx = TF_ORDER.indexOf(nextTf);
+    if (lowestIdx >= 0 && nextIdx > lowestIdx) {
+      return {
+        targetTimeframe: nextTf,
+        targetDegree,
+        canDrillDeeper: false,
+        stopReasonFa: `کف تایم‌فریم تأییدشده (${confirmedLowestTF})`
+      };
+    }
+  }
+
+  if (candlesByTf && candlesByTf[nextTf] && candlesByTf[nextTf].length < 10) {
+    return {
+      targetTimeframe: nextTf,
+      targetDegree,
+      canDrillDeeper: false,
+      stopReasonFa: `داده ${nextTf} کمتر از ۱۰ کندل است`
+    };
+  }
+
+  return {
+    targetTimeframe: nextTf,
+    targetDegree,
+    canDrillDeeper: true,
+    stopReasonFa: null
+  };
+}
+
+function parseKeyLegIndex(key: string): number | null {
+  const m = key.match(/__(?:leg)?(\d+)__[^_]+$/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function findMatchingDrillKeysForLeg(
+  subScenariosByKey: Record<string, WaveScenario[]>,
+  parentScopeIds: string[],
+  parentScenarioId: string,
+  legIndex: number
+): string[] {
+  const matched: string[] = [];
+  const allKeys = Object.keys(subScenariosByKey);
+
+  for (const key of allKeys) {
+    const list = subScenariosByKey[key];
+    if (!list || list.length === 0) continue;
+    const keyLeg = parseKeyLegIndex(key);
+    if (keyLeg !== legIndex) continue;
+
+    // Match explicit parentScope + parentScenarioId prefix first
+    const exactMatch = parentScopeIds.some(
+      scopeId =>
+        key.startsWith(`${scopeId}__${parentScenarioId}__${legIndex}__`) ||
+        key.startsWith(`${scopeId}__${parentScenarioId}__leg${legIndex}__`)
+    );
+    if (exactMatch) {
+      matched.push(key);
+    }
+  }
+
+  if (matched.length > 0) return matched;
+
+  // Fallback for depth-0 keys if scope prefix differed (e.g. Studio vs Wizard migration), strictly matching direct 1-level child keys only
+  if (parentScopeIds.includes('ROOT') || parentScopeIds.includes(`node_${parentScenarioId}`)) {
+    const escapedParent = parentScenarioId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const directRootKeyRegex = new RegExp(
+      `^(?:ROOT|node_(?:(?!__).)+)__${escapedParent}__(?:leg)?${legIndex}__[^_]+$`
+    );
+    for (const key of allKeys) {
+      const list = subScenariosByKey[key];
+      if (!list || list.length === 0) continue;
+      if (directRootKeyRegex.test(key)) {
+        matched.push(key);
+      }
+    }
+  }
+
+  return matched;
+}
+
+export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottFractalForest {
+  const {
+    rootScenarios,
+    activeRootScenarioId,
+    subScenariosByKey = {},
+    activeSubIdByKey = {},
+    fractalTreeNodes = [],
+    drillStack = [],
+    activeSubScenarioId,
+    marketType = 'CRYPTO',
+    confirmedLowestTF,
+    maxAllowedDegree,
+    candles = [],
+    candlesByTf
+  } = input;
+
+  const activeDrillKeys = new Set(
+    drillStack.map(d => d.key || d.nodeId || '').filter(Boolean)
+  );
+  const currentActiveDrillKey =
+    drillStack.length > 0
+      ? drillStack[drillStack.length - 1].key || drillStack[drillStack.length - 1].nodeId || ''
+      : '';
+
+  const primaryRootTf = rootScenarios[0]?.timeframe || '1D';
+  const degreeAssignment = FractalEngine.assignDegrees(4, primaryRootTf, marketType);
+  const effectiveMaxDegree =
+    marketType === 'TSE_IRAN'
+      ? Math.min(4, maxAllowedDegree ?? degreeAssignment.maxAllowed ?? 4)
+      : maxAllowedDegree ?? degreeAssignment.maxAllowed ?? 4;
+
+  let totalScenarios = 0;
+  let validScenariosCount = 0;
+  let invalidScenariosCount = 0;
+  let totalLegsCount = 0;
+  let totalDrilledBranchesCount = 0;
+  let maxDepthReached = 0;
+
+  const buildScenarioNode = (params: {
+    scenario: WaveScenario;
+    depth: number;
+    parentScenarioId?: string;
+    parentLegIndex?: number;
+    parentRole: WaveRole;
+    parentWaveLabel: string;
+    parentCandles: Candle[];
+    scopeIds: string[];
+    drillKey?: string;
+    drillStackPath?: DrillDownContext[];
+    studioPathKeys?: ElliottTreeScenarioNode['studioPathKeys'];
+    fractalNodeRef?: FractalNode;
+    parentLegBounds?: { startTs: number; endTs: number; startPrice: number; endPrice: number };
+    visitedKeys: Set<string>;
+  }): ElliottTreeScenarioNode => {
+    const {
+      scenario,
+      depth,
+      parentScenarioId,
+      parentLegIndex,
+      parentRole,
+      parentWaveLabel,
+      parentCandles,
+      scopeIds,
+      drillKey,
+      drillStackPath,
+      studioPathKeys,
+      fractalNodeRef,
+      parentLegBounds,
+      visitedKeys
+    } = params;
+
+    maxDepthReached = Math.max(maxDepthReached, depth);
+    totalScenarios++;
+
+    const tfCandles =
+      (candlesByTf && candlesByTf[scenario.timeframe]) ||
+      (parentCandles.length > 0 ? parentCandles : candles);
+
+    const hardRules = scenario.rulesResults.filter(r => r.type === 'HARD');
+    const softRules = scenario.rulesResults.filter(r => r.type === 'SOFT');
+    const hardPassCount = hardRules.filter(r => r.passed).length;
+    const softPassCount = softRules.filter(r => r.passed).length;
+    const isValid = hardRules.length === 0 ? scenario.validityScore >= 70 : hardPassCount === hardRules.length;
+
+    if (isValid && !scenario.isDiscarded) validScenariosCount++;
+    else invalidScenariosCount++;
+
+    const flatCheck = RulesEngine.FlatPatternValidator(
+      scenario.patternType,
+      scenario.vertices,
+      scenario.direction,
+      tfCandles
+    );
+    const terminalCheck = RulesEngine.MarketTerminalValidator(
+      scenario.patternType,
+      scenario.vertices,
+      tfCandles,
+      flatCheck.flag
+    );
+
+    const consistency = FractalEngine.checkConsistency(
+      parentRole,
+      parentWaveLabel,
+      scenario.patternType,
+      scenario.vertices
+    );
+
+    let endpointAligned = true;
+    if (parentLegBounds && scenario.vertices.length >= 2) {
+      const firstV = scenario.vertices[0];
+      const lastV = scenario.vertices[scenario.vertices.length - 1];
+      const tolStart = Math.max(0.01, Math.abs(parentLegBounds.startPrice) * 0.03);
+      const tolEnd = Math.max(0.01, Math.abs(parentLegBounds.endPrice) * 0.03);
+      endpointAligned =
+        Math.abs(firstV.price - parentLegBounds.startPrice) <= tolStart &&
+        Math.abs(lastV.price - parentLegBounds.endPrice) <= tolEnd;
+    }
+
+    const isSelectedAtThisLevel =
+      depth === 0
+        ? scenario.id === activeRootScenarioId
+        : Boolean(
+            drillKey &&
+              (activeSubIdByKey[drillKey] === scenario.id ||
+                (drillKey === currentActiveDrillKey && activeSubScenarioId === scenario.id))
+          );
+
+    const isActive =
+      depth === 0
+        ? drillStack.length === 0 && scenario.id === activeRootScenarioId
+        : drillKey === currentActiveDrillKey && isSelectedAtThisLevel;
+
+    const isOnActivePath =
+      depth === 0
+        ? scenario.id === activeRootScenarioId
+        : Boolean(drillKey && activeDrillKeys.has(drillKey) && isSelectedAtThisLevel);
+
+    const legNatures = FractalEngine.classifyScenarioWaveNatures(scenario, tfCandles);
+
+    const tfMeta = getTargetTimeframeAndStopRule(
+      scenario.timeframe,
+      scenario.degree,
+      marketType,
+      confirmedLowestTF,
+      maxAllowedDegree,
+      candlesByTf
+    );
+
+    const legs: ElliottTreeLegBranch[] = [];
+    let descendantsCount = 0;
+    let drilledBranchesHere = 0;
+
+    for (let legIdx = 0; legIdx < scenario.vertices.length - 1; legIdx++) {
+      totalLegsCount++;
+      const vStart = scenario.vertices[legIdx];
+      const vEnd = scenario.vertices[legIdx + 1];
+      const legLabel = `موج ${vStart.label}→${vEnd.label}`;
+      const shortLabel = vEnd.label;
+      const ruleMeta = getExpectedLegElliottRule(scenario.patternType, vEnd.label);
+      const natureEntry = legNatures[legIdx];
+      const pctChange =
+        vStart.price > 0 ? Math.round(((vEnd.price - vStart.price) / vStart.price) * 1000) / 10 : 0;
+
+      let retracementOfPrevPct: number | null = null;
+      if (legIdx > 0) {
+        const vPrev = scenario.vertices[legIdx - 1];
+        const prevAmp = Math.abs(vStart.price - vPrev.price);
+        if (prevAmp > 0) {
+          retracementOfPrevPct = Math.round((Math.abs(vEnd.price - vStart.price) / prevAmp) * 1000) / 10;
+        }
+      }
+
+      const candleSpan = Math.abs(vEnd.candleIndex - vStart.candleIndex) + 1;
+      const expectedSubwaves: ElliottTreeBlueprintSubwave[] = ruleMeta.blueprintRawLabels.map(
+        (rawLbl, subIdx) => {
+          const subRole = inferWaveRole(rawLbl, ruleMeta.role === 'MOTIVE' ? 'IDEAL_CYCLE' : 'ZIGZAG');
+          return {
+            index: subIdx,
+            rawLabel: rawLbl,
+            formattedLabel: formatVertexLabelForDegree(rawLbl, tfMeta.targetDegree),
+            role: subRole,
+            expectedSubCount: subRole === 'MOTIVE' ? 5 : 3
+          };
+        }
+      );
+
+      // Find all matching drilled sub-scenarios for this exact leg (from subScenariosByKey + fractalTreeNodes)
+      const matchedKeys = findMatchingDrillKeysForLeg(
+        subScenariosByKey,
+        scopeIds,
+        scenario.id,
+        legIdx
+      );
+
+      const childScenariosMap = new Map<
+        string,
+        {
+          sc: WaveScenario;
+          key: string;
+          fNode?: FractalNode;
+        }
+      >();
+
+      for (const mKey of matchedKeys) {
+        if (visitedKeys.has(`${mKey}::${scenario.id}`)) continue;
+        const list = subScenariosByKey[mKey] || [];
+        for (const subSc of list) {
+          childScenariosMap.set(subSc.id, { sc: subSc, key: mKey });
+        }
+      }
+
+      if (fractalNodeRef && fractalNodeRef.children.length > 0) {
+        for (const fn of fractalNodeRef.children) {
+          const fnMatchesLeg =
+            fn.legIndex !== undefined ? fn.legIndex === legIdx : fn.waveLabel === legLabel;
+          if (!fnMatchesLeg) continue;
+          const existing = childScenariosMap.get(fn.scenarioId);
+          if (existing) {
+            existing.fNode = fn;
+          } else if (fn.drillKey && subScenariosByKey[fn.drillKey]) {
+            const found = subScenariosByKey[fn.drillKey].find(s => s.id === fn.scenarioId);
+            if (found) {
+              childScenariosMap.set(found.id, { sc: found, key: fn.drillKey, fNode: fn });
+            }
+          } else {
+            const synthSc: WaveScenario = {
+              ...scenario,
+              id: fn.scenarioId,
+              name: fn.scenarioName,
+              color: fn.color,
+              timeframe: fn.timeframe,
+              degree: fn.degree,
+              patternType: fn.patternType,
+              vertices: fn.vertices,
+              validityScore: fn.validityScore,
+              isSelectedForTree: true,
+              isDiscarded: false
+            };
+            childScenariosMap.set(fn.scenarioId, {
+              sc: synthSc,
+              key: fn.drillKey || `${fractalNodeRef.id}__${scenario.id}__leg${legIdx}__${fn.timeframe}`,
+              fNode: fn
+            });
+          }
+        }
+      }
+
+      const drilledScenarios: ElliottTreeScenarioNode[] = [];
+      if (depth < 6 && childScenariosMap.size > 0) {
+        for (const entry of childScenariosMap.values()) {
+          const nextVisited = new Set(visitedKeys);
+          nextVisited.add(`${entry.key}::${scenario.id}`);
+
+          const legDrillEntry: DrillDownContext = {
+            nodeId: entry.key,
+            parentScenarioId: scenario.id,
+            parentScenarioName: scenario.name,
+            parentTimeframe: scenario.timeframe,
+            targetTimeframe: entry.sc.timeframe,
+            waveLabel: legLabel,
+            role: ruleMeta.role,
+            direction: vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH',
+            startTimestamp: Math.min(vStart.timestamp, vEnd.timestamp),
+            endTimestamp: Math.max(vStart.timestamp, vEnd.timestamp),
+            startPrice: vStart.price,
+            endPrice: vEnd.price,
+            degree: entry.sc.degree,
+            legIndex: legIdx
+          };
+
+          const nextDrillStackPath = drillStackPath
+            ? [...drillStackPath, legDrillEntry]
+            : [legDrillEntry];
+
+          const nextStudioPathKeys = [
+            ...(studioPathKeys || []),
+            {
+              key: entry.key,
+              parentScenarioId: scenario.id,
+              parentScenarioName: scenario.name,
+              parentTimeframe: scenario.timeframe,
+              targetTimeframe: entry.sc.timeframe,
+              waveLabel: legLabel,
+              role: ruleMeta.role,
+              direction: (vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH') as 'BULLISH' | 'BEARISH',
+              degree: entry.sc.degree,
+              startTimestamp: Math.min(vStart.timestamp, vEnd.timestamp),
+              endTimestamp: Math.max(vStart.timestamp, vEnd.timestamp),
+              legIndex: legIdx
+            }
+          ];
+
+          const childNode = buildScenarioNode({
+            scenario: entry.sc,
+            depth: depth + 1,
+            parentScenarioId: scenario.id,
+            parentLegIndex: legIdx,
+            parentRole: ruleMeta.role,
+            parentWaveLabel: legLabel,
+            parentCandles: tfCandles,
+            scopeIds: [entry.key, entry.fNode?.id || ''].filter(Boolean),
+            drillKey: entry.key,
+            drillStackPath: nextDrillStackPath,
+            studioPathKeys: nextStudioPathKeys,
+            fractalNodeRef: entry.fNode,
+            parentLegBounds: {
+              startTs: Math.min(vStart.timestamp, vEnd.timestamp),
+              endTs: Math.max(vStart.timestamp, vEnd.timestamp),
+              startPrice: vStart.price,
+              endPrice: vEnd.price
+            },
+            visitedKeys: nextVisited
+          });
+
+          drilledScenarios.push(childNode);
+          descendantsCount += 1 + childNode.totalDescendantsCount;
+        }
+      }
+
+      if (drilledScenarios.length > 0) {
+        drilledBranchesHere++;
+        totalDrilledBranchesCount += drilledScenarios.length;
+      }
+
+      const legDrillKey = matchedKeys[0] || drilledScenarios[0]?.drillKey || null;
+      const isLegOnActiveDrillPath =
+        Boolean(legDrillKey && activeDrillKeys.has(legDrillKey)) ||
+        drillStack.some(
+          d => d.parentScenarioId === scenario.id && d.legIndex === legIdx
+        );
+
+      legs.push({
+        id: `${scenario.id}__d${depth}__leg${legIdx}`,
+        legIndex: legIdx,
+        legLabel,
+        shortLabel,
+        vStart,
+        vEnd,
+        role: ruleMeta.role,
+        expectedSubwaveCount: ruleMeta.expectedSubwaveCount,
+        expectedRuleTagFa: ruleMeta.expectedRuleTagFa,
+        expectedPatternNoteFa: ruleMeta.expectedPatternNoteFa,
+        nature: natureEntry?.nature || 'IMPULSIVE_MOMENTUM',
+        natureSummaryFa:
+          natureEntry?.summaryFa ||
+          (ruleMeta.role === 'MOTIVE'
+            ? 'موج پیشرو — فرض ساختار ۵ موجی'
+            : 'موج اصلاحی — فرض ساختار ۳ موجی'),
+        pctChange,
+        retracementOfPrevPct,
+        candleSpan,
+        targetTimeframe: tfMeta.targetTimeframe,
+        targetDegree: tfMeta.targetDegree,
+        canDrillDeeper: tfMeta.canDrillDeeper,
+        stopReasonFa: tfMeta.stopReasonFa,
+        drillKeyMatched: legDrillKey,
+        isOnActiveDrillPath: isLegOnActiveDrillPath,
+        drilledScenarios,
+        expectedSubwaves
+      });
+    }
+
+    const patternLabelFull = PATTERN_LABELS_FA[scenario.patternType] || scenario.patternType;
+    const patternShortFa = patternLabelFull.split('(')[0].trim();
+
+    return {
+      id: drillKey ? `tree_${drillKey}__${scenario.id}` : `tree_root__${scenario.id}`,
+      scenarioId: scenario.id,
+      scenario,
+      depth,
+      parentScenarioId,
+      parentLegIndex,
+      parentRole,
+      parentWaveLabel,
+      drillKey,
+      drillStackPath,
+      studioPathKeys,
+      fractalNodeRef,
+      degree: scenario.degree,
+      degreeConfig: DEGREE_CONFIGS[scenario.degree] ?? DEGREE_CONFIGS.INTERMEDIATE,
+      timeframe: scenario.timeframe,
+      patternType: scenario.patternType,
+      patternShortFa,
+      subdivisionSignature: getPatternSubdivisionSignature(scenario.patternType),
+      isActive,
+      isOnActivePath,
+      isSelectedForTree: scenario.isSelectedForTree,
+      isDiscarded: Boolean(scenario.isDiscarded),
+      isValid,
+      hardPassCount,
+      hardTotalCount: hardRules.length,
+      softPassCount,
+      softTotalCount: softRules.length,
+      consistency,
+      endpointAligned,
+      flatFlag: flatCheck.flag,
+      terminalFlag: terminalCheck.flag,
+      legs,
+      totalDescendantsCount: descendantsCount,
+      drilledBranchCount: drilledBranchesHere
+    };
+  };
+
+  // Deduplicate rootScenarios while preserving order (primary / active / alternatives / manual / discarded)
+  const seenRootIds = new Set<string>();
+  const uniqueRoots: WaveScenario[] = [];
+  for (const sc of rootScenarios) {
+    if (!seenRootIds.has(sc.id)) {
+      seenRootIds.add(sc.id);
+      uniqueRoots.push(sc);
+    }
+  }
+
+  const roots = uniqueRoots.map(rootSc => {
+    const fNode = fractalTreeNodes.find(n => n.scenarioId === rootSc.id);
+    const rootScopeIds = ['ROOT', `node_${rootSc.id}`, fNode?.id || ''].filter(Boolean);
+    return buildScenarioNode({
+      scenario: rootSc,
+      depth: 0,
+      parentRole: 'ROOT',
+      parentWaveLabel: 'ساختار کلان',
+      parentCandles: (candlesByTf && candlesByTf[rootSc.timeframe]) || candles,
+      scopeIds: rootScopeIds,
+      fractalNodeRef: fNode,
+      visitedKeys: new Set()
+    });
+  });
+
+  return {
+    roots,
+    totalScenarios,
+    validScenariosCount,
+    invalidScenariosCount,
+    totalLegsCount,
+    totalDrilledBranchesCount,
+    maxDepthReached,
+    maxAllowedDegree: effectiveMaxDegree,
+    degreeAssignment
+  };
+}

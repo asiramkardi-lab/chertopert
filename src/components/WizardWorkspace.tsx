@@ -50,6 +50,7 @@ import { ChartStudio, ChartInteractionMode } from './ChartStudio';
 import { WizardStep1Timeframes } from './WizardStep1Timeframes';
 import { WizardStep2Scenarios } from './WizardStep2Scenarios';
 import { WizardStep3DrillDown } from './WizardStep3DrillDown';
+import { ElliottTreeLegBranch, ElliottTreeScenarioNode } from '../engine/fractalTreeBuilder';
 import { TargetProjectionBranchItem } from './TargetProjectionPanel';
 import { WizardAssetDraftPayload } from '../engine/draftStorage';
 import { Check, Compass, Layers, GitBranch } from 'lucide-react';
@@ -632,6 +633,97 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       setInteractionMode('EDIT');
     },
     [fractalTreeNodes]
+  );
+
+  // Activate ANY root macro scenario (even if not originally pinned to tree)
+  const handleSelectRootScenario = useCallback(
+    (scenarioId: string) => {
+      const target = macroScenarios.find(s => s.id === scenarioId);
+      if (!target) return;
+
+      const nodeId = `node_${target.id}`;
+      setFractalTreeNodes(prev => {
+        if (prev.some(n => n.scenarioId === target.id || n.id === nodeId)) {
+          return prev;
+        }
+        const firstV = target.vertices[0];
+        const lastV = target.vertices[target.vertices.length - 1];
+        const hardValid = target.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+        return [
+          ...prev,
+          {
+            id: nodeId,
+            scenarioId: target.id,
+            scenarioName: target.name,
+            color: target.color,
+            timeframe: target.timeframe,
+            degree: target.degree,
+            patternType: target.patternType,
+            waveLabel: 'ساختار کلان',
+            role: 'ROOT',
+            startTimestamp: firstV?.timestamp ?? highestTfCandles[0]?.timestamp ?? 0,
+            endTimestamp: lastV?.timestamp ?? highestTfCandles[highestTfCandles.length - 1]?.timestamp ?? 0,
+            startPrice: firstV?.price ?? 0,
+            endPrice: lastV?.price ?? 0,
+            vertices: target.vertices,
+            validityScore: target.validityScore,
+            isValid: hardValid,
+            children: []
+          }
+        ];
+      });
+
+      setMacroScenarios(prev =>
+        prev.map(s => (s.id === scenarioId ? { ...s, isSelectedForTree: true, isDiscarded: false } : s))
+      );
+      setActiveRootNodeId(nodeId);
+      setActiveMacroId(scenarioId);
+      setDrillStack([]);
+      setHighlightedLegIndex(null);
+      setInteractionMode('EDIT');
+    },
+    [macroScenarios, highestTfCandles]
+  );
+
+  // Jump directly to any node inside InteractiveElliottTree (root or drilled depth)
+  const handleJumpToForestNode = useCallback(
+    (node: ElliottTreeScenarioNode) => {
+      if (node.depth === 0 || !node.drillStackPath || node.drillStackPath.length === 0) {
+        handleSelectRootScenario(node.scenarioId);
+        return;
+      }
+      const rootScId = node.drillStackPath[0]?.parentScenarioId;
+      if (rootScId) {
+        setActiveMacroId(rootScId);
+        setActiveRootNodeId(`node_${rootScId}`);
+      }
+      setDrillStack(node.drillStackPath);
+      if (node.drillKey) {
+        setActiveSubIdByKey(prev => ({ ...prev, [node.drillKey!]: node.scenarioId }));
+      }
+      setHighlightedLegIndex(null);
+      setInteractionMode('EDIT');
+    },
+    [handleSelectRootScenario]
+  );
+
+  // Drill into any leg of any scenario from the InteractiveElliottTree forest
+  const handleDrillForestLeg = useCallback(
+    (parentNode: ElliottTreeScenarioNode, leg: ElliottTreeLegBranch) => {
+      if (parentNode.depth === 0) {
+        const sc = macroScenarios.find(s => s.id === parentNode.scenarioId);
+        if (sc) {
+          const rootNodeId = parentNode.fractalNodeRef?.id || `node_${sc.id}`;
+          handleSelectRootScenario(sc.id);
+          handleDrillIntoLeg(rootNodeId, sc, leg.legIndex, []);
+          return;
+        }
+      }
+      const scopeParentId = parentNode.drillKey || parentNode.fractalNodeRef?.id || `node_${parentNode.scenarioId}`;
+      const basePath = parentNode.drillStackPath || [];
+      handleDrillIntoLeg(scopeParentId, parentNode.scenario, leg.legIndex, basePath);
+    },
+    [macroScenarios, handleSelectRootScenario, handleDrillIntoLeg]
   );
 
   // Current active context in Step 3
@@ -1565,6 +1657,12 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               }}
               activeLevelScenario={activeScenarioForChart}
               rootScenarios={macroScenarios}
+              subScenariosByKey={subScenariosByKey}
+              activeSubIdByKey={activeSubIdByKey}
+              onSelectRootScenario={handleSelectRootScenario}
+              onJumpToTreeNode={handleJumpToForestNode}
+              onDrillTreeLeg={handleDrillForestLeg}
+              assetSymbol={asset.symbol}
               allTreeBranchItems={allTreeBranchItems}
               onValidateScenario={handleValidateWizardScenario}
               onHoverScenario={setHoveredWizardScenarioId}

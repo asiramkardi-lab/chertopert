@@ -24,6 +24,10 @@ import {
   isPatternAllowedForRole
 } from './engine/fractalSyncEngine';
 import {
+  ElliottTreeLegBranch,
+  ElliottTreeScenarioNode
+} from './engine/fractalTreeBuilder';
+import {
   FractalEngine,
   getDegreeForTimeframe,
   getLowerDegree,
@@ -419,14 +423,19 @@ export default function App() {
     [boundaryReport]
   );
 
-  const handleStudioDoubleClickWaveLeg = useCallback(
-    (legIndex: number) => {
-      const parentSc = effectiveActiveScenario;
+  const drillIntoStudioScenarioLeg = useCallback(
+    (
+      parentSc: WaveScenario,
+      legIndex: number,
+      baseStack: StudioDrillEntry[],
+      parentTfOverride?: string
+    ) => {
       const vStart = parentSc?.vertices[legIndex];
       const vEnd = parentSc?.vertices[legIndex + 1];
       if (!parentSc || !vStart || !vEnd) return;
 
-      const targetTF = getNextValidLowerTF(effectiveTimeframe);
+      const fromTf = parentTfOverride || parentSc.timeframe || effectiveTimeframe;
+      const targetTF = getNextValidLowerTF(fromTf);
       if (!targetTF) return;
       if (DEGREE_CONFIGS[parentSc.degree].level >= currentAsset.maxAllowedDegree) return;
 
@@ -436,7 +445,8 @@ export default function App() {
       const role = inferWaveRole(vEnd.label, parentSc.patternType);
       const direction: 'BULLISH' | 'BEARISH' = vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH';
       const targetDegree = getLowerDegree(parentSc.degree);
-      const parentPrefix = currentStudioDrill ? currentStudioDrill.key : 'ROOT';
+      const lastBase = baseStack.length > 0 ? baseStack[baseStack.length - 1] : null;
+      const parentPrefix = lastBase ? lastBase.key : 'ROOT';
       const key = `${parentPrefix}__${parentSc.id}__${legIndex}__${targetTF}`;
 
       if (!studioSubScenariosByKey[key]) {
@@ -506,13 +516,13 @@ export default function App() {
         });
       }
 
-      setStudioDrillStack(prev => [
-        ...prev,
+      setStudioDrillStack([
+        ...baseStack,
         {
           key,
           parentScenarioId: parentSc.id,
           parentScenarioName: parentSc.name,
-          parentTimeframe: effectiveTimeframe,
+          parentTimeframe: fromTf,
           targetTimeframe: targetTF,
           waveLabel,
           role,
@@ -526,14 +536,51 @@ export default function App() {
       setStudioInteractionMode('EDIT');
     },
     [
-      effectiveActiveScenario,
       effectiveTimeframe,
       getNextValidLowerTF,
       currentAsset,
-      currentStudioDrill,
       studioSubScenariosByKey,
       selectedAssetId
     ]
+  );
+
+  const handleStudioDoubleClickWaveLeg = useCallback(
+    (legIndex: number) => {
+      drillIntoStudioScenarioLeg(effectiveActiveScenario, legIndex, studioDrillStack, effectiveTimeframe);
+    },
+    [drillIntoStudioScenarioLeg, effectiveActiveScenario, studioDrillStack, effectiveTimeframe]
+  );
+
+  const handleStudioJumpToNode = useCallback((node: ElliottTreeScenarioNode) => {
+    if (node.depth === 0) {
+      setStudioDrillStack([]);
+      setActiveScenarioId(node.scenarioId);
+      setStudioInteractionMode('EDIT');
+      return;
+    }
+    if (node.studioPathKeys && node.studioPathKeys.length > 0) {
+      setStudioDrillStack(node.studioPathKeys);
+      if (node.drillKey) {
+        setStudioActiveSubIdByKey(prev => ({ ...prev, [node.drillKey!]: node.scenarioId }));
+      }
+      setStudioInteractionMode('EDIT');
+    }
+  }, []);
+
+  const handleStudioDrillNodeLeg = useCallback(
+    (parentNode: ElliottTreeScenarioNode, leg: ElliottTreeLegBranch) => {
+      if (parentNode.depth === 0) {
+        setActiveScenarioId(parentNode.scenarioId);
+        drillIntoStudioScenarioLeg(parentNode.scenario, leg.legIndex, [], parentNode.timeframe);
+      } else {
+        const baseStack: StudioDrillEntry[] = parentNode.studioPathKeys || [];
+        if (parentNode.drillKey) {
+          setStudioActiveSubIdByKey(prev => ({ ...prev, [parentNode.drillKey!]: parentNode.scenarioId }));
+        }
+        drillIntoStudioScenarioLeg(parentNode.scenario, leg.legIndex, baseStack, parentNode.timeframe);
+      }
+    },
+    [drillIntoStudioScenarioLeg]
   );
 
   const handleStudioSwitchDrillTimeframe = useCallback(
@@ -1508,7 +1555,16 @@ export default function App() {
                   subScenariosByKey: studioSubScenariosByKey,
                   activeSubIdByKey: studioActiveSubIdByKey,
                   drillStack: studioDrillStack,
-                  onJumpToLevel: handleStudioJumpDrillLevel
+                  candlesByTf: multiTfData,
+                  lowestValidTimeframe: boundaryReport.lowestValidTF,
+                  maxAllowedDegree: currentAsset.maxAllowedDegree,
+                  onJumpToLevel: handleStudioJumpDrillLevel,
+                  onSelectRootScenario: scId => {
+                    setStudioDrillStack([]);
+                    setActiveScenarioId(scId);
+                  },
+                  onJumpToNode: handleStudioJumpToNode,
+                  onDrillNodeLeg: handleStudioDrillNodeLeg
                 }}
               />
             </div>

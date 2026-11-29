@@ -294,7 +294,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-3 min-w-0">
         {innerTab === 'LIST' && (
           <>
             {/* Quick Draw from Scratch button */}
@@ -484,52 +484,52 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
         )}
 
         {innerTab === 'EDIT_VERTICES' && activeScenario && (
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0 max-w-full overflow-hidden">
             {/* Interaction Mode Buttons */}
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               <button
                 onClick={() => onChangeInteractionMode('EDIT')}
-                className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs border ${
+                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
                   interactionMode === 'EDIT'
                     ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <Move className="w-3.5 h-3.5" />
+                <Move className="w-3.5 h-3.5 shrink-0" />
                 <span>جابجایی نقاط</span>
               </button>
               <button
                 onClick={() => onChangeInteractionMode('ADD_VERTEX')}
-                className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs border ${
+                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
                   interactionMode === 'ADD_VERTEX'
                     ? 'bg-cyan-600 border-cyan-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>افزودن نقطه</span>
               </button>
               <button
                 onClick={onCreateScratchScenario}
-                className={`flex items-center justify-center gap-1 py-2 rounded-lg text-xs border ${
+                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
                   interactionMode === 'DRAW_SCRATCH'
                     ? 'bg-emerald-600 border-emerald-500 text-white font-semibold'
                     : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
-                <PenTool className="w-3.5 h-3.5" />
+                <PenTool className="w-3.5 h-3.5 shrink-0" />
                 <span>رسم از صفر</span>
               </button>
             </div>
 
             {/* Pattern Switcher & Validate Button */}
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-0">
               <label className="text-[11px] text-slate-400 block">نوع الگوی این سناریو:</label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 min-w-0">
                 <select
                   value={activeScenario.patternType}
                   onChange={e => onPatternChange(e.target.value as PatternFamily)}
-                  className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                  className="flex-1 min-w-[140px] w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
                 >
                   {(Object.keys(PATTERN_LABELS_FA) as PatternFamily[]).map(pf => (
                     <option key={pf} value={pf}>
@@ -539,9 +539,9 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                 </select>
                 <button
                   onClick={handleValidateActive}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shrink-0"
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shrink-0 whitespace-nowrap"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>اعتبارسنجی قوانین</span>
                 </button>
               </div>
@@ -550,14 +550,14 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
             {renderValidationBanner()}
 
             {/* Vertex Table for Direct Rename, Price Edit, Add & Delete */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[11px] text-slate-400">
                   فهرست نقاط (لیبل و قیمت قابل ویرایش):
                 </span>
                 <button
                   onClick={handleAppendVertexInList}
-                  className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium"
+                  className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium shrink-0"
                 >
                   <Plus className="w-3 h-3" />
                   <span>افزودن نقطه</span>
@@ -566,13 +566,13 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               {activeScenario.vertices.map((v, idx) => (
                 <div
                   key={`vrow-${idx}`}
-                  className="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5"
+                  className="flex items-center gap-1.5 sm:gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2 sm:px-2.5 py-1.5 min-w-0 max-w-full"
                 >
                   <input
                     type="text"
                     value={v.label}
                     onChange={e => handleRenameVertexInList(idx, e.target.value)}
-                    className="w-12 bg-slate-950 border border-slate-700 rounded px-1.5 py-1 text-xs font-mono font-bold text-center text-cyan-300 focus:outline-none focus:border-cyan-500"
+                    className="w-11 shrink-0 bg-slate-950 border border-slate-700 rounded px-1 py-1 text-xs font-mono font-bold text-center text-cyan-300 focus:outline-none focus:border-cyan-500"
                   />
                   <input
                     type="number"
@@ -585,13 +585,13 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                       );
                       onUpdateVertices(next);
                     }}
-                    className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="flex-1 min-w-0 w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500"
                   />
-                  <span className="text-[11px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
+                  <span className="text-[10.5px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
                   <button
                     onClick={() => handleDeleteVertexInList(idx)}
                     disabled={activeScenario.vertices.length === 0}
-                    className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30"
+                    className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30 shrink-0"
                     title="حذف این نقطه"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

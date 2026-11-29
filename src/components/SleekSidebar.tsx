@@ -119,7 +119,16 @@ interface SleekSidebarProps {
       legIndex?: number;
       role: string;
     }>;
+    candlesByTf?: Record<string, Candle[]>;
+    lowestValidTimeframe?: string;
+    maxAllowedDegree?: number;
     onJumpToLevel?: (levelIdx: number) => void;
+    onSelectRootScenario?: (scenarioId: string) => void;
+    onJumpToNode?: (node: import('../engine/fractalTreeBuilder').ElliottTreeScenarioNode) => void;
+    onDrillNodeLeg?: (
+      parentNode: import('../engine/fractalTreeBuilder').ElliottTreeScenarioNode,
+      leg: import('../engine/fractalTreeBuilder').ElliottTreeLegBranch
+    ) => void;
   };
 }
 
@@ -388,7 +397,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
       </div>
 
       {/* Tab Body Content Area */}
-      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-4 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
         {/* Real-Time Bahari Smart Rule & Invalidation Alert Widget */}
         <SmartRuleAlertWidget
           scenario={activeScenario}
@@ -841,11 +850,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         )}
 
         {activeTab === 'FRACTAL_TREE' && (
-          <div className="space-y-4">
-            <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 leading-relaxed">
-              <strong>راهنما:</strong> روی هر گره کلیک کنید تا وارد ساختار زیرموج‌های همان تایم‌فریم شوید یا یک شاخه سناریوی جدید بسازید.
-            </div>
-
+          <div className="space-y-3">
             <FractalTree
               currentDegree={activeScenario.degree}
               onSelectDegree={onSelectDegree}
@@ -854,7 +859,19 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               candles={candles}
               marketType={marketType}
               onPromoteDegree={onPromoteDegree}
-              liveTreeContext={liveTreeContext}
+              liveTreeContext={
+                liveTreeContext
+                  ? {
+                      ...liveTreeContext,
+                      candlesByTf: liveTreeContext.candlesByTf || candlesByTf,
+                      onHoverScenario,
+                      onHoverLeg,
+                      onApplyPattern: onPatternChange,
+                      onApplyVertices: onUpdateVertices,
+                      onValidateScenario
+                    }
+                  : undefined
+              }
             />
           </div>
         )}
