@@ -837,6 +837,17 @@ export interface MarketTerminalScenarioWarning {
   countingPriorityNoteFa: string;
 }
 
+export interface SequentialWavePhaseDescriptor {
+  phaseIndex: number;
+  role: 'MOTIVE' | 'CORRECTIVE';
+  patternType: PatternFamily;
+  direction: WaveDirection;
+  startVertexIndex: number;
+  endVertexIndex: number;
+  labelFa: string;
+  subwaveSignature: string;
+}
+
 export interface WaveScenario {
   id: string;
   name: string;
@@ -883,6 +894,8 @@ export interface WaveScenario {
     xWaveForm?: string;
     xWaveCandles?: number;
     conversionCandidateSignature?: string;
+    sequenceKind?: 'MOTIVE_THEN_CORRECTIVE' | 'CORRECTIVE_THEN_MOTIVE' | 'MULTI_PHASE_CYCLE';
+    sequencePhases?: SequentialWavePhaseDescriptor[];
   };
 }
 

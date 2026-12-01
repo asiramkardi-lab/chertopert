@@ -1932,7 +1932,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     const endPtX = Math.min(endX - 8, startX + spanX);
     const deltaY = destY - startY;
 
-    const pType = activeScenario.patternType;
+    const seqPhases = activeScenario.metadata?.sequencePhases;
+    const pType =
+      seqPhases && seqPhases.length >= 2
+        ? seqPhases[seqPhases.length - 1].patternType
+        : activeScenario.patternType;
     const isCorrectiveCadence = (() => {
       if (pType === 'ZIGZAG') {
         if (cleanLast === '0' || cleanLast === 'B' || cleanLast === 'C') return false; // A, C, or resumption = 5-wave

@@ -459,7 +459,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       if (targetIdx > lowestIdx || currentDegLevel >= asset.maxAllowedDegree) return;
 
       const legLabel = `موج ${vStart.label}→${vEnd.label}`;
-      const role = inferWaveRole(vEnd.label, parentScenario.patternType);
+      const role = inferWaveRole(vEnd.label, parentScenario.patternType, legIndex, parentScenario);
       const direction = vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH';
       const targetDegree = getLowerDegree(parentScenario.degree);
       const key = `${parentNodeId}__${parentScenario.id}__leg${legIndex}__${targetTF}`;

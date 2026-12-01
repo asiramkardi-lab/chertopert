@@ -442,7 +442,7 @@ export default function App() {
       const startTimestamp = Math.min(vStart.timestamp, vEnd.timestamp);
       const endTimestamp = Math.max(vStart.timestamp, vEnd.timestamp);
       const waveLabel = `موج ${vStart.label}→${vEnd.label}`;
-      const role = inferWaveRole(vEnd.label, parentSc.patternType);
+      const role = inferWaveRole(vEnd.label, parentSc.patternType, legIndex, parentSc);
       const direction: 'BULLISH' | 'BEARISH' = vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH';
       const targetDegree = getLowerDegree(parentSc.degree);
       const lastBase = baseStack.length > 0 ? baseStack[baseStack.length - 1] : null;

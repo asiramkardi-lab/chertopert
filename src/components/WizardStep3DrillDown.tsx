@@ -31,6 +31,7 @@ import {
   ElliottTreeScenarioNode
 } from '../engine/fractalTreeBuilder';
 import { InteractiveElliottTree } from './InteractiveElliottTree';
+import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
 import {
   GitBranch,
   ChevronLeft,
@@ -51,6 +52,7 @@ import {
   Sparkles,
   CornerDownLeft,
   ShieldCheck,
+  ClipboardCheck,
   Target,
   TrendingUp,
   TrendingDown,
@@ -156,6 +158,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
   const [expandedNodeIds, setExpandedNodeIds] = useState<Record<string, boolean>>({});
   const [showFullForestInDrill, setShowFullForestInDrill] = useState<boolean>(false);
+  const [showConfirmationReport, setShowConfirmationReport] = useState<boolean>(false);
 
   const currentDrill = drillStack.length > 0 ? drillStack[drillStack.length - 1] : null;
 
@@ -777,6 +780,23 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               <span className="font-mono text-[9.5px] shrink-0">{showTMV ? 'نمایش' : 'مخفی'}</span>
             </button>
           </div>
+        )}
+
+        {activeLevelScenario && (
+          <button
+            type="button"
+            data-testid="wizard3-wave-confirmation-report-btn"
+            onClick={() => setShowConfirmationReport(true)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-200 text-xs font-semibold transition-colors"
+          >
+            <span className="flex items-center gap-1.5 whitespace-nowrap">
+              <ClipboardCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>گزارش تأییدیه امواج</span>
+            </span>
+            <span className="text-[10.5px] font-mono tabular-nums text-slate-300 shrink-0">
+              تحلیل نقاط قوت و ضعف
+            </span>
+          </button>
         )}
 
         {/* 5 Clean Navigation Sub-Tabs */}
@@ -1574,6 +1594,19 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
           </button>
         )}
       </div>
+
+      {activeLevelScenario && (
+        <WaveConfirmationReportModal
+          isOpen={showConfirmationReport}
+          onClose={() => setShowConfirmationReport(false)}
+          scenario={activeLevelScenario}
+          candles={candles}
+          parentRole={currentDrill?.role || 'ROOT'}
+          parentWaveLabel={currentDrill?.waveLabel || ''}
+          timeframe={currentDrill?.targetTimeframe || fractalTreeNodes[0]?.timeframe || confirmedLowestTF}
+          onApplyPattern={pattern => onPatternChange(pattern, activeLevelScenario.id)}
+        />
+      )}
     </div>
   );
 };

@@ -12,6 +12,7 @@ import { ChartInteractionMode } from './ChartStudio';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
 import { PatternValidator } from './PatternValidator';
 import { BahariSession1819Panel } from './BahariSession1819Panel';
+import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
 import {
   Eye,
   EyeOff,
@@ -28,6 +29,7 @@ import {
   Check,
   X,
   ShieldCheck,
+  ClipboardCheck,
   Target
 } from 'lucide-react';
 
@@ -88,12 +90,22 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 }) => {
   const [innerTab, setInnerTab] = useState<'LIST' | 'EDIT_VERTICES' | 'RULES'>('LIST');
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
+  const [showConfirmationReport, setShowConfirmationReport] = useState(false);
   const activeScenario = scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
 
   const activeProjection = React.useMemo(() => {
     if (!activeScenario || activeScenario.vertices.length < 2) return null;
     return RulesEngine.predictScenarioProjections(activeScenario, candles);
   }, [activeScenario, candles]);
+
+  const quickConfirmationReport = React.useMemo(() => {
+    if (!activeScenario) return null;
+    return RulesEngine.generateWaveConfirmationReport(activeScenario, {
+      candles,
+      parentRole: 'ROOT',
+      timeframe: highestTF
+    });
+  }, [activeScenario, candles, highestTF]);
 
   useEffect(() => {
     const validIds = new Set(scenarios.map(s => s.id));
@@ -290,6 +302,23 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               );
             })()}
           </div>
+        )}
+
+        {activeScenario && quickConfirmationReport && (
+          <button
+            type="button"
+            data-testid="wizard2-wave-confirmation-report-btn"
+            onClick={() => setShowConfirmationReport(true)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-200 text-xs font-semibold transition-colors"
+          >
+            <span className="flex items-center gap-1.5 whitespace-nowrap">
+              <ClipboardCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span>گزارش تأییدیه امواج</span>
+            </span>
+            <span className="text-[10.5px] font-mono tabular-nums text-slate-300 shrink-0">
+              {quickConfirmationReport.confirmationScore}٪ · {quickConfirmationReport.strengths.length} قوت / {quickConfirmationReport.weaknesses.length} ضعف
+            </span>
+          </button>
         )}
       </div>
 
@@ -690,6 +719,18 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
           <ArrowLeft className="w-4 h-4 shrink-0" />
         </button>
       </div>
+
+      {activeScenario && (
+        <WaveConfirmationReportModal
+          isOpen={showConfirmationReport}
+          onClose={() => setShowConfirmationReport(false)}
+          scenario={activeScenario}
+          candles={candles}
+          parentRole="ROOT"
+          timeframe={highestTF}
+          onApplyPattern={pattern => onApplySuggestedAlternative(pattern, activeScenario.id)}
+        />
+      )}
     </div>
   );
 };

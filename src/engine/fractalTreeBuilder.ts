@@ -204,23 +204,44 @@ export interface LegElliottRuleMeta {
 
 export function getExpectedLegElliottRule(
   parentPattern: PatternFamily,
-  vEndLabel: string
+  vEndLabel: string,
+  legIndex?: number,
+  parentScenario?: WaveScenario
 ): LegElliottRuleMeta {
   const clean = vEndLabel.replace(/[()VW\[\]\s]/g, '').toUpperCase();
-  const role = inferWaveRole(vEndLabel, parentPattern);
+  let effectivePattern = parentPattern;
+  if (legIndex !== undefined && parentScenario?.vertices) {
+    const seqPhases =
+      parentScenario.metadata?.sequencePhases ||
+      RulesEngine.detectSequentialPhasesFromVertices(
+        parentPattern,
+        parentScenario.vertices,
+        parentScenario.direction
+      );
+    if (seqPhases && seqPhases.length >= 2) {
+      const endVertexIndex = legIndex + 1;
+      const owningPhase = seqPhases.find(
+        p => endVertexIndex > p.startVertexIndex && endVertexIndex <= p.endVertexIndex
+      );
+      if (owningPhase) {
+        effectivePattern = owningPhase.patternType;
+      }
+    }
+  }
+  const role = inferWaveRole(vEndLabel, effectivePattern, legIndex, parentScenario);
 
   const isDiagonal =
-    parentPattern === 'LEADING_DIAGONAL' ||
-    parentPattern === 'ANTI_LEADING_DIAGONAL' ||
-    parentPattern === 'ENDING_DIAGONAL' ||
-    parentPattern === 'ANTI_DIAGONAL';
+    effectivePattern === 'LEADING_DIAGONAL' ||
+    effectivePattern === 'ANTI_LEADING_DIAGONAL' ||
+    effectivePattern === 'ENDING_DIAGONAL' ||
+    effectivePattern === 'ANTI_DIAGONAL';
   const isTriangle =
-    parentPattern === 'TRIANGLE_CONVERGING' || parentPattern === 'TRIANGLE_EXPANDING';
+    effectivePattern === 'TRIANGLE_CONVERGING' || effectivePattern === 'TRIANGLE_EXPANDING';
   const isFlat =
-    parentPattern === 'FLAT_REGULAR' ||
-    parentPattern === 'FLAT_EXPANDED' ||
-    parentPattern === 'FLAT_RUNNING';
-  const isComplex = parentPattern === 'COMPLEX_COMBINATION';
+    effectivePattern === 'FLAT_REGULAR' ||
+    effectivePattern === 'FLAT_EXPANDED' ||
+    effectivePattern === 'FLAT_RUNNING';
+  const isComplex = effectivePattern === 'COMPLEX_COMBINATION';
 
   if (isDiagonal) {
     const isLeading =
@@ -293,7 +314,7 @@ export function getExpectedLegElliottRule(
     };
   }
 
-  if (parentPattern === 'ZIGZAG') {
+  if (effectivePattern === 'ZIGZAG') {
     if (clean === 'B') {
       return {
         role: 'CORRECTIVE',
@@ -321,7 +342,7 @@ export function getExpectedLegElliottRule(
       '1': 'آغاز سیکل؛ ۵ موج پیشرو (قوانین ۱ تا ۳ در ریزساختار آن برقرار است).',
       '3': 'قلب روند؛ ۵ موج شتابدار که در کل سیکل هرگز کوتاه‌ترین موج نیست.',
       '5':
-        parentPattern === 'TERMINAL'
+        effectivePattern === 'TERMINAL'
           ? 'موج ۵ ترمینال (کوتاه‌شده / همپوشانی موج ۴ با ۱ مجاز است).'
           : 'موج پایانی سیکل؛ ۵ موج شتابدار یا قطر پایانی ۳-۳-۳-۳-۳.',
       A: 'موج A اصلاحی ۵ موجی (شروع فاز اصلاح).',
@@ -643,7 +664,7 @@ export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottF
       const vEnd = scenario.vertices[legIdx + 1];
       const legLabel = `موج ${vStart.label}→${vEnd.label}`;
       const shortLabel = vEnd.label;
-      const ruleMeta = getExpectedLegElliottRule(scenario.patternType, vEnd.label);
+      const ruleMeta = getExpectedLegElliottRule(scenario.patternType, vEnd.label, legIdx, scenario);
       const natureEntry = legNatures[legIdx];
       const pctChange =
         vStart.price > 0 ? Math.round(((vEnd.price - vStart.price) / vStart.price) * 1000) / 10 : 0;
@@ -848,7 +869,23 @@ export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottF
     }
 
     const patternLabelFull = PATTERN_LABELS_FA[scenario.patternType] || scenario.patternType;
-    const patternShortFa = patternLabelFull.split('(')[0].trim();
+    const seqPhasesForTree =
+      scenario.metadata?.sequencePhases ||
+      RulesEngine.detectSequentialPhasesFromVertices(
+        scenario.patternType,
+        scenario.vertices,
+        scenario.direction
+      );
+    const patternShortFa =
+      seqPhasesForTree && seqPhasesForTree.length >= 2
+        ? seqPhasesForTree
+            .map(p => PATTERN_LABELS_FA[p.patternType]?.split('(')[0]?.trim() || p.patternType)
+            .join(' ← ')
+        : patternLabelFull.split('(')[0].trim();
+    const resolvedSubSig =
+      seqPhasesForTree && seqPhasesForTree.length >= 2
+        ? seqPhasesForTree.map(p => getPatternSubdivisionSignature(p.patternType)).join(' ← ')
+        : getPatternSubdivisionSignature(scenario.patternType);
 
     return {
       id: drillKey ? `tree_${drillKey}__${scenario.id}` : `tree_root__${scenario.id}`,
@@ -868,7 +905,7 @@ export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottF
       timeframe: scenario.timeframe,
       patternType: scenario.patternType,
       patternShortFa,
-      subdivisionSignature: getPatternSubdivisionSignature(scenario.patternType),
+      subdivisionSignature: resolvedSubSig,
       isActive,
       isOnActivePath,
       isSelectedForTree: scenario.isSelectedForTree,

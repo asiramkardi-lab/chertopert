@@ -1589,6 +1589,30 @@ export class TargetProjectionEngine {
     parentRole: WaveRole = 'ROOT',
     parentWaveLabel: string = ''
   ): ScenarioProjectionReport {
+    const seqPhases = scenario.metadata?.sequencePhases;
+    if (seqPhases && seqPhases.length >= 2 && scenario.vertices.length >= 5) {
+      const lastPhase = seqPhases[seqPhases.length - 1];
+      const phaseVerts = scenario.vertices
+        .slice(lastPhase.startVertexIndex, lastPhase.endVertexIndex + 1)
+        .map((v, idx) => ({
+          ...v,
+          label: idx === 0 ? '0' : v.label.replace(/[()VW\s]/g, '')
+        }));
+      if (phaseVerts.length >= 2) {
+        const scopedScenario: WaveScenario = {
+          ...scenario,
+          patternType: lastPhase.patternType,
+          direction: lastPhase.direction,
+          vertices: phaseVerts,
+          metadata: {
+            ...scenario.metadata,
+            sequencePhases: undefined
+          }
+        };
+        return this.projectScenario(scopedScenario, candles, parentRole, parentWaveLabel);
+      }
+    }
+
     const verts = scenario.vertices;
     const n = verts.length;
     const isBull = scenario.direction === 'BULLISH';

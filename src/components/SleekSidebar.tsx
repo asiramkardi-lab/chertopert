@@ -35,6 +35,7 @@ import { AnalysisConfidenceWidget } from './AnalysisConfidenceWidget';
 import { FlatPatternInspector } from './FlatSidebarVisualizer';
 import { TrianglePatternInspector } from './TrianglePatternInspector';
 import { ComplexPatternInspector } from './ComplexPatternInspector';
+import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
 import { 
   Cpu, 
   GitBranch, 
@@ -42,6 +43,7 @@ import {
   FolderGit2, 
   Compass, 
   ShieldCheck,
+  ClipboardCheck,
   CornerDownLeft,
   Layers,
   Triangle,
@@ -165,6 +167,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   const [activeTab, setActiveTab] = useState<SidebarTab>('COPILOT');
   const [inspectorKind, setInspectorKind] = useState<'FLAT' | 'TRIANGLE' | 'COMPLEX'>('FLAT');
   const [targetsSubView, setTargetsSubView] = useState<'PRZ' | 'SESSION_18_19' | 'RADAR' | 'CONFLUENCE'>('PRZ');
+  const [showConfirmationReport, setShowConfirmationReport] = useState(false);
   const [exportFeedback, setExportFeedback] = useState<{
     json: string;
     approvedCount: number;
@@ -172,6 +175,17 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     filename: string;
     copied: boolean;
   } | null>(null);
+
+  const quickConfirmationReport = useMemo(
+    () =>
+      RulesEngine.generateWaveConfirmationReport(activeScenario, {
+        candles,
+        parentRole: drillContext?.role || 'ROOT',
+        parentWaveLabel: drillContext?.waveLabel || '',
+        timeframe: activeTimeframe
+      }),
+    [activeScenario, candles, drillContext?.role, drillContext?.waveLabel, activeTimeframe]
+  );
 
   const handleExportScenarios = () => {
     const result = RulesEngine.exportApprovedScenariosToJson(scenarios, {
@@ -398,6 +412,42 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
 
       {/* Tab Body Content Area */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-4 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
+        {/* Wave Confirmation Report Quick Action Strip */}
+        <div className="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2.5">
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-[11px] font-semibold text-slate-200 truncate">
+              وضعیت تأییدیه موج‌شماری
+            </div>
+            <div className="flex items-center gap-1.5 text-[10.5px] font-mono tabular-nums text-slate-400">
+              <span
+                className={
+                  quickConfirmationReport.confirmationStatus === 'CONFIRMED'
+                    ? 'text-emerald-300'
+                    : quickConfirmationReport.confirmationStatus === 'CONDITIONAL'
+                    ? 'text-amber-300'
+                    : 'text-rose-300'
+                }
+              >
+                {quickConfirmationReport.confirmationScore}٪
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{quickConfirmationReport.strengths.length} قوت</span>
+              <span aria-hidden="true">/</span>
+              <span>{quickConfirmationReport.weaknesses.length} ضعف</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-testid="open-wave-confirmation-report-btn"
+            onClick={() => setShowConfirmationReport(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>گزارش تأییدیه امواج</span>
+          </button>
+        </div>
+
         {/* Real-Time Bahari Smart Rule & Invalidation Alert Widget */}
         <SmartRuleAlertWidget
           scenario={activeScenario}
@@ -1089,6 +1139,17 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         </span>
         <span className="font-mono text-slate-400">موتور قطعی الیوت</span>
       </div>
+
+      <WaveConfirmationReportModal
+        isOpen={showConfirmationReport}
+        onClose={() => setShowConfirmationReport(false)}
+        scenario={activeScenario}
+        candles={candles}
+        parentRole={drillContext?.role || 'ROOT'}
+        parentWaveLabel={drillContext?.waveLabel || ''}
+        timeframe={activeTimeframe}
+        onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
+      />
     </aside>
   );
 };

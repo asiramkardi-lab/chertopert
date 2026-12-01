@@ -31,7 +31,8 @@ import {
   TriangleAnalysisReport,
   ComplexAnalysisOptions,
   ComplexPatternReport,
-  MarketTerminalScenarioWarning
+  MarketTerminalScenarioWarning,
+  SequentialWavePhaseDescriptor
 } from '../types/elliott';
 import { PivotDetector, getPivotWindowForTimeframe } from './pivotDetector';
 import {
@@ -43,6 +44,7 @@ import {
 } from './fractalEngine';
 import { PatternEngines } from './patternEngines';
 import { TargetProjectionEngine } from './targetProjectionEngine';
+import { TrendStrengthIndicator } from './trendStrengthIndicator';
 import {
   evaluateWave2Retracement,
   evaluateWave3NotShortest,
@@ -190,32 +192,52 @@ export const PATTERN_LABELS_FA: Record<PatternFamily, string> = {
   COMPLEX_COMBINATION: 'ساختار ترکیبی (W-X-Y)'
 };
 
-export function inferWaveRole(label: string, parentPatternType?: PatternFamily): WaveRole {
+export function inferWaveRole(
+  label: string,
+  parentPatternType?: PatternFamily,
+  legIndex?: number,
+  parentScenario?: WaveScenario
+): WaveRole {
   const clean = label.replace(/[()VW\s]/g, '').toUpperCase();
-  if (parentPatternType) {
+  let effectivePattern = parentPatternType;
+  if (
+    parentScenario?.metadata?.sequencePhases &&
+    parentScenario.metadata.sequencePhases.length > 0 &&
+    legIndex !== undefined
+  ) {
+    const endVertexIndex = legIndex + 1;
+    const owningPhase = parentScenario.metadata.sequencePhases.find(
+      p => endVertexIndex > p.startVertexIndex && endVertexIndex <= p.endVertexIndex
+    );
+    if (owningPhase) {
+      effectivePattern = owningPhase.patternType;
+    }
+  }
+
+  if (effectivePattern) {
     if (
-      parentPatternType === 'TRIANGLE_CONVERGING' ||
-      parentPatternType === 'TRIANGLE_EXPANDING' ||
-      parentPatternType === 'COMPLEX_COMBINATION' ||
-      parentPatternType === 'ENDING_DIAGONAL' ||
-      parentPatternType === 'ANTI_DIAGONAL' ||
-      parentPatternType === 'LEADING_DIAGONAL' ||
-      parentPatternType === 'ANTI_LEADING_DIAGONAL'
+      effectivePattern === 'TRIANGLE_CONVERGING' ||
+      effectivePattern === 'TRIANGLE_EXPANDING' ||
+      effectivePattern === 'COMPLEX_COMBINATION' ||
+      effectivePattern === 'ENDING_DIAGONAL' ||
+      effectivePattern === 'ANTI_DIAGONAL' ||
+      effectivePattern === 'LEADING_DIAGONAL' ||
+      effectivePattern === 'ANTI_LEADING_DIAGONAL'
     ) {
       return 'CORRECTIVE';
     }
     if (
-      parentPatternType === 'FLAT_REGULAR' ||
-      parentPatternType === 'FLAT_EXPANDED' ||
-      parentPatternType === 'FLAT_RUNNING'
+      effectivePattern === 'FLAT_REGULAR' ||
+      effectivePattern === 'FLAT_EXPANDED' ||
+      effectivePattern === 'FLAT_RUNNING'
     ) {
       return clean === 'C' ? 'MOTIVE' : 'CORRECTIVE';
     }
-    if (parentPatternType === 'ZIGZAG') {
+    if (effectivePattern === 'ZIGZAG') {
       return clean === 'B' ? 'CORRECTIVE' : 'MOTIVE';
     }
   }
-  if (['2', '4', 'B', 'X', 'D', 'W', 'Y', 'Z', 'E'].includes(clean)) return 'CORRECTIVE';
+  if (['2', '4', 'B', 'X', 'XX', 'D', 'W', 'Y', 'Z', 'E'].includes(clean)) return 'CORRECTIVE';
   return 'MOTIVE';
 }
 
@@ -2502,6 +2524,129 @@ export class RulesEngine {
   /**
    * Validate a wave structure against rules corresponding to its declared PatternFamily & optional ParentRole
    */
+  public static detectSequentialPhasesFromVertices(
+    primaryPattern: PatternFamily,
+    vertices: WaveVertex[],
+    direction: WaveDirection = 'BULLISH'
+  ): SequentialWavePhaseDescriptor[] | null {
+    if (!vertices || vertices.length < 5 || primaryPattern === 'ANTI_CYCLE') return null;
+
+    const cleanTok = (raw: string): string =>
+      raw
+        .replace(/[()VW\[\]\s]/g, '')
+        .toUpperCase();
+
+    const isMotiveTok = (t: string) => ['1', '2', '3', '4', '5'].includes(t);
+    const isCorrTok = (t: string) => ['A', 'B', 'C', 'D', 'E', 'W', 'X', 'XX', 'Y', 'Z'].includes(t);
+
+    const tokens = vertices.map(v => cleanTok(v.label));
+    // Group contiguous segments after vertex 0 by role ('MOTIVE' vs 'CORRECTIVE')
+    const rawRuns: Array<{ role: 'MOTIVE' | 'CORRECTIVE'; startVertexIndex: number; endVertexIndex: number; tokens: string[] }> = [];
+    for (let i = 1; i < vertices.length; i++) {
+      const tok = tokens[i];
+      const segRole: 'MOTIVE' | 'CORRECTIVE' | null = isMotiveTok(tok)
+        ? 'MOTIVE'
+        : isCorrTok(tok)
+        ? 'CORRECTIVE'
+        : null;
+      if (!segRole) return null;
+
+      const prevRun = rawRuns[rawRuns.length - 1];
+      const startsNewMotive = prevRun && prevRun.role === 'MOTIVE' && segRole === 'MOTIVE' && tok === '1';
+      const startsNewCorr = prevRun && prevRun.role === 'CORRECTIVE' && segRole === 'CORRECTIVE' && (tok === 'A' || tok === 'W');
+      if (!prevRun || prevRun.role !== segRole || startsNewMotive || startsNewCorr) {
+        rawRuns.push({
+          role: segRole,
+          startVertexIndex: i - 1,
+          endVertexIndex: i,
+          tokens: [tok]
+        });
+      } else {
+        prevRun.endVertexIndex = i;
+        prevRun.tokens.push(tok);
+      }
+    }
+
+    if (rawRuns.length < 2) return null;
+
+    return rawRuns.map((run, idx) => {
+      const vAnchor = vertices[run.startVertexIndex];
+      const vNext = vertices[run.startVertexIndex + 1];
+      const segDir: WaveDirection =
+        vNext && vAnchor
+          ? vNext.price >= vAnchor.price
+            ? 'BULLISH'
+            : 'BEARISH'
+          : idx === 0
+          ? direction
+          : direction === 'BULLISH'
+          ? 'BEARISH'
+          : 'BULLISH';
+
+      let phasePattern: PatternFamily = primaryPattern;
+      if (run.role === 'MOTIVE') {
+        phasePattern =
+          idx === 0 &&
+          ['IDEAL_CYCLE', 'TERMINAL', 'ANTI_TERMINAL', 'LEADING_DIAGONAL', 'ENDING_DIAGONAL', 'ANTI_DIAGONAL'].includes(
+            primaryPattern
+          )
+            ? primaryPattern
+            : 'IDEAL_CYCLE';
+      } else {
+        const hasDE = run.tokens.includes('D') || run.tokens.includes('E');
+        const hasWXY = run.tokens.includes('W') || run.tokens.includes('X');
+        if (hasWXY) {
+          phasePattern = 'COMPLEX_COMBINATION';
+        } else if (hasDE) {
+          phasePattern = 'TRIANGLE_CONVERGING';
+        } else if (
+          idx === 0 &&
+          ['ZIGZAG', 'FLAT_REGULAR', 'FLAT_EXPANDED', 'FLAT_RUNNING'].includes(primaryPattern)
+        ) {
+          phasePattern = primaryPattern;
+        } else {
+          // Classify A-B-C automatically by Wave B retracement & Wave C projection
+          const sIdx = run.startVertexIndex;
+          const v0 = vertices[sIdx];
+          const vA = vertices[sIdx + 1];
+          const vB = vertices[sIdx + 2];
+          const vC = vertices[sIdx + 3];
+          if (v0 && vA && vB) {
+            const lenA = Math.abs(vA.price - v0.price);
+            const retB = lenA > 0 ? Math.abs(vB.price - vA.price) / lenA : 0;
+            const lenB = Math.abs(vB.price - vA.price);
+            const lenC = vC ? Math.abs(vC.price - vB.price) : 0;
+            if (retB > 1.001) {
+              phasePattern = vC && lenB > 0 && lenC / lenB < 0.618 ? 'FLAT_RUNNING' : 'FLAT_EXPANDED';
+            } else if (retB >= 0.618) {
+              phasePattern = 'FLAT_REGULAR';
+            } else {
+              phasePattern = 'ZIGZAG';
+            }
+          } else {
+            phasePattern = 'ZIGZAG';
+          }
+        }
+      }
+
+      const shortName = PATTERN_LABELS_FA[phasePattern]?.split('(')[0]?.trim() || phasePattern;
+      const sig = run.tokens.join('-');
+      return {
+        phaseIndex: idx + 1,
+        role: run.role,
+        patternType: phasePattern,
+        direction: segDir,
+        startVertexIndex: run.startVertexIndex,
+        endVertexIndex: run.endVertexIndex,
+        labelFa: `${run.role === 'MOTIVE' ? 'موج اصلی' : 'موج اصلاحی'} (${shortName})`,
+        subwaveSignature: sig
+      };
+    });
+  }
+
+  /**
+   * Validate a wave structure against rules corresponding to its declared PatternFamily & optional ParentRole
+   */
   public static validateStructure(
     pattern: PatternFamily,
     vertices: WaveVertex[],
@@ -2511,6 +2656,8 @@ export class RulesEngine {
     candles?: Candle[],
     options?: {
       skipUnifiedDetection?: boolean;
+      skipSequenceValidation?: boolean;
+      sequencePhases?: SequentialWavePhaseDescriptor[];
       internalSubwaves?: [3 | 5, 3 | 5, 3 | 5];
       triangleOptions?: TriangleAnalysisOptions;
     }
@@ -2545,6 +2692,136 @@ export class RulesEngine {
         ],
         targets: [],
         invalidationPrice: 0
+      };
+    }
+
+    // Sequential Multi-Phase Wave Validation (e.g., 1-5 + A-B-C, A-B-C + 1-5, or 3 chained phases)
+    const detectedPhases = !options?.skipSequenceValidation
+      ? (options?.sequencePhases && options.sequencePhases.length >= 2
+          ? options.sequencePhases
+          : this.detectSequentialPhasesFromVertices(pattern, vertices, direction))
+      : null;
+
+    if (detectedPhases && detectedPhases.length >= 2) {
+      const mergedRules: RuleValidationItem[] = [];
+      const phaseSummaries: ValidationSummary[] = [];
+
+      for (const ph of detectedPhases) {
+        const slice = vertices.slice(ph.startVertexIndex, ph.endVertexIndex + 1);
+        if (slice.length < 2) continue;
+        const normalizedSlice: WaveVertex[] = slice.map((v, idx) => ({
+          ...v,
+          label: idx === 0 ? '0' : v.label
+        }));
+        const phSummary = this.validateStructure(
+          ph.patternType,
+          normalizedSlice,
+          ph.direction,
+          ph.phaseIndex === 1 ? parentRole : 'ROOT',
+          ph.phaseIndex === 1 ? parentWaveLabel : '',
+          candles,
+          {
+            skipUnifiedDetection: true,
+            skipSequenceValidation: true
+          }
+        );
+        phaseSummaries.push(phSummary);
+
+        for (const r of phSummary.rules) {
+          const isPrimaryMainRule =
+            ph.role === 'MOTIVE' &&
+            ['CARDINAL_RULE_1', 'CARDINAL_RULE_2', 'CARDINAL_RULE_3', 'CB_WAVE5_COVERS_W4'].includes(r.ruleId);
+          mergedRules.push({
+            ...r,
+            ruleId: isPrimaryMainRule ? r.ruleId : `PHASE${ph.phaseIndex}_${r.ruleId}`,
+            nameFa: `[فاز ${ph.phaseIndex}: ${ph.subwaveSignature}] ${r.nameFa}`,
+            messageFa: r.messageFa
+          });
+        }
+      }
+
+      // Boundary handoff rule between sequential phases
+      const handoffOk = detectedPhases.every((ph, idx) => {
+        if (idx === 0) return true;
+        const prev = detectedPhases[idx - 1];
+        const anchor = vertices[ph.startVertexIndex];
+        const prevStart = vertices[prev.startVertexIndex];
+        return Boolean(anchor && prevStart && ph.startVertexIndex === prev.endVertexIndex);
+      });
+      mergedRules.push({
+        ruleId: 'SEQUENTIAL_PHASE_TRANSITION',
+        name: 'Sequential Multi-Phase Wave Transition',
+        nameFa: 'پیوستگی و تغییر فاز موج‌های متوالی (اصلی و اصلاحی پشت سر هم)',
+        type: 'STRUCTURE',
+        passed: handoffOk,
+        score: handoffOk ? 100 : 40,
+        conceptId: 'C17',
+        messageFa: handoffOk
+          ? `توالی ${detectedPhases.length} فازی بدون گسست پیوتی برقرار است: ${detectedPhases.map(p => `${p.labelFa} [${p.subwaveSignature}]`).join(' ← ')}.`
+          : 'گسست یا عدم تراز در نقطه تبدیل فاز بین امواج متوالی وجود دارد.'
+      });
+
+      const hardRules = mergedRules.filter(r => r.type === 'HARD');
+      const allHardPassed = hardRules.every(r => r.passed);
+      const softRules = mergedRules.filter(r => r.type !== 'HARD');
+      const softAvg =
+        softRules.length > 0
+          ? Math.round(softRules.reduce((acc, r) => acc + r.score, 0) / softRules.length)
+          : 85;
+      const validityScore = allHardPassed ? Math.max(74, softAvg) : 25;
+      const idealnessScore = allHardPassed ? softAvg : 15;
+      const confidenceScore = Math.round(validityScore * 0.6 + idealnessScore * 0.4);
+      const lastSummary = phaseSummaries[phaseSummaries.length - 1];
+      const firstSummary = phaseSummaries[0];
+      const lastPhase = detectedPhases[detectedPhases.length - 1];
+      const activeAnchorPrice =
+        vertices[lastPhase.startVertexIndex]?.price ?? vertices[0].price;
+
+      const unifiedDetection =
+        !options?.skipUnifiedDetection && vertices.length >= 3
+          ? this.detectUnifiedPatternsAndCorrectiveWaves(
+              vertices,
+              direction,
+              parentRole,
+              parentWaveLabel,
+              candles,
+              pattern,
+              allHardPassed
+            )
+          : undefined;
+
+      const wave5TerminalDetected = phaseSummaries.some(s => Boolean(s.wave5TerminalDetected));
+      const wave5TerminalWarning = phaseSummaries.some(s => Boolean(s.wave5TerminalWarning));
+      const wave5TerminalSignalStrength =
+        phaseSummaries.find(s => s.wave5TerminalSignalStrength && s.wave5TerminalSignalStrength !== 'NONE')
+          ?.wave5TerminalSignalStrength;
+
+      return {
+        patternType: pattern,
+        direction: lastPhase.direction,
+        isValid: allHardPassed,
+        validityScore,
+        idealnessScore,
+        confidenceScore,
+        rules: mergedRules,
+        targets: lastSummary?.targets ?? [],
+        invalidationPrice: activeAnchorPrice,
+        detectedExtension: phaseSummaries.find(s => s.detectedExtension)?.detectedExtension,
+        wave1ExtensionProbable: firstSummary?.wave1ExtensionProbable,
+        wave4ComplexCorrectionProbable: firstSummary?.wave4ComplexCorrectionProbable,
+        wave5TruncationOrTerminalHint: firstSummary?.wave5TruncationOrTerminalHint,
+        wave5TerminalWarning,
+        wave5TerminalDetected,
+        wave5TerminalSignalStrength,
+        nonIdealPatternFlag: phaseSummaries.find(s => s.nonIdealPatternFlag)?.nonIdealPatternFlag,
+        flatPatternFlag: phaseSummaries.find(s => s.flatPatternFlag)?.flatPatternFlag,
+        marketTerminalFlag: lastSummary?.marketTerminalFlag ?? phaseSummaries.find(s => s.marketTerminalFlag)?.marketTerminalFlag,
+        triangleReport: phaseSummaries.find(s => s.triangleReport)?.triangleReport,
+        unifiedDetection,
+        mislabelingStatus: allHardPassed ? 'CLEAN' : 'MISLABELING',
+        mislabelingReasonFa: allHardPassed
+          ? `ساختار چندفازی (${detectedPhases.map(p => p.subwaveSignature).join(' → ')}) قوانین هر فاز را رعایت کرده است.`
+          : 'در یکی از فازهای متوالی قانون سخت‌گیرانه الیوت نقض شده است.'
       };
     }
 
@@ -5237,10 +5514,12 @@ export class RulesEngine {
   ): WaveScenario[] {
     if (candles.length < 10) return [];
 
-    const safeStart = Math.max(0, Math.min(candles.length - 8, startIndex));
+    const numericStart = typeof startIndex === 'number' && Number.isFinite(startIndex) ? startIndex : 0;
+    const numericEnd = typeof endIndex === 'number' && Number.isFinite(endIndex) ? endIndex : undefined;
+    const safeStart = Math.max(0, Math.min(candles.length - 8, numericStart));
     const safeEnd =
-      endIndex !== undefined
-        ? Math.max(safeStart + 6, Math.min(candles.length - 1, endIndex))
+      numericEnd !== undefined
+        ? Math.max(safeStart + 6, Math.min(candles.length - 1, numericEnd))
         : candles.length - 1;
     const sliced = candles.slice(safeStart, safeEnd + 1);
     const adaptiveWin = Math.min(
@@ -6025,11 +6304,550 @@ export class RulesEngine {
         );
       }
 
-      // Deduplicate keeping the best scenario per (patternType + direction + isPartial + phaseTag)
+      // Sequential Chained Scenarios:
+      // 1) Motive (1-5) -> Corrective (A-B-C / A-B-C-D-E / A-B)
+      // 2) Corrective (A-B-C / A-B-C-D-E) -> Motive (1-5 / 1-2-3)
+      // 3) 3-Phase Market Rhythm (1-5 -> A-B-C -> (1)-(2)-(3)) on long windows
+      if (span >= 22) {
+        const buildMotivePhaseVertices = (
+          mStart: number,
+          mEnd: number,
+          mDir: WaveDirection,
+          opts?: { partial3?: boolean; labelPrefix?: string; excludeOrigin?: boolean }
+        ): Array<{ verts: WaveVertex[]; pattern: PatternFamily }> => {
+          const mSpan = mEnd - mStart;
+          if (mSpan < (opts?.partial3 ? 4 : 6)) return [];
+          const mBull = mDir === 'BULLISH';
+          const originType: 'HIGH' | 'LOW' = mBull ? 'LOW' : 'HIGH';
+          const impType: 'HIGH' | 'LOW' = mBull ? 'HIGH' : 'LOW';
+          const lbl = (raw: string) => (opts?.labelPrefix ? `(${raw})` : raw);
+
+          const m0 = { idx: mStart, price: mBull ? candles[mStart].low : candles[mStart].high };
+          const mEndPt = { idx: mEnd, price: mBull ? candles[mEnd].high : candles[mEnd].low };
+          const mInteriorMax = Math.max(mStart + 1, mEnd - 1);
+          const mSwings = extractAlternatingSwings(m0.idx, mEndPt.idx, originType);
+
+          const candidates: Array<Array<{ idx: number; price: number }>> = [];
+          if (opts?.partial3) {
+            const p1 = pickPeak(mStart + 1, Math.min(mInteriorMax - 1, mStart + Math.max(2, Math.round(mSpan * 0.42))), impType);
+            const p2 = pickPeak(p1.idx + 1, Math.min(mInteriorMax, Math.max(p1.idx + 2, mStart + Math.round(mSpan * 0.72))), originType);
+            if (m0.idx < p1.idx && p1.idx < p2.idx && p2.idx < mEndPt.idx) {
+              candidates.push([m0, p1, p2, mEndPt]);
+            }
+            for (let i = 0; i + 1 < mSwings.length; i++) {
+              const s1 = mSwings[i];
+              const s2 = mSwings[i + 1];
+              if (s1.type === impType && s2.type === originType && m0.idx < s1.idx && s1.idx < s2.idx && s2.idx < mEndPt.idx) {
+                candidates.push([m0, s1, s2, mEndPt]);
+              }
+            }
+          } else {
+            const p1Raw = pickPeak(mStart + 1, Math.min(mInteriorMax - 3, mStart + Math.max(2, Math.round(mSpan * 0.28))), impType);
+            const p1 = { ...p1Raw, idx: Math.max(mStart + 1, Math.min(mInteriorMax - 3, p1Raw.idx)) };
+            const p2Raw = pickPeak(p1.idx + 1, Math.min(mInteriorMax - 2, Math.max(p1.idx + 2, mStart + Math.round(mSpan * 0.44))), originType);
+            const p2 = { ...p2Raw, idx: Math.max(p1.idx + 1, Math.min(mInteriorMax - 2, p2Raw.idx)) };
+            const p3Raw = pickPeak(p2.idx + 1, Math.min(mInteriorMax - 1, Math.max(p2.idx + 2, mStart + Math.round(mSpan * 0.78))), impType);
+            const p3 = { ...p3Raw, idx: Math.max(p2.idx + 1, Math.min(mInteriorMax - 1, p3Raw.idx)) };
+            const p4Raw = pickPeak(p3.idx + 1, Math.min(mInteriorMax, Math.max(p3.idx + 2, mStart + Math.round(mSpan * 0.90))), originType);
+            const p4 = { ...p4Raw, idx: Math.max(p3.idx + 1, Math.min(mInteriorMax, p4Raw.idx)) };
+            if (m0.idx < p1.idx && p1.idx < p2.idx && p2.idx < p3.idx && p3.idx < p4.idx && p4.idx < mEndPt.idx) {
+              candidates.push([m0, p1, p2, p3, p4, mEndPt]);
+            }
+            for (let i = 0; i + 3 < mSwings.length && candidates.length < 5; i++) {
+              const s1 = mSwings[i];
+              const s2 = mSwings[i + 1];
+              const s3 = mSwings[i + 2];
+              const s4 = mSwings[i + 3];
+              if (s1.type === impType && s1.idx > m0.idx && s4.idx < mEndPt.idx) {
+                candidates.push([m0, s1, s2, s3, s4, mEndPt]);
+              }
+            }
+          }
+
+          const outList: Array<{ verts: WaveVertex[]; pattern: PatternFamily; score: number }> = [];
+          const tryPatterns: PatternFamily[] = opts?.partial3 ? ['IDEAL_CYCLE'] : ['IDEAL_CYCLE', 'TERMINAL', 'LEADING_DIAGONAL'];
+          for (const pts of candidates) {
+            const verts: WaveVertex[] = pts.map((pt, idx) =>
+              makeVert(idx === 0 ? '0' : lbl(String(idx)), pt.idx, pt.price, idx < pts.length - 1)
+            );
+            for (const pType of tryPatterns) {
+              const v = this.validateStructure(pType, verts, mDir, 'ROOT', '', candles, {
+                skipUnifiedDetection: true,
+                skipSequenceValidation: true
+              });
+              const hardPass = v.rules.filter(r => r.type === 'HARD').every(r => r.passed);
+              if (hardPass) {
+                outList.push({ verts, pattern: pType, score: v.validityScore });
+              }
+            }
+          }
+          outList.sort((a, b) => {
+            const diff = b.score - a.score;
+            if (Math.abs(diff) >= 6) return diff;
+            return this.getPatternPriorityRank(a.pattern) - this.getPatternPriorityRank(b.pattern);
+          });
+          const bestByPat = new Map<PatternFamily, { verts: WaveVertex[]; pattern: PatternFamily }>();
+          for (const item of outList) {
+            if (!bestByPat.has(item.pattern)) {
+              const finalVerts = opts?.excludeOrigin ? item.verts.slice(1) : item.verts;
+              bestByPat.set(item.pattern, { verts: finalVerts, pattern: item.pattern });
+            }
+          }
+          return Array.from(bestByPat.values());
+        };
+
+        const allSwings = extractAlternatingSwings(safeStart, safeEnd, isBull ? 'LOW' : 'HIGH');
+        const tsSeq = Date.now();
+
+        // --- Chain Family 1: Motive (1-5) -> Corrective (A-B-C / A-B-C-D-E) ---
+        const mToCSplits = new Set<number>();
+        const splitTargetType: 'HIGH' | 'LOW' = isBull ? 'HIGH' : 'LOW';
+        const macroPeakSplit = pickPeak(
+          safeStart + Math.max(6, Math.round(span * 0.25)),
+          safeEnd - 5,
+          splitTargetType
+        );
+        if (macroPeakSplit.idx - safeStart >= 6 && safeEnd - macroPeakSplit.idx >= 5) {
+          mToCSplits.add(macroPeakSplit.idx);
+        }
+        for (const sw of allSwings) {
+          const frac = (sw.idx - safeStart) / Math.max(1, span);
+          if (sw.type === splitTargetType && frac >= 0.38 && frac <= 0.80) {
+            mToCSplits.add(sw.idx);
+          }
+        }
+        [0.48, 0.58, 0.68].forEach(frac => {
+          const approx = safeStart + Math.round(span * frac);
+          const pk = pickPeak(Math.max(safeStart + 6, approx - 4), Math.min(safeEnd - 5, approx + 4), splitTargetType);
+          if (pk.idx - safeStart >= 6 && safeEnd - pk.idx >= 5) mToCSplits.add(pk.idx);
+        });
+
+        let bestMotiveZigzag: WaveScenario | null = null;
+        let bestMotiveFlat: WaveScenario | null = null;
+        let bestMotiveTriangle: WaveScenario | null = null;
+        let bestTerminalCorrective: WaveScenario | null = null;
+        let bestThreePhaseCycle: WaveScenario | null = null;
+
+        for (const splitIdx of Array.from(mToCSplits).slice(0, 5)) {
+          const motiveBuilt = buildMotivePhaseVertices(safeStart, splitIdx, inferredDir);
+          if (motiveBuilt.length === 0) continue;
+          const corrDir: WaveDirection = isBull ? 'BEARISH' : 'BULLISH';
+          const splitOriginPrice = isBull ? candles[splitIdx].high : candles[splitIdx].low;
+          const tailPriceBreachedSplit = isBull
+            ? candles[safeEnd].close > splitOriginPrice
+            : candles[safeEnd].close < splitOriginPrice;
+          const corrSuite = !tailPriceBreachedSplit
+            ? buildCorrectiveSuite(splitIdx, safeEnd, corrDir, 'CORRECTION_PHASE').filter(
+                cs =>
+                  !cs.isExcludedRunningFlat &&
+                  !cs.isInvalidTriangle &&
+                  cs.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed)
+              )
+            : [];
+
+          for (const mot of motiveBuilt) {
+            const motEndVert = mot.verts[mot.verts.length - 1];
+            const motFirstVert = mot.verts[0];
+            for (const corr of corrSuite) {
+              if (corr.vertices.length < 4) continue;
+              const corrAnchoredTail = corr.vertices.slice(1).map((cv, ci) => ({
+                ...cv,
+                label: cv.label.replace(/[()VW\s]/g, ''),
+                isConfirmed: ci < corr.vertices.length - 2
+              }));
+              // Ensure vertex 5 connects seamlessly to first corrective leg
+              const chainedVerts: WaveVertex[] = [
+                ...mot.verts.map(v => ({ ...v, isConfirmed: true })),
+                ...corrAnchoredTail
+              ];
+              // Guarantee monotonic candleIndex
+              let monotonicOk = true;
+              for (let k = 1; k < chainedVerts.length; k++) {
+                if (chainedVerts[k].candleIndex <= chainedVerts[k - 1].candleIndex) {
+                  monotonicOk = false;
+                  break;
+                }
+              }
+              if (!monotonicOk || !motEndVert || !motFirstVert) continue;
+
+              const phases: SequentialWavePhaseDescriptor[] = [
+                {
+                  phaseIndex: 1,
+                  role: 'MOTIVE',
+                  patternType: mot.pattern,
+                  direction: inferredDir,
+                  startVertexIndex: 0,
+                  endVertexIndex: mot.verts.length - 1,
+                  labelFa: PATTERN_LABELS_FA[mot.pattern].split('(')[0].trim(),
+                  subwaveSignature: '1-2-3-4-5'
+                },
+                {
+                  phaseIndex: 2,
+                  role: 'CORRECTIVE',
+                  patternType: corr.patternType,
+                  direction: corrDir,
+                  startVertexIndex: mot.verts.length - 1,
+                  endVertexIndex: chainedVerts.length - 1,
+                  labelFa: PATTERN_LABELS_FA[corr.patternType].split('(')[0].trim(),
+                  subwaveSignature: corrAnchoredTail.map(v => v.label).join('-')
+                }
+              ];
+
+              const valSeq = this.validateStructure(
+                mot.pattern,
+                chainedVerts,
+                inferredDir,
+                'ROOT',
+                '',
+                candles,
+                { sequencePhases: phases }
+              );
+              if (!valSeq.isValid) continue;
+
+              const corrShort = PATTERN_LABELS_FA[corr.patternType].split('(')[0].trim();
+              const motShort = mot.pattern === 'TERMINAL' ? 'ترمینال ۵موجی' : mot.pattern === 'LEADING_DIAGONAL' ? 'قطر پیشرو ۵موجی' : 'سیکل ۵موجی';
+              const seqName = `پشت‌سرهم: ${motShort} ← ${corrShort} (${phases[1].subwaveSignature})`;
+              const seqSc: WaveScenario = this.withScenarioValidationMetadata(
+                {
+                  id: `sc_seq_mc_${mot.pattern}_${corr.patternType}_${tsSeq}_${splitIdx}`,
+                  name: seqName,
+                  color:
+                    corr.patternType === 'ZIGZAG'
+                      ? SCENARIO_COLORS[3]
+                      : corr.patternType.startsWith('TRIANGLE')
+                      ? SCENARIO_COLORS[2]
+                      : SCENARIO_COLORS[5],
+                  isPrimary: false,
+                  isLocked: false,
+                  isSelectedForTree: false,
+                  isPartial: false,
+                  patternType: mot.pattern,
+                  degree,
+                  direction: inferredDir,
+                  vertices: chainedVerts,
+                  currentWave: `توالی ${motShort} ← ${corrShort}`,
+                  completionPercentage: 100,
+                  validityScore: valSeq.validityScore,
+                  idealnessScore: valSeq.idealnessScore,
+                  confidenceScore: valSeq.confidenceScore,
+                  invalidationPrice: valSeq.invalidationPrice,
+                  targets: valSeq.targets,
+                  rulesResults: valSeq.rules,
+                  source: 'AI',
+                  timeframe,
+                  parentNodeId,
+                  parentLegLabel,
+                  metadata: {
+                    sequenceKind: 'MOTIVE_THEN_CORRECTIVE',
+                    sequencePhases: phases
+                  }
+                },
+                valSeq,
+                candles
+              );
+
+              if (mot.pattern === 'TERMINAL') {
+                if (!bestTerminalCorrective || seqSc.validityScore > bestTerminalCorrective.validityScore) {
+                  bestTerminalCorrective = seqSc;
+                }
+              } else if (corr.patternType === 'ZIGZAG') {
+                if (!bestMotiveZigzag || seqSc.validityScore > bestMotiveZigzag.validityScore) {
+                  bestMotiveZigzag = seqSc;
+                }
+              } else if (corr.patternType.startsWith('FLAT_')) {
+                if (!bestMotiveFlat || seqSc.validityScore > bestMotiveFlat.validityScore) {
+                  bestMotiveFlat = seqSc;
+                }
+              } else if (corr.patternType.startsWith('TRIANGLE_')) {
+                if (!bestMotiveTriangle || seqSc.validityScore > bestMotiveTriangle.validityScore) {
+                  bestMotiveTriangle = seqSc;
+                }
+              }
+            }
+          }
+
+          // Optional 3-Phase Sequence: 1-5 -> A-B-C -> (1)-(2)-(3) when span >= 46
+          if (span >= 46 && splitIdx - safeStart >= 14 && safeEnd - splitIdx >= 18) {
+            const secondSplitApprox = splitIdx + Math.round((safeEnd - splitIdx) * 0.45);
+            const secondOriginType: 'HIGH' | 'LOW' = isBull ? 'LOW' : 'HIGH';
+            const cTurn = pickPeak(
+              Math.max(splitIdx + 5, secondSplitApprox - 4),
+              Math.min(safeEnd - 6, secondSplitApprox + 4),
+              secondOriginType
+            );
+            const motPhase1 = motiveBuilt.find(m => m.pattern === 'IDEAL_CYCLE') || motiveBuilt[0];
+            const midCorr = buildCorrectiveSuite(splitIdx, cTurn.idx, isBull ? 'BEARISH' : 'BULLISH', 'CORRECTION_PHASE').find(
+              cs =>
+                !cs.isExcludedRunningFlat &&
+                !cs.isInvalidTriangle &&
+                cs.vertices.length === 4 &&
+                cs.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed)
+            );
+            const nextMot = buildMotivePhaseVertices(cTurn.idx, safeEnd, inferredDir, {
+              partial3: true,
+              labelPrefix: 'PAREN',
+              excludeOrigin: true
+            })[0];
+
+            if (motPhase1 && midCorr && nextMot) {
+              const midVerts = midCorr.vertices.slice(1).map(v => ({
+                ...v,
+                label: v.label.replace(/[()VW\s]/g, ''),
+                isConfirmed: true
+              }));
+              const verts3Phase = [
+                ...motPhase1.verts.map(v => ({ ...v, isConfirmed: true })),
+                ...midVerts,
+                ...nextMot.verts
+              ];
+              let mono3 = true;
+              for (let k = 1; k < verts3Phase.length; k++) {
+                if (verts3Phase[k].candleIndex <= verts3Phase[k - 1].candleIndex) {
+                  mono3 = false;
+                  break;
+                }
+              }
+              if (mono3) {
+                const phases3: SequentialWavePhaseDescriptor[] = [
+                  {
+                    phaseIndex: 1,
+                    role: 'MOTIVE',
+                    patternType: motPhase1.pattern,
+                    direction: inferredDir,
+                    startVertexIndex: 0,
+                    endVertexIndex: motPhase1.verts.length - 1,
+                    labelFa: 'موج اصلی اول',
+                    subwaveSignature: '1-2-3-4-5'
+                  },
+                  {
+                    phaseIndex: 2,
+                    role: 'CORRECTIVE',
+                    patternType: midCorr.patternType,
+                    direction: isBull ? 'BEARISH' : 'BULLISH',
+                    startVertexIndex: motPhase1.verts.length - 1,
+                    endVertexIndex: motPhase1.verts.length - 1 + midVerts.length,
+                    labelFa: PATTERN_LABELS_FA[midCorr.patternType].split('(')[0].trim(),
+                    subwaveSignature: 'A-B-C'
+                  },
+                  {
+                    phaseIndex: 3,
+                    role: 'MOTIVE',
+                    patternType: nextMot.pattern,
+                    direction: inferredDir,
+                    startVertexIndex: motPhase1.verts.length - 1 + midVerts.length,
+                    endVertexIndex: verts3Phase.length - 1,
+                    labelFa: 'موج اصلی جدید',
+                    subwaveSignature: '(1)-(2)-(3)'
+                  }
+                ];
+                const val3 = this.validateStructure(
+                  motPhase1.pattern,
+                  verts3Phase,
+                  inferredDir,
+                  'ROOT',
+                  '',
+                  candles,
+                  { sequencePhases: phases3 }
+                );
+                if (val3.isValid) {
+                  const sc3 = this.withScenarioValidationMetadata(
+                    {
+                      id: `sc_seq_3p_${tsSeq}_${splitIdx}`,
+                      name: 'چرخه سه‌فازی متوالی: ۵موجی ← اصلاح ABC ← موج اصلی جدید (1-2-3)',
+                      color: SCENARIO_COLORS[6],
+                      isPrimary: false,
+                      isLocked: false,
+                      isSelectedForTree: false,
+                      isPartial: true,
+                      patternType: motPhase1.pattern,
+                      degree,
+                      direction: inferredDir,
+                      vertices: verts3Phase,
+                      currentWave: 'فاز ۳: شروع سیکل جدید (1)-(2)-(3)',
+                      completionPercentage: 82,
+                      validityScore: val3.validityScore,
+                      idealnessScore: val3.idealnessScore,
+                      confidenceScore: val3.confidenceScore,
+                      invalidationPrice: val3.invalidationPrice,
+                      targets: val3.targets,
+                      rulesResults: val3.rules,
+                      source: 'AI',
+                      timeframe,
+                      parentNodeId,
+                      parentLegLabel,
+                      metadata: {
+                        sequenceKind: 'MULTI_PHASE_CYCLE',
+                        sequencePhases: phases3
+                      }
+                    },
+                    val3,
+                    candles
+                  );
+                  if (!bestThreePhaseCycle || sc3.validityScore > bestThreePhaseCycle.validityScore) {
+                    bestThreePhaseCycle = sc3;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // --- Chain Family 2: Corrective (A-B-C / A-E) -> Motive (1-5 / 1-2-3) ---
+        const cToMSplits = new Set<number>();
+        const cmTurnType: 'HIGH' | 'LOW' = isBull ? 'LOW' : 'HIGH';
+        for (const sw of allSwings) {
+          const frac = (sw.idx - safeStart) / Math.max(1, span);
+          if (sw.type === cmTurnType && frac >= 0.22 && frac <= 0.62) {
+            cToMSplits.add(sw.idx);
+          }
+        }
+        [0.28, 0.38, 0.48].forEach(frac => {
+          const approx = safeStart + Math.round(span * frac);
+          const pk = pickPeak(Math.max(safeStart + 5, approx - 4), Math.min(safeEnd - 7, approx + 4), cmTurnType);
+          if (pk.idx - safeStart >= 5 && safeEnd - pk.idx >= 7) cToMSplits.add(pk.idx);
+        });
+
+        let bestZigzagMotive: WaveScenario | null = null;
+        let bestFlatMotive: WaveScenario | null = null;
+        let bestTriangleMotive: WaveScenario | null = null;
+
+        for (const splitIdx of Array.from(cToMSplits).slice(0, 5)) {
+          const headCorrDir: WaveDirection = isBull ? 'BEARISH' : 'BULLISH';
+          const headCorrectives = buildCorrectiveSuite(safeStart, splitIdx, headCorrDir, 'CORRECTION_PHASE').filter(
+            cs =>
+              !cs.isExcludedRunningFlat &&
+              !cs.isInvalidTriangle &&
+              cs.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed)
+          );
+          if (headCorrectives.length === 0) continue;
+
+          const tailMotives = buildMotivePhaseVertices(splitIdx, safeEnd, inferredDir, {
+            excludeOrigin: true
+          });
+          if (tailMotives.length === 0) continue;
+
+          for (const hCorr of headCorrectives) {
+            const cleanHead = hCorr.vertices.map((v, vi) => ({
+              ...v,
+              label: vi === 0 ? '0' : v.label.replace(/[()VW\s]/g, ''),
+              isConfirmed: true
+            }));
+            for (const tMot of tailMotives) {
+              const chainedVerts = [...cleanHead, ...tMot.verts];
+              let monotonicOk = true;
+              for (let k = 1; k < chainedVerts.length; k++) {
+                if (chainedVerts[k].candleIndex <= chainedVerts[k - 1].candleIndex) {
+                  monotonicOk = false;
+                  break;
+                }
+              }
+              if (!monotonicOk) continue;
+
+              const phases: SequentialWavePhaseDescriptor[] = [
+                {
+                  phaseIndex: 1,
+                  role: 'CORRECTIVE',
+                  patternType: hCorr.patternType,
+                  direction: headCorrDir,
+                  startVertexIndex: 0,
+                  endVertexIndex: cleanHead.length - 1,
+                  labelFa: PATTERN_LABELS_FA[hCorr.patternType].split('(')[0].trim(),
+                  subwaveSignature: cleanHead.slice(1).map(v => v.label).join('-')
+                },
+                {
+                  phaseIndex: 2,
+                  role: 'MOTIVE',
+                  patternType: tMot.pattern,
+                  direction: inferredDir,
+                  startVertexIndex: cleanHead.length - 1,
+                  endVertexIndex: chainedVerts.length - 1,
+                  labelFa: PATTERN_LABELS_FA[tMot.pattern].split('(')[0].trim(),
+                  subwaveSignature: tMot.verts.map(v => v.label).join('-')
+                }
+              ];
+
+              const valCm = this.validateStructure(
+                hCorr.patternType,
+                chainedVerts,
+                headCorrDir,
+                'ROOT',
+                '',
+                candles,
+                { sequencePhases: phases }
+              );
+              if (!valCm.isValid) continue;
+
+              const hShort = PATTERN_LABELS_FA[hCorr.patternType].split('(')[0].trim();
+              const tShort = tMot.pattern === 'TERMINAL' ? 'ترمینال ۵موجی' : tMot.pattern === 'LEADING_DIAGONAL' ? 'قطر پیشرو ۵موجی' : 'سیکل ۵موجی';
+              const cmSc: WaveScenario = this.withScenarioValidationMetadata(
+                {
+                  id: `sc_seq_cm_${hCorr.patternType}_${tMot.pattern}_${tsSeq}_${splitIdx}`,
+                  name: `پشت‌سرهم: ${hShort} ← ${tShort} (${phases[0].subwaveSignature} ← 1-5)`,
+                  color: hCorr.patternType === 'ZIGZAG' ? SCENARIO_COLORS[4] : SCENARIO_COLORS[7],
+                  isPrimary: false,
+                  isLocked: false,
+                  isSelectedForTree: false,
+                  isPartial: false,
+                  patternType: hCorr.patternType,
+                  degree,
+                  direction: headCorrDir,
+                  vertices: chainedVerts,
+                  currentWave: `پایان اصلاح ${hShort} ← موج ۵ از ${tShort}`,
+                  completionPercentage: 100,
+                  validityScore: valCm.validityScore,
+                  idealnessScore: valCm.idealnessScore,
+                  confidenceScore: valCm.confidenceScore,
+                  invalidationPrice: valCm.invalidationPrice,
+                  targets: valCm.targets,
+                  rulesResults: valCm.rules,
+                  source: 'AI',
+                  timeframe,
+                  parentNodeId,
+                  parentLegLabel,
+                  metadata: {
+                    sequenceKind: 'CORRECTIVE_THEN_MOTIVE',
+                    sequencePhases: phases
+                  }
+                },
+                valCm,
+                candles
+              );
+
+              if (hCorr.patternType === 'ZIGZAG') {
+                if (!bestZigzagMotive || cmSc.validityScore > bestZigzagMotive.validityScore) {
+                  bestZigzagMotive = cmSc;
+                }
+              } else if (hCorr.patternType.startsWith('FLAT_')) {
+                if (!bestFlatMotive || cmSc.validityScore > bestFlatMotive.validityScore) {
+                  bestFlatMotive = cmSc;
+                }
+              } else if (hCorr.patternType.startsWith('TRIANGLE_')) {
+                if (!bestTriangleMotive || cmSc.validityScore > bestTriangleMotive.validityScore) {
+                  bestTriangleMotive = cmSc;
+                }
+              }
+            }
+          }
+        }
+
+        if (bestMotiveZigzag) scenarios.push(bestMotiveZigzag);
+        if (bestMotiveFlat) scenarios.push(bestMotiveFlat);
+        if (bestMotiveTriangle) scenarios.push(bestMotiveTriangle);
+        if (bestTerminalCorrective) scenarios.push(bestTerminalCorrective);
+        if (bestZigzagMotive) scenarios.push(bestZigzagMotive);
+        if (bestFlatMotive) scenarios.push(bestFlatMotive);
+        if (bestTriangleMotive) scenarios.push(bestTriangleMotive);
+        if (bestThreePhaseCycle) scenarios.push(bestThreePhaseCycle);
+      }
+
+      // Deduplicate keeping the best scenario per (patternType + direction + isPartial + phaseTag + sequenceSignature)
       const dedupMap = new Map<string, WaveScenario>();
       for (const sc of scenarios) {
         const isPhase = sc.name.startsWith('فاز اصلاحی:');
-        const key = `${sc.patternType}::${sc.direction}::${Boolean(sc.isPartial)}::${isPhase}`;
+        const seqSig = sc.metadata?.sequencePhases
+          ? `${sc.metadata.sequenceKind}::${sc.metadata.sequencePhases.map(p => p.patternType).join('>')}`
+          : '';
+        const key = `${sc.patternType}::${sc.direction}::${Boolean(sc.isPartial)}::${isPhase}::${seqSig}`;
         const existing = dedupMap.get(key);
         if (!existing || sc.validityScore > existing.validityScore) {
           dedupMap.set(key, sc);
@@ -6129,6 +6947,7 @@ export class RulesEngine {
         s =>
           s.id !== bestValid?.id &&
           isHardOk(s) &&
+          !s.metadata?.sequenceKind &&
           isCorrectiveType(s.patternType) &&
           !s.isExcludedRunningFlat
       );
@@ -6140,9 +6959,16 @@ export class RulesEngine {
         s =>
           s.id !== bestValid?.id &&
           isHardOk(s) &&
+          !s.metadata?.sequenceKind &&
           ['IDEAL_CYCLE', 'TERMINAL', 'ANTI_TERMINAL', 'LEADING_DIAGONAL', 'ENDING_DIAGONAL'].includes(
             s.patternType
           )
+      );
+      const bestSeqMotiveThenCorr = sorted.find(
+        s => s.id !== bestValid?.id && isHardOk(s) && s.metadata?.sequenceKind === 'MOTIVE_THEN_CORRECTIVE'
+      );
+      const bestSeqCorrThenMotive = sorted.find(
+        s => s.id !== bestValid?.id && isHardOk(s) && s.metadata?.sequenceKind === 'CORRECTIVE_THEN_MOTIVE'
       );
 
       return sorted.map(sc => ({
@@ -6152,7 +6978,9 @@ export class RulesEngine {
           sc.id === bestValid?.id ||
           sc.id === bestCorrectivePrimary?.id ||
           sc.id === bestCorrectiveSecondary?.id ||
-          sc.id === bestMotiveAlt?.id
+          sc.id === bestMotiveAlt?.id ||
+          sc.id === bestSeqMotiveThenCorr?.id ||
+          sc.id === bestSeqCorrThenMotive?.id
       }));
     }
 
@@ -8109,6 +8937,515 @@ export class RulesEngine {
       excludedScenarioIds: excludedIds
     };
   }
+
+  /**
+   * Generates a comprehensive Wave Confirmation Report for an Elliott scenario using RulesEngine,
+   * TrendStrengthIndicator, and PatternEngines, listing itemized strengths, weaknesses, and per-wave confirmations.
+   */
+  public static generateWaveConfirmationReport(
+    scenario: WaveScenario,
+    options?: {
+      candles?: Candle[];
+      parentRole?: WaveRole;
+      parentWaveLabel?: string;
+      timeframe?: string;
+      direction?: WaveDirection;
+    }
+  ): WaveConfirmationReport {
+    const candles = options?.candles ?? [];
+    const parentRole = options?.parentRole ?? 'ROOT';
+    const parentWaveLabel = options?.parentWaveLabel ?? scenario.parentLegLabel ?? '';
+    const direction = options?.direction ?? scenario.direction;
+    const timeframe = options?.timeframe ?? scenario.timeframe;
+    const verts = scenario.vertices ?? [];
+
+    const validation = this.validateStructure(
+      scenario.patternType,
+      verts,
+      direction,
+      parentRole,
+      parentWaveLabel,
+      candles,
+      {
+        sequencePhases: scenario.metadata?.sequencePhases
+      }
+    );
+
+    const priorityStatus = this.evaluatePriorityHierarchyStatus(
+      scenario,
+      candles,
+      parentRole,
+      parentWaveLabel
+    );
+
+    const flatCheck = this.FlatPatternValidator(scenario.patternType, verts, direction, candles);
+    const terminalCheck = this.MarketTerminalValidator(
+      scenario.patternType,
+      verts,
+      candles,
+      flatCheck.flag
+    );
+    const invalidTri =
+      Boolean(scenario.isInvalidTriangle) ||
+      this.isInvalidTriangle(scenario, candles, {
+        parentRole,
+        parentWaveLabel
+      });
+    const excludedRunning =
+      Boolean(scenario.isExcludedRunningFlat) || this.isExcludedFlat(scenario, candles);
+
+    const trendAnalysis =
+      candles.length >= 6 && verts.length >= 2
+        ? TrendStrengthIndicator.analyzeScenario(scenario, candles)
+        : null;
+
+    const extReport =
+      candles.length >= 4 && verts.length >= 2
+        ? PatternEngines.analyzeExtensionAndTrailing(
+            scenario,
+            candles,
+            undefined,
+            undefined,
+            undefined,
+            parentWaveLabel
+          )
+        : null;
+
+    const entryReport =
+      candles.length >= 4 && verts.length >= 2
+        ? PatternEngines.analyzeEntryStrategy(scenario, candles, {
+            parentWaveLabel
+          })
+        : null;
+
+    const strengths: WaveConfirmationBullet[] = [];
+    const weaknesses: WaveConfirmationBullet[] = [];
+
+    const rules = validation.rules;
+    const hardRules = rules.filter(r => r.type === 'HARD');
+    const softRules = rules.filter(r => r.type !== 'HARD');
+    const hardPassedCount = hardRules.filter(r => r.passed).length;
+    const hardTotalCount = hardRules.length;
+    const softPassedCount = softRules.filter(r => r.passed).length;
+    const softTotalCount = softRules.length;
+
+    // 1. Rules validation breakdown (HARD, STRUCTURE, FIBONACCI, SOFT)
+    for (const r of rules) {
+      const cat: WaveConfirmationBullet['category'] =
+        r.type === 'HARD'
+          ? 'HARD_RULE'
+          : r.ruleId.includes('SEQUENTIAL')
+          ? 'SEQUENCE'
+          : r.type === 'FIBONACCI'
+          ? 'FIBONACCI'
+          : 'STRUCTURE';
+
+      if (r.passed) {
+        strengths.push({
+          id: `str_${r.ruleId}`,
+          titleFa: r.nameFa,
+          detailFa: r.messageFa,
+          category: cat,
+          ruleId: r.ruleId,
+          conceptId: r.conceptId
+        });
+      } else {
+        weaknesses.push({
+          id: `wk_${r.ruleId}`,
+          titleFa: r.nameFa,
+          detailFa: r.messageFa,
+          category: cat,
+          severity: r.type === 'HARD' ? 'HIGH' : 'MEDIUM',
+          ruleId: r.ruleId,
+          conceptId: r.conceptId
+        });
+      }
+    }
+
+    // 2. Per-leg confirmations & momentum strength
+    const waveConfirmations: WaveLegConfirmationItem[] = [];
+    let confirmedWavesCount = 0;
+
+    for (let i = 1; i < verts.length; i++) {
+      const vStart = verts[i - 1];
+      const vEnd = verts[i];
+      const candleSpan = Math.max(0, Math.abs(vEnd.candleIndex - vStart.candleIndex));
+      const isVertexConfirmed = Boolean(vEnd.isConfirmed);
+      const isSpanQualified = candleSpan >= 3;
+      if (isVertexConfirmed && isSpanQualified) confirmedWavesCount++;
+
+      const seg = trendAnalysis?.segments?.[i - 1];
+      const role = inferWaveRole(vEnd.label, scenario.patternType, i - 1, scenario);
+
+      const summaryParts: string[] = [];
+      summaryParts.push(isVertexConfirmed ? 'پیوت تثبیت‌شده' : 'پیوت در حال تشکیل');
+      summaryParts.push(
+        isSpanQualified
+          ? `${candleSpan} کندل (معتبر)`
+          : `${candleSpan} کندل (< ۳ کندل — نیاز به تایم پایین‌تر)`
+      );
+      if (seg) {
+        summaryParts.push(seg.hasAdverseDivergence ? seg.divergenceLabelFa : seg.summaryFa);
+      }
+
+      waveConfirmations.push({
+        legLabel: `موج ${vStart.label}→${vEnd.label}`,
+        fromLabel: vStart.label,
+        toLabel: vEnd.label,
+        role,
+        candleSpan,
+        isVertexConfirmed,
+        isSpanQualified,
+        strengthSignal: seg?.signal,
+        strengthScore: seg?.strengthScore,
+        summaryFa: summaryParts.join(' · ')
+      });
+    }
+
+    const totalWavesCount = Math.max(0, verts.length - 1);
+    const unconfirmedVerts = verts.filter((v, idx) => idx > 0 && !v.isConfirmed);
+    if (totalWavesCount > 0 && unconfirmedVerts.length === 0) {
+      strengths.push({
+        id: 'str_all_pivots_confirmed',
+        titleFa: 'تثبیت کامل تمام نقاط پیوت',
+        detailFa: `هر ${totalWavesCount} موج ساختار دارای نقاط پیوت تثبیت‌شده هستند.`,
+        category: 'CONFIRMATION'
+      });
+    } else if (unconfirmedVerts.length > 0) {
+      weaknesses.push({
+        id: 'wk_unconfirmed_pivots',
+        titleFa: 'وجود پیوت‌های در حال تشکیل (تثبیت‌نشده)',
+        detailFa: `نقاط ${unconfirmedVerts.map(v => v.label).join('، ')} هنوز به‌طور قطعی در بازار تثبیت نشده‌اند و ممکن است جابه‌جا شوند.`,
+        category: 'CONFIRMATION',
+        severity: unconfirmedVerts.length >= 2 ? 'MEDIUM' : 'LOW'
+      });
+    }
+
+    // 3. Priority hierarchy & Pattern health
+    if (priorityStatus.isRightPosition) {
+      strengths.push({
+        id: 'str_priority_right_position',
+        titleFa: 'اولویت‌بندی استاندارد ۷ رده بهاری (ساده‌ترین شمارش)',
+        detailFa: `${priorityStatus.badgeLabelFa} — ${priorityStatus.ladderSummaryFa}`,
+        category: 'PATTERN'
+      });
+    } else {
+      weaknesses.push({
+        id: 'wk_priority_complex',
+        titleFa: 'پیچیدگی الگوی انتخابی نسبت به جایگزین ساده‌تر',
+        detailFa: priorityStatus.warningMessageFa || priorityStatus.ladderSummaryFa,
+        category: 'PATTERN',
+        severity: 'MEDIUM'
+      });
+    }
+
+    if (excludedRunning) {
+      weaknesses.push({
+        id: 'wk_excluded_running_flat',
+        titleFa: 'فلت رانینگ حذف‌شده (Running Flat)',
+        detailFa: 'طبق آموزش بهاری، فلت رانینگ (B>100% A و C<61.8% B) برای معاملات توصیه نمی‌شود و بهتر است حذف یا بازشماری شود.',
+        category: 'PATTERN',
+        severity: 'HIGH'
+      });
+    }
+
+    if (invalidTri) {
+      weaknesses.push({
+        id: 'wk_invalid_triangle',
+        titleFa: 'مثلث نامعتبر (جایگاه یا ساختار درونی)',
+        detailFa:
+          scenario.invalidTriangleReasonFa ||
+          'مثلث در امواج پیشرو (۱، ۳ یا ۵) مجاز نیست یا ساختار درونی ۳-۳-۳-۳-۳ ندارد.',
+        category: 'PATTERN',
+        severity: 'HIGH'
+      });
+    }
+
+    if (terminalCheck.isFlatAtMarketEnd && terminalCheck.flag) {
+      weaknesses.push({
+        id: 'wk_flat_at_market_end',
+        titleFa: terminalCheck.flag.warningLabelFa,
+        detailFa: terminalCheck.flag.warningReasonFa,
+        category: 'RISK',
+        severity: 'MEDIUM'
+      });
+    }
+
+    // 4. Momentum & RSI Divergence analysis
+    if (trendAnalysis && trendAnalysis.segments.length > 0) {
+      const greenSegs = trendAnalysis.segments.filter(s => s.signal === 'GREEN');
+      const redSegs = trendAnalysis.segments.filter(s => s.signal === 'RED' || s.hasAdverseDivergence);
+      if (greenSegs.length > 0) {
+        strengths.push({
+          id: 'str_momentum_green',
+          titleFa: `قدرت مومنتوم مطلوب در ${greenSegs.length} موج (${greenSegs.map(s => `${s.fromLabel}→${s.toLabel}`).join('، ')})`,
+          detailFa: 'تأیید مومنتوم RSI و حجم هم‌راستا با جهت حرکت در امواج اصلی دیده می‌شود.',
+          category: 'MOMENTUM'
+        });
+      }
+      if (redSegs.length > 0) {
+        weaknesses.push({
+          id: 'wk_momentum_red',
+          titleFa: `ضعف مومنتوم یا واگرایی منفی در ${redSegs.map(s => `${s.fromLabel}→${s.toLabel}`).join('، ')}`,
+          detailFa: redSegs.map(s => s.divergenceLabelFa || s.summaryFa).join(' | '),
+          category: 'MOMENTUM',
+          severity: 'MEDIUM'
+        });
+      }
+    }
+
+    // 5. Extension & Entry Strategy
+    if (extReport) {
+      if (extReport.extendedWave) {
+        strengths.push({
+          id: 'str_extension_confirmed',
+          titleFa: extReport.extensionLabelFa,
+          detailFa: `کشیدگی ساختار در ${extReport.extendedWave} تأیید شده است و تارگت‌های اصلاح متعاقب قابل اتکا هستند.`,
+          category: 'FIBONACCI'
+        });
+      } else if (extReport.extensionUnconfirmedReasonFa) {
+        weaknesses.push({
+          id: 'wk_extension_unconfirmed',
+          titleFa: 'کشیدگی هنوز تأیید نشده است',
+          detailFa: extReport.extensionUnconfirmedReasonFa,
+          category: 'CONFIRMATION',
+          severity: 'LOW'
+        });
+      }
+    }
+
+    if (entryReport && verts.length >= 2) {
+      if (entryReport.meetsMin50 && entryReport.riskRewardRatio && entryReport.riskRewardRatio >= 1.5) {
+        strengths.push({
+          id: 'str_entry_rr_ok',
+          titleFa: `نسبت ریسک به ریوارد مطلوب (R:R ${entryReport.riskRewardRatio.toFixed(1)})`,
+          detailFa: `${entryReport.entryZoneLabelFa} — ${entryReport.riskRewardVerdictFa}`,
+          category: 'RISK'
+        });
+      } else if (!entryReport.meetsMin50 && entryReport.isFomoBlocked) {
+        weaknesses.push({
+          id: 'wk_entry_shallow',
+          titleFa: 'عدم تکمیل اصلاح حداقلی ۵۰٪ / محدودیت FOMO',
+          detailFa: entryReport.entryActionLabelFa,
+          category: 'RISK',
+          severity: 'LOW'
+        });
+      }
+    }
+
+    // 6. Sequential multi-phase confirmation note
+    const seqPhases =
+      scenario.metadata?.sequencePhases ||
+      this.detectSequentialPhasesFromVertices(scenario.patternType, verts, direction) ||
+      undefined;
+    if (seqPhases && seqPhases.length >= 2) {
+      strengths.push({
+        id: 'str_sequential_multi_phase',
+        titleFa: `پوشش توالی ${seqPhases.length} فازی امواج اصلی و اصلاحی پشت سر هم`,
+        detailFa: `این سناریو توالی واقعی بازار را در ${seqPhases.length} فاز پیوسته مدل‌سازی می‌کند: ${seqPhases
+          .map(p => `${p.labelFa} [${p.subwaveSignature}]`)
+          .join(' ← ')}.`,
+        category: 'SEQUENCE'
+      });
+    }
+
+    // 7. Invalidation Distance & Risk Buffer
+    const lastPrice =
+      candles.length > 0
+        ? candles[candles.length - 1].close
+        : verts[verts.length - 1]?.price ?? 0;
+    const invPrice = validation.invalidationPrice || scenario.invalidationPrice || (verts[0]?.price ?? 0);
+    const invDistPct =
+      lastPrice > 0 && invPrice > 0
+        ? Math.round((Math.abs(lastPrice - invPrice) / lastPrice) * 1000) / 10
+        : 0;
+
+    const isInvBreached =
+      lastPrice > 0 &&
+      invPrice > 0 &&
+      ((validation.direction === 'BULLISH' && lastPrice < invPrice) ||
+        (validation.direction === 'BEARISH' && lastPrice > invPrice));
+
+    if (isInvBreached) {
+      weaknesses.push({
+        id: 'wk_invalidation_breached',
+        titleFa: 'شکست سطح ابطال سناریو',
+        detailFa: `قیمت فعلی (${lastPrice.toLocaleString()}) از سطح ابطال (${invPrice.toLocaleString()}) عبور کرده است؛ سناریو باطل محسوب می‌شود.`,
+        category: 'RISK',
+        severity: 'HIGH'
+      });
+    } else if (invDistPct >= 4.0) {
+      strengths.push({
+        id: 'str_invalidation_buffer',
+        titleFa: `حاشیه امن مناسب تا سطح ابطال (${invDistPct}٪)`,
+        detailFa: `فاصله قیمت فعلی تا سطح ابطال (${invPrice.toLocaleString()}) حاشیه ریسک معقولی فراهم می‌کند.`,
+        category: 'RISK'
+      });
+    } else if (invDistPct > 0 && invDistPct < 2.5) {
+      weaknesses.push({
+        id: 'wk_invalidation_tight',
+        titleFa: `نزدیکی بیش از حد به سطح ابطال (${invDistPct}٪)`,
+        detailFa: `فاصله تا سطح ابطال (${invPrice.toLocaleString()}) بسیار کم است و ریسک ابطال آنی وجود دارد.`,
+        category: 'RISK',
+        severity: 'MEDIUM'
+      });
+    }
+
+    // Compute Confirmation Score & Verdict Status
+    const hardRatio = hardTotalCount > 0 ? hardPassedCount / hardTotalCount : 1;
+    const confirmedRatio = totalWavesCount > 0 ? confirmedWavesCount / totalWavesCount : 0.5;
+    const highWeakCount = weaknesses.filter(w => w.severity === 'HIGH').length;
+    const medWeakCount = weaknesses.filter(w => w.severity === 'MEDIUM').length;
+
+    let rawScore = Math.round(
+      validation.validityScore * 0.55 +
+        validation.confidenceScore * 0.25 +
+        confirmedRatio * 20
+    );
+    if (hardRatio < 1 || isInvBreached || excludedRunning || invalidTri) {
+      rawScore = Math.min(rawScore, 38);
+    } else {
+      rawScore = Math.max(40, rawScore - highWeakCount * 15 - medWeakCount * 3);
+    }
+    const confirmationScore = Math.max(0, Math.min(100, rawScore));
+
+    let confirmationStatus: WaveConfirmationStatus = 'CONDITIONAL';
+    let statusLabelFa = 'تأیید مشروط (نیازمند بررسی نکات)';
+    let summaryVerdictFa = '';
+    let recommendedActionFa = '';
+
+    if (
+      hardPassedCount === hardTotalCount &&
+      !isInvBreached &&
+      !excludedRunning &&
+      !invalidTri &&
+      confirmationScore >= 75 &&
+      medWeakCount <= 2
+    ) {
+      confirmationStatus = 'CONFIRMED';
+      statusLabelFa = 'تأییدشده — ساختار الیوتی معتبر';
+      summaryVerdictFa =
+        'تمامی قوانین سخت‌گیرانه الیوت بهاری برقرار است و نقاط قوت ساختاری بر نقاط ضعف غلبه دارند.';
+      recommendedActionFa =
+        unconfirmedVerts.length > 0
+          ? 'ساختار معتبر است؛ تنها منتظر تثبیت نهایی موج در حال تشکیل بمانید و حد ابطال را رعایت کنید.'
+          : 'سناریو آماده استفاده در درخت فرکتال، تحلیل تارگت و مدیریت معامله است.';
+    } else if (hardPassedCount < hardTotalCount || isInvBreached || excludedRunning || invalidTri || confirmationScore < 50) {
+      confirmationStatus = 'UNCONFIRMED';
+      statusLabelFa = 'تأییدنشده — دارای نقض قانون یا ابطال';
+      summaryVerdictFa =
+        'یک یا چند قانون اجباری الیوت نقض شده یا سطح ابطال/استثنای پرریسک فعال است؛ این شمارش بدون اصلاح توصیه نمی‌شود.';
+      recommendedActionFa = validation.suggestedAlternative
+        ? `تغییر الگو به «${PATTERN_LABELS_FA[validation.suggestedAlternative]}» یا بازشماری پیوت‌ها توصیه می‌شود.`
+        : 'نقاط پیوت را ویرایش کنید یا سناریوی جایگزین معتبرتری را انتخاب نمایید.';
+    } else {
+      confirmationStatus = 'CONDITIONAL';
+      statusLabelFa = 'تأیید مشروط — نیازمند تثبیت یا احتیاط';
+      summaryVerdictFa =
+        'قوانین اجباری نقض نشده‌اند اما برخی قواعد فرعی، پیوت‌های تثبیت‌نشده یا هشدارهای مومنتوم نیازمند پایش هستند.';
+      recommendedActionFa =
+        'تا رفع نقاط ضعف میان‌رده یا تثبیت کندلی موج پایانی، با حجم کنترل‌شده یا تاییدیه تایم‌فریم پایین‌تر اقدام کنید.';
+    }
+
+    return {
+      scenarioId: scenario.id,
+      scenarioName: scenario.name,
+      patternType: scenario.patternType,
+      patternLabelFa: PATTERN_LABELS_FA[scenario.patternType] || scenario.patternType,
+      direction: validation.direction,
+      timeframe,
+      generatedAt: new Date().toISOString(),
+      confirmationScore,
+      confirmationStatus,
+      statusLabelFa,
+      summaryVerdictFa,
+      recommendedActionFa,
+      hardPassedCount,
+      hardTotalCount,
+      softPassedCount,
+      softTotalCount,
+      confirmedWavesCount,
+      totalWavesCount,
+      invalidationPrice: invPrice,
+      invalidationDistancePct: invDistPct,
+      suggestedPattern: validation.suggestedAlternative,
+      sequencePhases: seqPhases,
+      strengths,
+      weaknesses,
+      waveConfirmations
+    };
+  }
+}
+
+export type WaveConfirmationStatus = 'CONFIRMED' | 'CONDITIONAL' | 'UNCONFIRMED';
+
+export interface WaveConfirmationBullet {
+  id: string;
+  titleFa: string;
+  detailFa: string;
+  category:
+    | 'HARD_RULE'
+    | 'STRUCTURE'
+    | 'FIBONACCI'
+    | 'CONFIRMATION'
+    | 'MOMENTUM'
+    | 'PATTERN'
+    | 'RISK'
+    | 'SEQUENCE';
+  severity?: 'HIGH' | 'MEDIUM' | 'LOW';
+  ruleId?: string;
+  conceptId?: string;
+}
+
+export interface WaveLegConfirmationItem {
+  legLabel: string;
+  fromLabel: string;
+  toLabel: string;
+  role: WaveRole;
+  candleSpan: number;
+  isVertexConfirmed: boolean;
+  isSpanQualified: boolean;
+  strengthSignal?: 'GREEN' | 'YELLOW' | 'RED';
+  strengthScore?: number;
+  summaryFa: string;
+}
+
+export interface WaveConfirmationReport {
+  scenarioId: string;
+  scenarioName: string;
+  patternType: PatternFamily;
+  patternLabelFa: string;
+  direction: WaveDirection;
+  timeframe: string;
+  generatedAt: string;
+  confirmationScore: number;
+  confirmationStatus: WaveConfirmationStatus;
+  statusLabelFa: string;
+  summaryVerdictFa: string;
+  recommendedActionFa: string;
+  hardPassedCount: number;
+  hardTotalCount: number;
+  softPassedCount: number;
+  softTotalCount: number;
+  confirmedWavesCount: number;
+  totalWavesCount: number;
+  invalidationPrice: number;
+  invalidationDistancePct: number;
+  suggestedPattern?: PatternFamily;
+  sequencePhases?: SequentialWavePhaseDescriptor[];
+  strengths: WaveConfirmationBullet[];
+  weaknesses: WaveConfirmationBullet[];
+  waveConfirmations: WaveLegConfirmationItem[];
+}
+
+/**
+ * Top-level helper: Generates an itemized Wave Confirmation Report for any scenario.
+ */
+export function generateWaveConfirmationReport(
+  scenario: WaveScenario,
+  options?: Parameters<typeof RulesEngine.generateWaveConfirmationReport>[1]
+): WaveConfirmationReport {
+  return RulesEngine.generateWaveConfirmationReport(scenario, options);
 }
 
 export interface ApprovedScenarioExportBundle {
