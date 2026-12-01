@@ -55,7 +55,7 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
       className={`rounded-xl bg-[#0b1324] border ${tone.cardBorder} p-3.5 space-y-2.5 relative`}
     >
       {/* Header with Score & Educational Tooltip */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {confidence.credibilityTier === 'HIGH' ? (
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />

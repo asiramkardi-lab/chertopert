@@ -1162,11 +1162,11 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen lg:h-screen w-full bg-[#070b14] text-slate-100 flex flex-col overflow-x-hidden lg:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
+      className="min-h-dvh md:h-dvh w-full bg-[#070b14] text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
       dir="rtl"
     >
       {/* Top 3-Zone Header Bar (Responsive across mobile, tablet, desktop) */}
-      <header className="min-h-11 sm:min-h-14 bg-[#0a101f] border-b border-slate-800 px-2.5 sm:px-4 py-1 sm:py-1.5 lg:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-4 shrink-0">
+      <header className="min-h-11 sm:min-h-13 bg-[#0a101f] border-b border-slate-800 px-2.5 sm:px-4 py-1 sm:py-1.5 md:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-3 shrink-0">
         {/* Zone 1: Brand Wordmark */}
         <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
@@ -1221,15 +1221,15 @@ export default function App() {
 
       {/* Secondary Workspace Context Bar (Asset, Live Search & Timeframe Controls) */}
       {appMode !== 'SDD' && (
-        <div className="bg-[#090e1a] border-b border-slate-800/80 px-2.5 sm:px-4 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 shrink-0 relative">
-          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
-            <span className="text-xs text-slate-400 hidden sm:inline">نماد تحلیلی:</span>
-            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none max-w-full">
+        <div className="bg-[#090e1a] border-b border-slate-800/80 px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 shrink-0 relative z-30">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 max-w-full flex-1 sm:flex-initial">
+            <span className="text-xs text-slate-400 hidden lg:inline shrink-0">نماد تحلیلی:</span>
+            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none min-w-0 max-w-full">
               {allAvailableAssets.map(asset => (
                 <button
                   key={asset.id}
                   onClick={() => setSelectedAssetId(asset.id)}
-                  className={`px-2 sm:px-3 py-0.5 sm:py-1 text-[11px] sm:text-xs rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     selectedAssetId === asset.id
                       ? 'bg-indigo-600 text-white'
                       : 'text-slate-400 hover:text-slate-200'
@@ -1241,7 +1241,7 @@ export default function App() {
             </div>
 
             {/* Search Any Live Market Symbol (Binance, Global FX/Gold, TSE Tehran) */}
-            <div className="relative">
+            <div className="sm:relative shrink-0">
               <button
                 type="button"
                 onClick={() => setSymbolSearchOpen(o => !o)}
@@ -1257,7 +1257,7 @@ export default function App() {
               </button>
 
               {symbolSearchOpen && (
-                <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-80 bg-[#0b1326] border border-slate-700 rounded-xl p-2.5 shadow-2xl z-50 space-y-2">
+                <div className="absolute inset-x-2.5 sm:inset-x-auto sm:right-0 top-full mt-1.5 sm:w-80 max-w-[calc(100vw-1.25rem)] bg-[#0b1326] border border-slate-700 rounded-xl p-2.5 shadow-2xl z-50 space-y-2">
                   <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5">
                     <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <input
@@ -1388,7 +1388,7 @@ export default function App() {
 
       {/* Main Content */}
       {appMode === 'WIZARD' && (
-        <main className="flex-1 min-h-0 flex flex-col p-2 sm:p-3 lg:overflow-hidden">
+        <main className="flex-1 min-h-0 flex flex-col p-1.5 sm:p-2.5 md:p-3 md:overflow-hidden">
           <WizardWorkspace
             asset={currentAsset}
             resetSignal={wizardResetCounter}
@@ -1399,9 +1399,9 @@ export default function App() {
       )}
 
       {appMode === 'STUDIO' && (
-        <main className="flex-1 min-h-0 flex flex-col gap-2.5 p-2 sm:p-3 lg:overflow-hidden">
-          {/* Mobile & Tablet Focused View Switcher */}
-          <div className="lg:hidden grid grid-cols-3 gap-1 bg-[#0b1120] border border-slate-800 rounded-xl p-1 text-xs shrink-0">
+        <main className="flex-1 min-h-0 flex flex-col gap-2 p-1.5 sm:p-2.5 md:p-3 md:overflow-hidden">
+          {/* Mobile Focused View Switcher (<768px; Tablet md+ uses true side-by-side layout) */}
+          <div className="md:hidden grid grid-cols-3 gap-1 bg-[#0b1120] border border-slate-800 rounded-xl p-1 text-xs shrink-0">
             <button
               type="button"
               onClick={() => setStudioMobileView('SPLIT')}
@@ -1431,14 +1431,14 @@ export default function App() {
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 lg:overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-2.5 md:gap-3 md:overflow-hidden">
             <section
               className={`flex-1 min-h-0 flex-col min-w-0 gap-2 ${
                 studioMobileView === 'PANEL'
-                  ? 'hidden lg:flex lg:h-full'
+                  ? 'hidden md:flex md:h-full'
                   : studioMobileView === 'CHART'
-                  ? 'flex h-[calc(100dvh-10.5rem)] min-h-[400px] lg:h-full'
-                  : 'flex h-[60dvh] min-h-[360px] sm:h-[62dvh] sm:min-h-[420px] lg:h-full'
+                  ? 'flex h-[calc(100dvh-11.25rem)] min-h-[360px] md:h-full'
+                  : 'flex h-[54dvh] min-h-[320px] sm:h-[58dvh] sm:min-h-[380px] md:h-full'
               }`}
             >
               {scenarioCreationError && (
@@ -1496,7 +1496,7 @@ export default function App() {
               />
             </section>
 
-            <div className={studioMobileView === 'CHART' ? 'hidden lg:flex lg:h-full min-h-0 w-full lg:w-auto' : 'flex lg:h-full min-h-0 w-full lg:w-auto'}>
+            <div className={studioMobileView === 'CHART' ? 'hidden md:flex md:h-full min-h-0 w-full md:w-auto' : 'flex md:h-full min-h-0 w-full md:w-auto'}>
               <SleekSidebar
                 activeScenario={effectiveActiveScenario}
                 scenarios={effectiveScenarios}

@@ -249,8 +249,8 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
                       : 'bg-slate-900/50 border-slate-800/80 hover:border-slate-700'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="font-mono font-bold text-xs text-white w-8">{tf}</span>
                       <span className="text-slate-600">·</span>
                       <span className="text-[11px] text-slate-300 font-mono tabular-nums">
@@ -328,7 +328,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
           </div>
 
           {onSelectStartCandleIndex && highestTfCandles.length > 0 && (
-            <div className="flex items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-2.5 py-1.5">
               <span className="text-[11px] text-slate-300">انتخاب سریع کندل شروع:</span>
               <div className="flex items-center gap-1">
                 <button
@@ -434,7 +434,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
       </div>
 
       {/* Bottom Primary Action */}
-      <div className="p-4 border-t border-slate-800 bg-[#0b1120] shrink-0">
+      <div className="p-3 sm:p-4 border-t border-slate-800 bg-[#0b1120] shrink-0">
         <button
           onClick={onProceedToStep2}
           disabled={!canProceed}

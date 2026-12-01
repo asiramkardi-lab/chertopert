@@ -196,7 +196,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
       className="rounded-xl bg-slate-900/80 border border-slate-800 overflow-hidden"
     >
       {/* Header Row */}
-      <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2">
+      <div className="px-3 sm:px-3.5 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {statusTone === 'VALID' ? (
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -220,7 +220,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
         </div>
 
         {/* Segmented Mode Switcher */}
-        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800 shrink-0">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800 shrink-0 max-w-full overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setViewMode('RADAR_BARS')}

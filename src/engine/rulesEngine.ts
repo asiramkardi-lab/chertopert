@@ -2879,6 +2879,39 @@ export class RulesEngine {
               : `زیگزاگ کشیده (Extended): موج C برابر ${cProjPctOfA.toFixed(1)}٪ (> ۱۶۱.۸٪ موج A).`,
           canBeSolvedByAlternate: zzSubtype === 'INVALID_PROBABLE_FLAT' ? 'FLAT_REGULAR' : undefined
         });
+
+        // Bahari Fibonacci Ratio Scoring for Zigzag (B in 38.2%-61.8% A; C near 61.8% / 100% / 161.8% A)
+        const bRatioFib = len1 > 0 ? retrace2 / len1 : 0;
+        const cRatioFib = len1 > 0 ? cLen / len1 : 0;
+        const bFibScore =
+          bRatioFib >= 0.382 && bRatioFib <= 0.618
+            ? 100
+            : bRatioFib >= 0.236 && bRatioFib <= 0.786
+            ? 86
+            : bRatioFib > 0 && bRatioFib < 1.0
+            ? 68
+            : 0;
+        const zzFibTargets = [0.618, 1.0, 1.272, 1.618, 2.618];
+        const minCFibDist = Math.min(...zzFibTargets.map(t => Math.abs(cRatioFib - t)));
+        const cFibScore =
+          cRatioFib < 0.618 - 1e-4
+            ? 38
+            : minCFibDist <= 0.12
+            ? 100
+            : minCFibDist <= 0.24
+            ? 88
+            : 72;
+        const zzFibCombined = Math.round(bFibScore * 0.5 + cFibScore * 0.5);
+        rules.push({
+          ruleId: 'FIB_ZIGZAG_BC_RATIO',
+          name: 'Bahari Zigzag Fibonacci Proportions (B Retrace & C/A Extension)',
+          nameFa: 'تناسب فیبوناچی زیگزاگ بهاری (اصلاح B و پروجکشن C نسبت به A)',
+          type: 'FIBONACCI',
+          passed: bRatioFib < 1.0 && cRatioFib >= 0.618 && zzFibCombined >= 70,
+          score: zzFibCombined,
+          conceptId: 'C22',
+          messageFa: `اصلاح موج B برابر ${(bRatioFib * 100).toFixed(1)}٪ موج A (ناحیه طلایی بهاری: ۳۸.۲–۶۱.۸٪) و نسبت موج C به A برابر ${(cRatioFib * 100).toFixed(1)}٪ (تارگت‌های ۶۱.۸ / ۱۰۰ / ۱۶۱.۸٪) است.`
+        });
       } else if (
         (pattern === 'FLAT_REGULAR' || pattern === 'FLAT_EXPANDED' || pattern === 'FLAT_RUNNING') &&
         vertices.length >= 3 &&
@@ -2953,6 +2986,32 @@ export class RulesEngine {
               : bPct > 100.1
               ? 'ویژگی ایده‌آل تغییر کرده (فلت نامنظم): موج B بیش از ۱۰۰٪ موج A اصلاح کرده اما ساختار معتبر است.'
               : 'موج B به‌طور کامل توسط موج C پوشش داده شده است.'
+          });
+
+          // Bahari Fibonacci Ratio Scoring for Regular / Expanded / Running Flat
+          const cOfAPct = len1 > 0 ? (Math.max(0, lenC) / len1) * 100 : 0;
+          let flatBFib = 45;
+          let flatCFib = 55;
+          if (pattern === 'FLAT_REGULAR') {
+            flatBFib = bPct >= 88 && bPct <= 101 ? 100 : bPct >= 78.6 && bPct <= 105 ? 90 : flatBValid ? 72 : 25;
+            flatCFib = cOfAPct >= 85 && cOfAPct <= 112 ? 100 : cOfAPct >= 61.8 && cOfAPct <= 127.2 ? 84 : 60;
+          } else if (pattern === 'FLAT_EXPANDED') {
+            flatBFib = bPct >= 115 && bPct <= 145 ? 100 : bPct > 100.1 && bPct <= 161.8 ? 88 : bPct > 161.8 ? 72 : 30;
+            flatCFib = cPctOfB >= 100 || (cOfAPct >= 100 && cOfAPct <= 165) ? 100 : cPctOfB >= 78.6 ? 86 : 62;
+          } else {
+            flatBFib = bPct > 100.1 && bPct <= 145 ? 85 : bPct > 100.1 ? 72 : 25;
+            flatCFib = cPctOfB < 61.8 ? 82 : 42;
+          }
+          const flatFibScore = Math.round(flatBFib * 0.5 + flatCFib * 0.5);
+          rules.push({
+            ruleId: 'FIB_FLAT_BC_RATIO',
+            name: 'Bahari Flat Fibonacci Proportions (Wave B > 61.8% & C Extension)',
+            nameFa: 'تناسب فیبوناچی فلت بهاری (نسبت موج B و پروجکشن C)',
+            type: 'FIBONACCI',
+            passed: flatBValid && flatFibScore >= 72,
+            score: flatFibScore,
+            conceptId: 'C23',
+            messageFa: `اصلاح موج B برابر ${bPct.toFixed(1)}٪ موج A (استاندارد > ۶۱.۸٪) و نسبت موج C برابر ${cOfAPct.toFixed(1)}٪ موج A (${cPctOfB.toFixed(1)}٪ موج B) است.`
           });
         }
         if (!flatBValid) {
@@ -3075,10 +3134,68 @@ export class RulesEngine {
               canBeSolvedByAlternate: !triSubOk && fiveWaveLegCount >= 4 ? 'ENDING_DIAGONAL' : undefined
             });
           }
+
+          // Bahari Triangle Fibonacci Ratio Scoring (alternating legs C/A, D/B, E/C around 0.618-0.786 or 1.272-1.618)
+          const lA = Math.max(1e-6, Math.abs(p1 - p0));
+          const lB = Math.max(1e-6, Math.abs(p2 - p1));
+          const lC = Math.abs(p3 - p2);
+          const lD = Math.abs(p4 - p3);
+          const lE = vertices.length >= 6 ? Math.abs(p5 - p4) : null;
+          const altRatios = [lC / lA, lD / lB, ...(lE !== null && lC > 1e-6 ? [lE / lC] : [])];
+          const isConvTri = pattern === 'TRIANGLE_CONVERGING';
+          const ratioScores = altRatios.map(r => {
+            if (isConvTri) {
+              if (r >= 0.5 && r <= 0.85) return 100;
+              if (r >= 0.35 && r <= 0.96) return 86;
+              return 42;
+            }
+            if (r >= 1.15 && r <= 1.72) return 100;
+            if (r >= 1.03 && r <= 2.1) return 84;
+            return 42;
+          });
+          const triFibScore = Math.round(ratioScores.reduce((acc, s) => acc + s, 0) / Math.max(1, ratioScores.length));
+          rules.push({
+            ruleId: 'FIB_TRIANGLE_RATIO',
+            name: 'Bahari Triangle Alternating Fibonacci Leg Ratio (C/A, D/B, E/C)',
+            nameFa: 'تناسب فیبوناچی اضلاع متناوب مثلث بهاری (C/A و D/B و E/C)',
+            type: 'FIBONACCI',
+            passed: ok && triFibScore >= 72,
+            score: ok ? triFibScore : Math.min(55, triFibScore),
+            conceptId: 'C24',
+            messageFa: `نسبت‌های فیبوناچی اضلاع متناوب مثلث (${altRatios.map(r => `${(r * 100).toFixed(1)}٪`).join('، ')}) ${
+              isConvTri ? 'در محدوده انقباضی ۰.۵۰–۰.۸۵' : 'در محدوده انبساطی ۱.۱۵–۱.۷۲'
+            } ارزیابی شد.`
+          });
         }
       } else if (pattern === 'COMPLEX_COMBINATION' && vertices.length >= 3) {
         const xCheck = this.XWaveValidator({ vertices, candles }, candles);
         rules.push(xCheck.rule);
+
+        if (vertices.length >= 4 && len1 > 0) {
+          const xRetracePct = (retrace2 / len1) * 100;
+          const yLen = Math.abs(p3 - p2);
+          const ywRatio = yLen / len1;
+          const xScore =
+            xRetracePct >= 38.2 && xRetracePct <= 78.6
+              ? 100
+              : xRetracePct > 20 && xRetracePct <= 95
+              ? 82
+              : 45;
+          const yTargets = [0.618, 1.0, 1.272, 1.618];
+          const minYDist = Math.min(...yTargets.map(t => Math.abs(ywRatio - t)));
+          const yScore = minYDist <= 0.16 ? 100 : minYDist <= 0.3 ? 84 : 66;
+          const complexFibScore = Math.round(xScore * 0.5 + yScore * 0.5);
+          rules.push({
+            ruleId: 'FIB_COMPLEX_RATIO',
+            name: 'Bahari Complex W-X-Y Fibonacci Retracement & Extension Ratio',
+            nameFa: 'تناسب فیبوناچی الگوی ترکیبی بهاری (اصلاح X و نسبت Y به W)',
+            type: 'FIBONACCI',
+            passed: xCheck.isValid && complexFibScore >= 70,
+            score: complexFibScore,
+            conceptId: 'C26',
+            messageFa: `موج رابط X برابر ${xRetracePct.toFixed(1)}٪ موج W و نسبت موج Y به W برابر ${(ywRatio * 100).toFixed(1)}٪ است.`
+          });
+        }
 
         // Table 12.12-12.14: Cardinal Rules 1, 2, 3 remain sacred even inside Complex Combinations
         if (len1 > 0) {
@@ -5171,6 +5288,9 @@ export class RulesEngine {
       if (rawPivs.length < 4) {
         rawPivs = PivotDetector.detectPivots(subSlice, 1, 1, 0.35);
       }
+      if (rawPivs.length < 4) {
+        rawPivs = PivotDetector.detectPivots(subSlice, 1, 1, 0.15);
+      }
 
       const stream: Array<{ idx: number; price: number; type: 'HIGH' | 'LOW' }> = [];
       for (const p of rawPivs) {
@@ -5839,21 +5959,28 @@ export class RulesEngine {
 
     // Strict MOTIVE exclusion: only emit Corrective / Anti-Cycle alternatives on ROOT!
     if (parentRole === 'ROOT') {
-      // Full-span corrective patterns across [safeStart..safeEnd]
-      const fullCorrectives = buildCorrectiveSuite(safeStart, safeEnd, inferredDir, 'FULL_ROOT');
-      scenarios.push(...fullCorrectives);
+      // Full-span corrective patterns across [safeStart..safeEnd] in BOTH inferred and opposite directions ("در صورت وجود")
+      const fullCorrectivesPrimary = buildCorrectiveSuite(safeStart, safeEnd, inferredDir, 'FULL_ROOT');
+      const oppDir: WaveDirection = isBull ? 'BEARISH' : 'BULLISH';
+      const fullCorrectivesOpp = buildCorrectiveSuite(safeStart, safeEnd, oppDir, 'FULL_ROOT');
+      scenarios.push(...fullCorrectivesPrimary, ...fullCorrectivesOpp);
 
-      // Post-peak / post-trough Active Correction Phase (e.g. rally to majorHigh followed by ongoing correction!)
-      if (span >= 24) {
+      // Post-peak / post-trough Active & Completed Correction Phase
+      if (span >= 20) {
         const majorExtreme = pickPeak(
-          safeStart + Math.round(span * 0.12),
-          safeEnd - Math.max(8, Math.round(span * 0.18)),
+          safeStart + Math.round(span * 0.1),
+          safeEnd - Math.max(6, Math.round(span * 0.15)),
           isBull ? 'HIGH' : 'LOW'
         );
         const tailClose = candles[safeEnd].close;
+        const postExtremeTarget = pickPeak(
+          Math.min(safeEnd, majorExtreme.idx + 4),
+          safeEnd,
+          isBull ? 'LOW' : 'HIGH'
+        );
         const retracedFromExtreme = isBull
-          ? majorExtreme.price > tailClose * 1.005 && safeEnd - majorExtreme.idx >= 10
-          : majorExtreme.price < tailClose * 0.995 && safeEnd - majorExtreme.idx >= 10;
+          ? majorExtreme.price > Math.min(tailClose, postExtremeTarget.price) * 1.005 && safeEnd - majorExtreme.idx >= 8
+          : majorExtreme.price < Math.max(tailClose, postExtremeTarget.price) * 0.995 && safeEnd - majorExtreme.idx >= 8;
         if (retracedFromExtreme) {
           const phaseCorrDir: WaveDirection = isBull ? 'BEARISH' : 'BULLISH';
           const phaseCorrectives = buildCorrectiveSuite(
@@ -5863,6 +5990,15 @@ export class RulesEngine {
             'CORRECTION_PHASE'
           );
           scenarios.push(...phaseCorrectives);
+          if (postExtremeTarget.idx - majorExtreme.idx >= 8 && postExtremeTarget.idx < safeEnd - 2) {
+            const completedPhaseCorrectives = buildCorrectiveSuite(
+              majorExtreme.idx,
+              postExtremeTarget.idx,
+              phaseCorrDir,
+              'CORRECTION_PHASE'
+            );
+            scenarios.push(...completedPhaseCorrectives);
+          }
         }
       }
 
@@ -5901,40 +6037,104 @@ export class RulesEngine {
       }
       const uniqueScenarios = Array.from(dedupMap.values());
 
-      // Evaluate Trend Regime vs Corrective Structure to choose true Primary + visible overlays
+      // Evaluate Trend Regime + Chart Coverage so partial 2-3 wave impulse stubs never outrank complete corrective waves
       const regime = this.classifyMarketTrend(candles.slice(safeStart, safeEnd + 1));
       const isHardOk = (sc: WaveScenario) =>
         sc.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed) &&
         !sc.isExcludedRunningFlat &&
         !sc.isInvalidTriangle;
+      const isCorrectiveType = (p: PatternFamily) =>
+        [
+          'ZIGZAG',
+          'FLAT_REGULAR',
+          'FLAT_EXPANDED',
+          'FLAT_RUNNING',
+          'TRIANGLE_CONVERGING',
+          'TRIANGLE_EXPANDING',
+          'COMPLEX_COMBINATION'
+        ].includes(p);
+
+      const getChartFitScore = (sc: WaveScenario): number => {
+        const lastVert = sc.vertices[sc.vertices.length - 1];
+        const firstVert = sc.vertices[0];
+        if (!lastVert || !firstVert) return sc.validityScore;
+        const timeCov = span > 0 ? Math.max(0, lastVert.candleIndex - firstVert.candleIndex) / span : 1;
+        const trailing = Math.max(0, safeEnd - lastVert.candleIndex);
+        let penalty = 0;
+
+        if (sc.isPartial && trailing >= 4 && timeCov < 0.78) {
+          penalty += Math.min(28, Math.round((0.82 - timeCov) * 45));
+        }
+
+        // Check whether price already completed a contradictory reversal after a partial stub's last vertex
+        if (sc.isPartial && trailing >= 3) {
+          const isScBull = sc.direction === 'BULLISH';
+          const tailSlice = candles.slice(lastVert.candleIndex, safeEnd + 1);
+          const extremeAfter = isScBull
+            ? Math.min(...tailSlice.map(c => c.low))
+            : Math.max(...tailSlice.map(c => c.high));
+          const moveSpan = Math.max(1e-6, Math.abs(lastVert.price - firstVert.price));
+          const postReversalRatio = Math.abs(lastVert.price - extremeAfter) / moveSpan;
+          if (postReversalRatio > 0.45) {
+            penalty += 14;
+          }
+        }
+
+        // Slight coverage bonus when a complete structure spans nearly the whole analysis window
+        const covBonus = !sc.isPartial && timeCov >= 0.72 ? 4 : 0;
+        return sc.validityScore - penalty + covBonus;
+      };
+
+      const hasFullValidMotive = uniqueScenarios.some(
+        s => !s.isPartial && !isCorrectiveType(s.patternType) && s.vertices.length >= 6 && isHardOk(s)
+      );
 
       const sorted = uniqueScenarios.sort((a, b) => {
         const aHard = isHardOk(a);
         const bHard = isHardOk(b);
         if (aHard !== bHard) return aHard ? -1 : 1;
 
-        // If market regime is sideways/corrective and both are valid, give corrective patterns fair parity
-        const aCorr = !a.patternType.includes('CYCLE') && !a.patternType.includes('TERMINAL') && !a.patternType.includes('DIAGONAL');
-        const bCorr = !b.patternType.includes('CYCLE') && !b.patternType.includes('TERMINAL') && !b.patternType.includes('DIAGONAL');
+        const aCorr = isCorrectiveType(a.patternType);
+        const bCorr = isCorrectiveType(b.patternType);
+        const aFit = getChartFitScore(a);
+        const bFit = getChartFitScore(b);
 
-        if (regime.regime !== 'IMPULSE' && aCorr !== bCorr && aHard && bHard) {
-          // If sideways/correction and corrective validity clearly beats motive, prefer corrective
-          if (Math.abs(b.validityScore - a.validityScore) >= 4) return b.validityScore - a.validityScore;
+        // Do not let an incomplete 2-3 wave impulse stub defeat a valid complete Corrective pattern when no full 5-wave impulse fits
+        if (aHard && bHard && aCorr !== bCorr) {
+          const aIsPartialStub = Boolean(a.isPartial);
+          const bIsPartialStub = Boolean(b.isPartial);
+          if (aCorr && !aIsPartialStub && bIsPartialStub && (!hasFullValidMotive || regime.regime !== 'IMPULSE')) {
+            if (aFit >= bFit - 6) return -1;
+          }
+          if (bCorr && !bIsPartialStub && aIsPartialStub && (!hasFullValidMotive || regime.regime !== 'IMPULSE')) {
+            if (bFit >= aFit - 6) return 1;
+          }
         }
 
-        const scoreDiff = b.validityScore - a.validityScore;
-        if (Math.abs(scoreDiff) >= 8) return scoreDiff;
+        // If market regime is corrective/sideways and both are valid, compare fit directly
+        if (regime.regime !== 'IMPULSE' && aCorr !== bCorr && aHard && bHard) {
+          if (Math.abs(bFit - aFit) >= 4) return bFit - aFit;
+        }
+
+        const fitDiff = bFit - aFit;
+        if (Math.abs(fitDiff) >= 8) return fitDiff;
+        if (Boolean(a.isPartial) !== Boolean(b.isPartial)) {
+          return a.isPartial ? 1 : -1;
+        }
         return this.getPatternPriorityRank(a.patternType) - this.getPatternPriorityRank(b.patternType);
       });
 
       const bestValid = sorted.find(s => isHardOk(s)) || sorted[0];
-      const bestCorrective = sorted.find(
+      const validCorrectives = sorted.filter(
         s =>
           s.id !== bestValid?.id &&
           isHardOk(s) &&
-          ['ZIGZAG', 'FLAT_REGULAR', 'FLAT_EXPANDED', 'TRIANGLE_CONVERGING', 'TRIANGLE_EXPANDING', 'COMPLEX_COMBINATION'].includes(
-            s.patternType
-          )
+          isCorrectiveType(s.patternType) &&
+          !s.isExcludedRunningFlat
+      );
+      const bestCorrectivePrimary = validCorrectives[0];
+      const bestCorrectiveSecondary = validCorrectives.find(
+        s => s.patternType !== bestCorrectivePrimary?.patternType
       );
       const bestMotiveAlt = sorted.find(
         s =>
@@ -5950,7 +6150,8 @@ export class RulesEngine {
         isPrimary: sc.id === bestValid?.id,
         isSelectedForTree:
           sc.id === bestValid?.id ||
-          sc.id === bestCorrective?.id ||
+          sc.id === bestCorrectivePrimary?.id ||
+          sc.id === bestCorrectiveSecondary?.id ||
           sc.id === bestMotiveAlt?.id
       }));
     }

@@ -111,14 +111,14 @@ export const EntryStrategyPanel: React.FC<EntryStrategyPanelProps> = ({
 
       {/* Interactive Simulation Controls (What-If / Live Confirmation Inputs) */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-slate-400">جایگاه:</span>
           {(['AUTO', 'W2', 'W4', '3_OF_3'] as const).map(mode => (
             <button
               key={mode}
               type="button"
               onClick={() => setSimRole(mode)}
-              className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors ${
+              className={`px-1.5 py-0.5 rounded text-[9.5px] whitespace-nowrap transition-colors ${
                 simRole === mode
                   ? 'bg-indigo-600/35 text-indigo-200 font-bold'
                   : 'text-slate-400 hover:text-slate-200'
@@ -129,15 +129,15 @@ export const EntryStrategyPanel: React.FC<EntryStrategyPanelProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div className="flex flex-wrap items-center gap-1">
             <span className="text-slate-400">کندل تایید:</span>
             {(['AUTO', 'YES', 'NO'] as const).map(val => (
               <button
                 key={val}
                 type="button"
                 onClick={() => setSimSetupSignal(val)}
-                className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors ${
+                className={`px-1.5 py-0.5 rounded text-[9.5px] whitespace-nowrap transition-colors ${
                   simSetupSignal === val
                     ? 'bg-cyan-600/30 text-cyan-200 font-bold'
                     : 'text-slate-400 hover:text-slate-200'
@@ -148,14 +148,14 @@ export const EntryStrategyPanel: React.FC<EntryStrategyPanelProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <span className="text-slate-400">ساختار:</span>
             {(['AUTO', '535', 'AMBIGUOUS'] as const).map(val => (
               <button
                 key={val}
                 type="button"
                 onClick={() => setSimStructure(val)}
-                className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors ${
+                className={`px-1.5 py-0.5 rounded text-[9.5px] whitespace-nowrap transition-colors ${
                   simStructure === val
                     ? 'bg-amber-600/30 text-amber-200 font-bold'
                     : 'text-slate-400 hover:text-slate-200'
@@ -166,7 +166,7 @@ export const EntryStrategyPanel: React.FC<EntryStrategyPanelProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <span className="text-slate-400">S/R کلاسیک:</span>
             {(['AUTO', 'YES', 'NO'] as const).map(val => (
               <button
@@ -231,7 +231,7 @@ export const EntryStrategyPanel: React.FC<EntryStrategyPanelProps> = ({
 
       {/* W2 vs Wave A Multi-Factor Probability Bar */}
       <div className="pt-1.5 border-t border-slate-800/80 space-y-1">
-        <div className="flex items-center justify-between text-[10px]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
           <span className="text-slate-300 font-semibold flex items-center gap-1">
             <TrendingUp className="w-3 h-3 text-cyan-400 shrink-0" />
             <span>{plan.w2VsALabelFa}</span>
@@ -305,7 +305,7 @@ export const EntryStrategyPanel: React.FC<EntryStrategyPanelProps> = ({
 
       {/* Stepped Buying Table & Invalidation */}
       <div className="pt-1.5 border-t border-slate-800/80 space-y-1.5">
-        <div className="flex items-center justify-between text-[10px]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
           <span className="text-slate-300 font-semibold">
             برنامه خرید: <strong className="text-cyan-300">{stepModeLabelFa}</strong>
           </span>

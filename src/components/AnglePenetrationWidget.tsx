@@ -93,9 +93,9 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
   const isNextBull = report.nextDirection === 'BULLISH';
 
   return (
-    <div className="bg-[#091122] border border-slate-800 rounded-2xl p-4 space-y-4">
+    <div className="bg-[#091122] border border-slate-800 rounded-2xl p-3 sm:p-4 space-y-3.5 sm:space-y-4">
       {/* Widget Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800/90 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center shrink-0">
             <Compass className="w-4 h-4 text-cyan-300" />
@@ -302,7 +302,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               <span>مقایسه زاویه امواج (برای بازبینی هر موج کلیک کنید):</span>
               <span className="font-mono tabular-nums">مرجع ایده‌آل: ۴۵°</span>
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-5 gap-1.5">
               {report.legAngles.slice(-5).map(leg => {
                 const isSelected = focusedLeg?.legIndex === leg.legIndex;
                 const heightPct = Math.min(100, Math.max(14, (leg.absAngleDeg / 84) * 100));
@@ -383,7 +383,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
         </div>
 
         {/* Key Structural Penetrations */}
-        <div className="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[10px]">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[10px]">
           <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800">
             <div className="font-sans text-[9.5px] text-slate-400">نفوذ ۲ در ۱</div>
             <div
@@ -417,7 +417,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
         </div>
 
         {/* Individual Penetration Level Rows */}
-        <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5 text-[10px]">
           {report.penetration.levels.map(lvl => (
             <div
               key={lvl.id}

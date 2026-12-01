@@ -336,7 +336,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     activeTab === 'COMPLEX_ANALYSIS';
 
   return (
-    <aside className="w-full lg:w-[370px] xl:w-[440px] 2xl:w-[480px] lg:h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
+    <aside className="w-full md:w-[325px] lg:w-[385px] xl:w-[440px] 2xl:w-[480px] md:h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
       {/* Sleek 6-Tab Navigation Header */}
       <div className="bg-[#0f172a]/95 border-b border-slate-800 p-2 flex items-center gap-1 overflow-x-auto scrollbar-none">
         {tabs.map(tab => {
@@ -975,14 +975,14 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectScenario(sc.id)}
-                            className="flex items-center gap-1.5 min-w-0 flex-1 text-right text-slate-200"
+                            className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1 text-right text-slate-200"
                           >
-                            <span className="truncate font-semibold">{sc.name}</span>
+                            <span className="truncate font-semibold max-w-full">{sc.name}</span>
                             {hasPhaseWarn && (
                               <span
                                 data-testid="sidebar-scenario-market-phase-warning"
                                 title={FLAT_MARKET_PHASE_TOOLTIP}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[9.5px] font-bold shrink-0"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[9.5px] font-bold shrink-0 whitespace-nowrap"
                               >
                                 <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
                                 <span>فلت انتهای بازار</span>

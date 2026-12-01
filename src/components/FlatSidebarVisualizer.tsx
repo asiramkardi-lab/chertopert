@@ -377,8 +377,8 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
             </div>
           </div>
         </div>
-        <div className="pt-1 border-t border-slate-800/70 flex items-center justify-between gap-2 text-[10px] text-slate-300">
-          <span className="truncate">{flatFlag?.subtype ? flatReport.subtypeLabelFa : `${activeMeta.fa} (${activeMeta.en})`}</span>
+        <div className="pt-1 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-300">
+          <span className="min-w-0 truncate">{flatFlag?.subtype ? flatReport.subtypeLabelFa : `${activeMeta.fa} (${activeMeta.en})`}</span>
           <span className="font-mono tabular-nums text-slate-400 shrink-0">
             {activeMeta.bRule} · {activeMeta.cRule}
           </span>
@@ -392,7 +392,7 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
             <SlidersHorizontal className="w-3 h-3 text-cyan-400 shrink-0" />
             <span>ساختار درونی انتخابی:</span>
           </span>
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -418,7 +418,7 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
         </div>
 
         {/* All 8 Session 13 Flat Sub-Types Mapping Grid */}
-        <div data-testid="inspector-8-subtype-matrix" className="grid grid-cols-2 gap-1.5">
+        <div data-testid="inspector-8-subtype-matrix" className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-1.5">
           {EIGHT_SUBTYPE_MATRIX.map(item => {
             const isSelectedVariant = activeSubtype === item.id;
             const isRunningRow = item.id === 'RUNNING_DEPRECATED';
@@ -456,7 +456,7 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
       {/* Visual Geometry & 61.8% Threshold Canvas (Shown cleanly whenever 3-3-5 or Flat mode active) */}
       <div className="px-3.5 py-2.5 space-y-2.5">
         {!is335Selected && (
-          <div className="text-[10.5px] text-amber-300 bg-amber-950/20 border border-amber-500/30 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2">
+          <div className="text-[10.5px] text-amber-300 bg-amber-950/20 border border-amber-500/30 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
             <span>ساختار فعلی «{flatFlag?.structureSignature || 'غیراز ۳-۳-۵'}» است؛ برای آزمون فلت ۳-۳-۵ را انتخاب کنید.</span>
             <button
               type="button"
@@ -470,7 +470,7 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
 
         {/* B-Wave 61.8% Ratio Verification Meter */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[10.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
             <span className="text-slate-300 font-semibold">
               راستی‌آزمایی نسبت موج B به موج A (قانون &gt; ۶۱.۸٪)
             </span>

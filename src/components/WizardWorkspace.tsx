@@ -1315,15 +1315,20 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   ];
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col gap-2 lg:overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col gap-2 md:overflow-hidden">
       {/* Sleek 3-Step Horizontal Stepper Strip */}
-      <div className="bg-[#0b1120] border border-slate-800 rounded-xl px-2.5 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 sm:gap-4 overflow-x-auto scrollbar-none">
+      <div className="bg-[#0b1120] border border-slate-800 rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+        <div className="grid grid-cols-3 sm:flex items-center gap-1 sm:gap-3 w-full sm:w-auto min-w-0">
           {wizardSteps.map((ws, idx) => {
             const Icon = ws.icon;
             const isCurrent = step === ws.num;
             const isCompleted = step > ws.num;
             const isAccessible = ws.num === 1 || (ws.num === 2 && macroScenarios.length > 0) || (ws.num === 3 && fractalTreeNodes.length > 0);
+            const shortLabels: Record<1 | 2 | 3, string> = {
+              1: 'تایم‌فریم و کف',
+              2: 'سناریو و ویرایش',
+              3: 'درخت فرکتالی'
+            };
 
             return (
               <React.Fragment key={ws.num}>
@@ -1332,9 +1337,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                     if (isAccessible) setStep(ws.num);
                   }}
                   disabled={!isAccessible}
-                  className={`flex items-center gap-2 py-1 px-2 rounded-lg text-xs whitespace-nowrap transition-colors ${
+                  className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 py-1 px-1.5 sm:px-2 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
                     isCurrent
-                      ? 'text-white font-bold'
+                      ? 'text-white font-bold bg-slate-900/70 sm:bg-transparent'
                       : isCompleted
                       ? 'text-emerald-400 hover:text-emerald-300 font-medium'
                       : isAccessible
@@ -1343,7 +1348,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   }`}
                 >
                   <span
-                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[11px] font-mono font-bold ${
+                    className={`w-4 h-4 sm:w-5 sm:h-5 rounded-md flex items-center justify-center text-[10px] sm:text-[11px] font-mono font-bold shrink-0 ${
                       isCurrent
                         ? 'bg-indigo-600 text-white'
                         : isCompleted
@@ -1351,18 +1356,19 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                         : 'bg-slate-900 text-slate-500 border border-slate-800'
                     }`}
                   >
-                    {isCompleted ? <Check className="w-3 h-3" /> : ws.num}
+                    {isCompleted ? <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> : ws.num}
                   </span>
-                  <Icon className="w-3.5 h-3.5 hidden sm:block" />
-                  <span>{ws.label}</span>
+                  <Icon className="w-3.5 h-3.5 hidden lg:block shrink-0" />
+                  <span className="truncate sm:hidden">{shortLabels[ws.num]}</span>
+                  <span className="hidden sm:inline truncate">{ws.label}</span>
                 </button>
-                {idx < wizardSteps.length - 1 && <div className="h-4 w-px bg-slate-800 shrink-0" />}
+                {idx < wizardSteps.length - 1 && <div className="hidden sm:block h-4 w-px bg-slate-800 shrink-0" />}
               </React.Fragment>
             );
           })}
         </div>
 
-        <div className="hidden md:flex items-center gap-3 text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
+        <div className="hidden lg:flex items-center gap-3 text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
           <span>
             محدوده: <strong className="text-cyan-400">{confirmedHighestTF}</strong> ←{' '}
             <strong className="text-indigo-400">{confirmedLowestTF}</strong>
@@ -1374,8 +1380,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Mobile & Tablet Focused View Switcher */}
-      <div className="lg:hidden grid grid-cols-3 gap-1 bg-[#0b1120] border border-slate-800 rounded-xl p-1 text-xs shrink-0">
+      {/* Mobile Focused View Switcher (<768px) */}
+      <div className="md:hidden grid grid-cols-3 gap-1 bg-[#0b1120] border border-slate-800 rounded-xl p-1 text-xs shrink-0">
         <button
           type="button"
           onClick={() => setWizardMobileView('SPLIT')}
@@ -1406,15 +1412,15 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       </div>
 
       {/* Main Split Workspace: Chart on RIGHT (first in RTL), Step Controls on LEFT (second in RTL) */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-3 lg:overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-2.5 md:gap-3 md:overflow-hidden">
         {/* RIGHT: Interactive Candlestick Chart */}
         <section
           className={`flex-1 min-h-0 flex-col min-w-0 ${
             wizardMobileView === 'PANEL'
-              ? 'hidden lg:flex lg:h-full'
+              ? 'hidden md:flex md:h-full'
               : wizardMobileView === 'CHART'
-              ? 'flex h-[calc(100dvh-11rem)] min-h-[400px] lg:h-full'
-              : 'flex h-[60dvh] min-h-[360px] sm:h-[62dvh] sm:min-h-[420px] lg:h-full'
+              ? 'flex h-[calc(100dvh-12rem)] min-h-[360px] md:h-full'
+              : 'flex h-[54dvh] min-h-[320px] sm:h-[58dvh] sm:min-h-[380px] md:h-full'
           }`}
         >
           <ChartStudio
@@ -1496,8 +1502,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
 
         {/* LEFT: Step-Specific Sleek Sidebar */}
         <aside
-          className={`w-full lg:w-[370px] xl:w-[440px] 2xl:w-[480px] lg:h-full min-h-0 flex-col bg-[#0b1120] border border-slate-800 rounded-xl overflow-hidden shrink-0 ${
-            wizardMobileView === 'CHART' ? 'hidden lg:flex' : 'flex'
+          className={`w-full md:w-[325px] lg:w-[385px] xl:w-[440px] 2xl:w-[480px] md:h-full min-h-0 flex-col bg-[#0b1120] border border-slate-800 rounded-xl overflow-hidden shrink-0 ${
+            wizardMobileView === 'CHART' ? 'hidden md:flex' : 'flex'
           }`}
         >
           {step === 1 && (

@@ -6,7 +6,8 @@
  * Absolute Bottom Anchor Picker, Parent Window Highlight, and Double-Click Drill-Down.
  */
 
-import React, { useState, useRef, useMemo, useEffect } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useLayoutEffect, useCallback } from 'react';
+import { scaleLinear, scaleLog } from 'd3-scale';
 import { Candle, WaveScenario, WaveVertex, PatternFamily, WaveRole, FibonacciExtensionLayer, RuleValidationItem } from '../types/elliott';
 import { DEGREE_CONFIGS, FractalEngine, calculateProjection } from '../engine/fractalEngine';
 import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary } from '../engine/rulesEngine';
@@ -177,6 +178,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const tvBridgeRef = useRef<TradingViewCanvasBridge | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const vertexEditorRef = useRef<HTMLDivElement>(null);
+  const noteEditorRef = useRef<HTMLDivElement>(null);
   const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const dragMovedRef = useRef<boolean>(false);
   const frozenBoundsRef = useRef<{ minPrice: number; priceRange: number } | null>(null);
@@ -276,37 +279,60 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const validatorOpen = Boolean(validatorOpenById[activeScenario.id]);
 
   const [dimensions, setDimensions] = useState({ width: 900, height: 600 });
+  const [vertexEditorPos, setVertexEditorPos] = useState<{
+    left: number;
+    top: number;
+    maxWidth: number;
+    maxHeight: number;
+  } | null>(null);
+  const [noteEditorPos, setNoteEditorPos] = useState<{
+    left: number;
+    top: number;
+    maxWidth: number;
+    maxHeight: number;
+  } | null>(null);
 
-  useEffect(() => {
-    let rafId = 0;
-    const measure = () => {
+  const syncDimensionsFromContainer = useCallback(
+    (explicitWidth?: number, explicitHeight?: number) => {
       const el = containerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const rawW = rect.width || el.clientWidth;
-      const rawH = rect.height || el.clientHeight;
-      if (rawW <= 0 || rawH <= 0) return;
+      const rawW = explicitWidth && explicitWidth > 0 ? explicitWidth : rect.width || el.clientWidth;
+      const rawH = explicitHeight && explicitHeight > 0 ? explicitHeight : rect.height || el.clientHeight;
+      if (!Number.isFinite(rawW) || !Number.isFinite(rawH) || rawW <= 0 || rawH <= 0) return;
       const nextW = Math.max(120, Math.round(rawW));
       const nextH = Math.max(120, Math.round(rawH));
-      setDimensions(prev => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }));
+      setDimensions(prev =>
+        prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }
+      );
       setTvSyncTick(t => t + 1);
-    };
-    const updateSize = () => {
-      cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(measure);
-    };
-    measure();
-    const ro = new ResizeObserver(updateSize);
-    if (containerRef.current) ro.observe(containerRef.current);
-    window.addEventListener('resize', updateSize);
-    window.addEventListener('orientationchange', updateSize);
+    },
+    []
+  );
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    syncDimensionsFromContainer();
+    const ro = new ResizeObserver(entries => {
+      const entry = entries[0];
+      if (entry) {
+        syncDimensionsFromContainer(entry.contentRect.width, entry.contentRect.height);
+      } else {
+        syncDimensionsFromContainer();
+      }
+    });
+    ro.observe(el);
+    const onWinResize = () => syncDimensionsFromContainer();
+    window.addEventListener('resize', onWinResize);
+    window.addEventListener('orientationchange', onWinResize);
     return () => {
-      cancelAnimationFrame(rafId);
       ro.disconnect();
-      window.removeEventListener('resize', updateSize);
-      window.removeEventListener('orientationchange', updateSize);
+      window.removeEventListener('resize', onWinResize);
+      window.removeEventListener('orientationchange', onWinResize);
     };
   }, [
+    syncDimensionsFromContainer,
     candles.length > 0,
     showVolume,
     showRSI,
@@ -870,30 +896,74 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     percentBaseline
   ]);
 
-  const getX = (index: number) => {
-    if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
-      const tvX = tvBridgeRef.current.getX(index);
-      if (tvX !== null && Number.isFinite(tvX)) {
-        return tvX;
-      }
-    }
-    const usableWidth = width - padding.left - padding.right;
-    const step = usableWidth / Math.max(1, visSpan);
-    return padding.left + (index - visStart) * step;
-  };
+  const yPlotTop = padding.top;
+  const yPlotBottom = Math.max(padding.top + 20, height - bottomReserved);
 
-  const getY = (price: number) => {
-    if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
-      const tvY = tvBridgeRef.current.getY(price);
-      if (tvY !== null && Number.isFinite(tvY)) {
-        return tvY;
-      }
+  const xScale = useMemo(() => {
+    return scaleLinear<number, number>()
+      .domain([visStart, visStart + Math.max(1, visSpan)])
+      .range([padding.left, padding.left + usableWidth]);
+  }, [visStart, visSpan, padding.left, usableWidth]);
+
+  const yScale = useMemo(() => {
+    const rangeBounds: [number, number] = invertScale ? [yPlotTop, yPlotBottom] : [yPlotBottom, yPlotTop];
+    if (scaleMode === 'LOG' && minPrice > 0 && maxPrice > minPrice) {
+      return scaleLog<number, number>()
+        .domain([Math.max(1e-6, minPrice), Math.max(1e-5, maxPrice)])
+        .range(rangeBounds);
     }
-    const usableHeight = Math.max(20, height - padding.top - bottomReserved);
-    const scaled = transformPrice(price, scaleMode, percentBaseline);
-    const normalized = (scaled - sMin) / sRange;
-    return height - bottomReserved - normalized * usableHeight;
-  };
+    return scaleLinear<number, number>()
+      .domain([sMin, sMin + sRange])
+      .range(rangeBounds);
+  }, [scaleMode, minPrice, maxPrice, sMin, sRange, yPlotTop, yPlotBottom, invertScale]);
+
+  const invertPriceFromY = useCallback(
+    (mouseY: number, frozenBounds?: { minPrice: number; priceRange: number } | null): number => {
+      if (frozenBounds && frozenBounds.priceRange > 0) {
+        const rangeBounds: [number, number] = invertScale ? [yPlotTop, yPlotBottom] : [yPlotBottom, yPlotTop];
+        const frozenScale = scaleLinear<number, number>()
+          .domain([frozenBounds.minPrice, frozenBounds.minPrice + frozenBounds.priceRange])
+          .range(rangeBounds);
+        return frozenScale.invert(mouseY);
+      }
+      if (scaleMode === 'LOG' && minPrice > 0 && maxPrice > minPrice) {
+        return yScale.invert(mouseY);
+      }
+      const rawScaled = yScale.invert(mouseY);
+      return inverseTransformPrice(rawScaled, scaleMode, percentBaseline);
+    },
+    [yScale, scaleMode, minPrice, maxPrice, percentBaseline, invertScale, yPlotTop, yPlotBottom]
+  );
+
+  const getX = useCallback(
+    (index: number) => {
+      if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
+        const tvX = tvBridgeRef.current.getX(index);
+        if (tvX !== null && Number.isFinite(tvX)) {
+          return tvX;
+        }
+      }
+      return xScale(index);
+    },
+    [tvEngineAvailable, xScale, tvSyncTick]
+  );
+
+  const getY = useCallback(
+    (price: number) => {
+      if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
+        const tvY = tvBridgeRef.current.getY(price);
+        if (tvY !== null && Number.isFinite(tvY)) {
+          return tvY;
+        }
+      }
+      if (scaleMode === 'LOG' && minPrice > 0 && maxPrice > minPrice) {
+        return yScale(Math.max(1e-6, price));
+      }
+      const scaled = transformPrice(price, scaleMode, percentBaseline);
+      return yScale(scaled);
+    },
+    [tvEngineAvailable, yScale, scaleMode, minPrice, maxPrice, percentBaseline, tvSyncTick]
+  );
 
   const getIndexAndPriceFromCoords = (mouseX: number, mouseY: number, forceLowSnap = false) => {
     let candleIndex = 0;
@@ -908,18 +978,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       candleIndex = tvHit.candleIndex;
       rawPrice = tvHit.price;
     } else {
-      const usableWidth = width - padding.left - padding.right;
-      const step = usableWidth / Math.max(1, visSpan);
-      const rawIndex = Math.round((mouseX - padding.left) / step) + visStart;
+      const rawIndex = Math.round(xScale.invert(mouseX));
       candleIndex = Math.max(0, Math.min(candles.length - 1, rawIndex));
-      const usableHeight = Math.max(1, height - padding.top - bottomReserved);
-      const bounds = frozenBoundsRef.current || { minPrice, priceRange };
-      const normalized = (height - bottomReserved - mouseY) / usableHeight;
-      rawPrice = bounds.minPrice + normalized * bounds.priceRange;
-      if (scaleMode !== 'LINEAR' && !frozenBoundsRef.current) {
-        const scaled = sMin + normalized * sRange;
-        rawPrice = inverseTransformPrice(scaled, scaleMode, percentBaseline);
-      }
+      rawPrice = invertPriceFromY(mouseY, frozenBoundsRef.current);
       const dynPrecision = getPriceFormatForCandles(candles, assetSymbol).precision;
       rawPrice = roundByPrecision(rawPrice, dynPrecision);
     }
@@ -1054,6 +1115,26 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     dragStartPosRef.current = { x: e.clientX, y: e.clientY };
     dragMovedRef.current = false;
     panStartRef.current = { clientX: e.clientX, startIdx: visStart, endIdx: visEnd };
+    setIsPanning(true);
+  };
+
+  const handleCanvasTouchStart = (e: React.TouchEvent) => {
+    if (tvEngineAvailable || e.touches.length !== 1) return;
+    if (
+      drawingTool !== 'SELECT' ||
+      interactionMode !== 'EDIT' ||
+      draggingVertexIndex !== null ||
+      draggingBottom ||
+      draggingTmvEdge ||
+      candles.length < 8 ||
+      viewRange === null
+    ) {
+      return;
+    }
+    const t = e.touches[0];
+    dragStartPosRef.current = { x: t.clientX, y: t.clientY };
+    dragMovedRef.current = false;
+    panStartRef.current = { clientX: t.clientX, startIdx: visStart, endIdx: visEnd };
     setIsPanning(true);
   };
 
@@ -1979,7 +2060,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       lines.push({ price: p, label: formatScalePrice(p, scaleMode, percentBaseline), y });
     }
     return lines;
-  }, [sMin, sRange, scaleMode, percentBaseline, gridSteps, height, bottomReserved, tvEngineAvailable, tvSyncTick, invertScale]);
+  }, [sMin, sRange, scaleMode, percentBaseline, gridSteps, getY]);
 
   const lastCandle = displayCandles[displayCandles.length - 1];
   const lastPrice = lastCandle?.close || 0;
@@ -2026,6 +2107,167 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   }, [activeScenario]);
 
   const selectedVertex = selectedVertexIndex !== null ? activeScenario.vertices[selectedVertexIndex] : null;
+
+  const computeClampedPopoverPosition = useCallback(
+    (anchorX: number, anchorY: number, popoverEl: HTMLElement | null) => {
+      const containerEl = containerRef.current;
+      if (!containerEl) return null;
+      const cRect = containerEl.getBoundingClientRect();
+      if (cRect.width <= 0 || cRect.height <= 0) return null;
+
+      const edgePad = cRect.width < 480 ? 8 : 12;
+      const vpPad = 8;
+
+      const maxAllowedW = Math.max(
+        180,
+        Math.min(
+          288,
+          Math.floor(cRect.width - edgePad * 2),
+          Math.floor(window.innerWidth - vpPad * 2)
+        )
+      );
+      const maxAllowedH = Math.max(
+        140,
+        Math.floor(Math.min(cRect.height - edgePad * 2, window.innerHeight - vpPad * 2))
+      );
+
+      const pRect = popoverEl?.getBoundingClientRect();
+      const measuredW = pRect && pRect.width > 0 ? Math.min(pRect.width, maxAllowedW) : maxAllowedW;
+      const measuredH =
+        pRect && pRect.height > 0 ? Math.min(pRect.height, maxAllowedH) : Math.min(300, maxAllowedH);
+
+      let desiredLeft: number;
+      let desiredTop: number;
+      if (cRect.width < 520) {
+        desiredLeft = (cRect.width - measuredW) / 2;
+        desiredTop =
+          anchorY > cRect.height * 0.5
+            ? edgePad
+            : Math.max(edgePad, cRect.height - measuredH - edgePad);
+      } else {
+        const gap = 16;
+        desiredLeft =
+          anchorX + gap + measuredW <= cRect.width - edgePad
+            ? anchorX + gap
+            : anchorX - gap - measuredW;
+        desiredTop = anchorY - measuredH * 0.4;
+      }
+
+      const maxContainerLeft = Math.max(edgePad, cRect.width - measuredW - edgePad);
+      const maxContainerTop = Math.max(edgePad, cRect.height - measuredH - edgePad);
+      let left = Math.max(edgePad, Math.min(maxContainerLeft, desiredLeft));
+      let top = Math.max(edgePad, Math.min(maxContainerTop, desiredTop));
+
+      const minVpLeft = vpPad - cRect.left;
+      const maxVpLeft = window.innerWidth - vpPad - measuredW - cRect.left;
+      if (minVpLeft <= maxVpLeft) {
+        left = Math.max(minVpLeft, Math.min(maxVpLeft, left));
+      }
+      const minVpTop = vpPad - cRect.top;
+      const maxVpTop = window.innerHeight - vpPad - measuredH - cRect.top;
+      if (minVpTop <= maxVpTop) {
+        top = Math.max(minVpTop, Math.min(maxVpTop, top));
+      }
+
+      return {
+        left: Math.round(left),
+        top: Math.round(top),
+        maxWidth: maxAllowedW,
+        maxHeight: maxAllowedH
+      };
+    },
+    []
+  );
+
+  useLayoutEffect(() => {
+    if (!selectedVertex || selectedVertexIndex === null) {
+      setVertexEditorPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const vx = getX(selectedVertex.candleIndex);
+      const vy = getY(selectedVertex.price);
+      const next = computeClampedPopoverPosition(vx, vy, vertexEditorRef.current);
+      if (next) {
+        setVertexEditorPos(prev =>
+          prev &&
+          prev.left === next.left &&
+          prev.top === next.top &&
+          prev.maxWidth === next.maxWidth &&
+          prev.maxHeight === next.maxHeight
+            ? prev
+            : next
+        );
+      }
+    };
+    updatePos();
+    const ro = new ResizeObserver(updatePos);
+    if (containerRef.current) ro.observe(containerRef.current);
+    if (vertexEditorRef.current) ro.observe(vertexEditorRef.current);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [
+    selectedVertex,
+    selectedVertexIndex,
+    dimensions.width,
+    dimensions.height,
+    activeScenario.id,
+    activeScenario.isLocked,
+    tvSyncTick,
+    getX,
+    getY,
+    computeClampedPopoverPosition
+  ]);
+
+  useLayoutEffect(() => {
+    if (!editingNoteDraft) {
+      setNoteEditorPos(null);
+      return;
+    }
+    const updatePos = () => {
+      const targetDrawing = drawings.find(d => d.id === editingNoteDraft.id);
+      const anchorPt = targetDrawing?.points[0];
+      const ax = anchorPt ? getX(anchorPt.candleIndex) : dimensions.width * 0.5;
+      const ay = anchorPt ? getY(anchorPt.price) : dimensions.height * 0.35;
+      const next = computeClampedPopoverPosition(ax, ay, noteEditorRef.current);
+      if (next) {
+        setNoteEditorPos(prev =>
+          prev &&
+          prev.left === next.left &&
+          prev.top === next.top &&
+          prev.maxWidth === next.maxWidth &&
+          prev.maxHeight === next.maxHeight
+            ? prev
+            : next
+        );
+      }
+    };
+    updatePos();
+    const ro = new ResizeObserver(updatePos);
+    if (containerRef.current) ro.observe(containerRef.current);
+    if (noteEditorRef.current) ro.observe(noteEditorRef.current);
+    window.addEventListener('resize', updatePos);
+    window.addEventListener('scroll', updatePos, true);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updatePos);
+      window.removeEventListener('scroll', updatePos, true);
+    };
+  }, [
+    editingNoteDraft,
+    drawings,
+    dimensions.width,
+    dimensions.height,
+    tvSyncTick,
+    getX,
+    getY,
+    computeClampedPopoverPosition
+  ]);
 
   return (
     <div
@@ -2313,11 +2555,45 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
         {/* Row 2: Wave Editing Tools, Elliott Overlays, TradingView Style/Scale/Indicators */}
         {chartEngineMode === 'LIGHTWEIGHT_PRO' && (
-          <div className={`px-2.5 sm:px-3 py-1.5 bg-[#091020] border-t border-slate-800/80 ${showMobileToolsBar ? 'flex' : 'hidden md:flex'} flex-wrap items-center justify-between gap-1.5`}>
+          <div className={`relative px-2 sm:px-3 py-1.5 bg-[#091020] border-t border-slate-800/80 ${showMobileToolsBar ? 'flex max-h-[168px] overflow-y-auto overscroll-contain' : 'hidden md:flex'} md:max-h-none md:overflow-visible flex-wrap items-center justify-between gap-1.5`}>
+            {/* Mobile Quick Scenario Actions (Lock / Reset / PNG) */}
+            {!hideToolbarLockAndReset && (
+              <div className="sm:hidden w-full flex items-center justify-between gap-1.5 pb-1.5 mb-0.5 border-b border-slate-800/70">
+                <button
+                  type="button"
+                  onClick={onToggleLock}
+                  className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                    activeScenario.isLocked
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                      : 'bg-slate-900 text-slate-300 border-slate-800'
+                  }`}
+                >
+                  {activeScenario.isLocked ? <Lock className="w-3 h-3 text-amber-400" /> : <Unlock className="w-3 h-3 text-slate-400" />}
+                  <span>{activeScenario.isLocked ? 'باز کردن قفل' : 'قفل سناریو'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onResetToAI}
+                  className="flex items-center justify-center gap-1 px-2.5 py-1 text-[10.5px] text-slate-300 bg-slate-900 border border-slate-800 rounded-lg whitespace-nowrap"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>بازنشانی</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadScreenshot}
+                  className="flex items-center justify-center gap-1 px-2.5 py-1 text-[10.5px] text-cyan-300 bg-slate-900 border border-slate-800 rounded-lg whitespace-nowrap"
+                >
+                  <Camera className="w-3 h-3" />
+                  <span>PNG</span>
+                </button>
+              </div>
+            )}
+
             {/* Interaction & Rule Guard + Elliott Zones */}
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap max-w-full">
               {onChangeInteractionMode && (
-                <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+                <div className="flex items-center flex-wrap sm:flex-nowrap bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
                   <button
                     onClick={() => onChangeInteractionMode('EDIT')}
                     className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-md transition-colors whitespace-nowrap ${
@@ -2391,7 +2667,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
               {!hideZoneControls && (
                 <>
-                  <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0">
+                  <div className="flex items-center flex-wrap sm:flex-nowrap bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0 max-w-full">
                     <button
                       onClick={togglePRZ}
                       title="نمایش یا مخفی کردن مستطیل افقی پتانسیل بازگشت قیمتی (PRZ)"
@@ -2556,7 +2832,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 </button>
               </div>
 
-              <div className="relative">
+              <div className="sm:relative">
                 <button
                   type="button"
                   onClick={() => setShowIndicatorsMenu(prev => !prev)}
@@ -2573,7 +2849,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 {showIndicatorsMenu && (
                   <div
                     onClick={e => e.stopPropagation()}
-                    className="absolute left-0 sm:right-0 top-full mt-1.5 w-56 max-w-[calc(100vw-2rem)] max-h-[min(320px,65vh)] overflow-y-auto overflow-x-hidden bg-[#0b1326] border border-slate-700 rounded-xl p-2 shadow-2xl z-40 space-y-1 text-[11px]"
+                    className="absolute inset-x-2.5 sm:inset-x-auto sm:left-0 top-full mt-1.5 sm:w-56 max-w-[calc(100vw-1.5rem)] max-h-[min(320px,58vh)] overflow-y-auto overflow-x-hidden bg-[#0b1326] border border-slate-700 rounded-xl p-2 shadow-2xl z-40 space-y-1 text-[11px]"
                   >
                     {[
                       { label: 'EMA (20)', active: showEMA20, toggle: () => setShowEMA20(v => !v), color: 'text-amber-300' },
@@ -2805,9 +3081,19 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         <div
           className={`${
             showMobileDrawDock || drawingTool !== 'SELECT' ? 'flex' : 'hidden sm:flex'
-          } w-9 sm:w-11 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1 shrink-0 z-20 overflow-y-auto overflow-x-hidden`}
+          } w-10 sm:w-11 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1 shrink-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain`}
           title="ابزارهای ترسیم و اندازه‌گیری TradingView (کلیک روی چارت)"
         >
+          {showMobileDrawDock && (
+            <button
+              type="button"
+              onClick={() => setShowMobileDrawDock(false)}
+              title="بستن نوار ابزار رسم"
+              className="sm:hidden w-8 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 mb-0.5"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
           {(
             [
               { id: 'SELECT', icon: MousePointer2, title: 'انتخاب و جابجایی / پن (Esc)' },
@@ -2838,7 +3124,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   setPendingDrawPoints([]);
                 }}
                 title={tool.title}
-                className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+                className={`w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
                   active
                     ? 'bg-cyan-600 text-white shadow-sm'
                     : tool.id === 'LONG_POSITION'
@@ -2992,8 +3278,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           ref={containerRef}
           onWheel={handleWheel}
           onMouseDown={handleCanvasMouseDown}
+          onTouchStart={handleCanvasTouchStart}
           onClick={handleSvgClick}
-          className={`flex-1 w-full h-full min-h-[220px] sm:min-h-[320px] relative overflow-hidden ${
+          className={`flex-1 w-full h-full min-h-[220px] sm:min-h-[300px] relative overflow-hidden ${
+            draggingTmvEdge ||
+            isPanning ||
+            draggingVertexIndex !== null ||
+            draggingBottom ||
+            drawingTool !== 'SELECT' ||
+            interactionMode !== 'EDIT'
+              ? 'touch-none '
+              : ''
+          }${
             draggingTmvEdge
               ? 'cursor-ew-resize'
               : isPanning || draggingVertexIndex !== null || draggingBottom
@@ -3037,9 +3333,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
           <svg
             ref={svgRef}
+            width={width}
+            height={height}
             viewBox={`0 0 ${width} ${height}`}
-            preserveAspectRatio="none"
-            className={`absolute inset-0 w-full h-full block z-[2] ${svgPassThrough ? 'pointer-events-none' : 'pointer-events-auto'}`}
+            preserveAspectRatio="xMidYMid meet"
+            style={{ width: `${width}px`, height: `${height}px` }}
+            className={`absolute top-0 left-0 block z-[2] ${svgPassThrough ? 'pointer-events-none' : 'pointer-events-auto'}`}
           >
           <defs>
             <linearGradient id="bullVol" x1="0" y1="0" x2="0" y2="1">
@@ -5685,9 +5984,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 mousePos.y >= padding.top &&
                 mousePos.y <= height - bottomReserved && (() => {
                   const chInfo = getIndexAndPriceFromCoords(mousePos.x, mousePos.y, false);
-                  const usableH = Math.max(1, height - padding.top - bottomReserved);
-                  const normY = (height - bottomReserved - mousePos.y) / usableH;
-                  const rawCursorPrice = inverseTransformPrice(sMin + normY * sRange, scaleMode, percentBaseline);
+                  const rawCursorPrice = invertPriceFromY(mousePos.y, null);
                   const chCandle = displayCandles[chInfo.candleIndex];
                   return (
                     <g pointerEvents="none">
@@ -5860,19 +6157,20 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 {/* Compact Floating Header Strip when Band is Thin (< 36px) */}
                 {!labelInside && (
                   <div
-                    className="hidden sm:flex absolute right-2 items-center gap-2 px-2.5 py-1 rounded-md backdrop-blur-md text-[9.5px] whitespace-nowrap shadow-lg"
+                    className="flex absolute right-1 sm:right-2 max-w-[calc(100%-0.5rem)] items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md backdrop-blur-md text-[9px] sm:text-[9.5px] whitespace-nowrap shadow-lg"
                     style={{
-                      ...(showAbove ? { bottom: 'calc(100% + 5px)' } : { top: 'calc(100% + 5px)' }),
-                      background: 'rgba(8, 13, 26, 0.86)',
+                      ...(showAbove ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
+                      background: 'rgba(8, 13, 26, 0.88)',
                       border: `1px solid ${neonHex}77`,
                       boxShadow: `0 0 12px ${neonHex}30`
                     }}
                   >
                     <span className="font-mono font-bold text-amber-300">PRZ</span>
+                    <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
+                    <span className="text-amber-100 font-medium hidden sm:inline">{prz.labelFa.replace(/^PRZ\s*/i, '')}</span>
                     <span aria-hidden="true" className="text-slate-600">·</span>
-                    <span className="text-amber-100 font-medium">{prz.labelFa.replace(/^PRZ\s*/i, '')}</span>
-                    <span aria-hidden="true" className="text-slate-600">·</span>
-                    <span className="font-mono text-cyan-300">{timeframe}</span>
+                    <span className="font-mono tabular-nums text-amber-200 sm:hidden">{prz.midPrice.toLocaleString()}</span>
+                    <span className="font-mono text-cyan-300 hidden sm:inline">{timeframe}</span>
                     <span aria-hidden="true" className="text-slate-600">·</span>
                     <span className="font-mono tabular-nums text-amber-200">{prz.confidence}%</span>
                   </div>
@@ -5917,8 +6215,26 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         {/* Inline Vertex Editor Popover (Rename / Delete / Drill-down) */}
         {selectedVertex && selectedVertexIndex !== null && (
           <div
+            ref={vertexEditorRef}
+            data-testid="vertex-editor-popover"
             onClick={e => e.stopPropagation()}
-            className="absolute top-2.5 md:top-14 inset-x-2 sm:inset-x-auto sm:right-3 md:right-4 z-20 sm:w-72 max-w-[calc(100%-1rem)] max-h-[calc(100%-1.25rem)] md:max-h-[calc(100%-4rem)] overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-slate-700 rounded-xl p-3 shadow-2xl space-y-2.5"
+            style={
+              vertexEditorPos
+                ? {
+                    left: `${vertexEditorPos.left}px`,
+                    top: `${vertexEditorPos.top}px`,
+                    width: `${vertexEditorPos.maxWidth}px`,
+                    maxWidth: `${vertexEditorPos.maxWidth}px`,
+                    maxHeight: `${vertexEditorPos.maxHeight}px`
+                  }
+                : {
+                    left: '8px',
+                    top: '8px',
+                    maxWidth: 'calc(100% - 16px)',
+                    maxHeight: 'calc(100% - 16px)'
+                  }
+            }
+            className="absolute z-20 overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-slate-700 rounded-xl p-3 shadow-2xl space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
@@ -6038,8 +6354,26 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         {/* Inline Drawing Note Editor Popover */}
         {editingNoteDraft && (
           <div
+            ref={noteEditorRef}
+            data-testid="note-editor-popover"
             onClick={e => e.stopPropagation()}
-            className="absolute top-2.5 md:top-14 inset-x-2 sm:inset-x-auto sm:right-3 md:right-4 z-30 sm:w-72 max-w-[calc(100%-1rem)] max-h-[calc(100%-1.25rem)] md:max-h-[calc(100%-4rem)] overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-cyan-500/40 rounded-xl p-3 shadow-2xl space-y-2.5"
+            style={
+              noteEditorPos
+                ? {
+                    left: `${noteEditorPos.left}px`,
+                    top: `${noteEditorPos.top}px`,
+                    width: `${noteEditorPos.maxWidth}px`,
+                    maxWidth: `${noteEditorPos.maxWidth}px`,
+                    maxHeight: `${noteEditorPos.maxHeight}px`
+                  }
+                : {
+                    left: '8px',
+                    top: '8px',
+                    maxWidth: 'calc(100% - 16px)',
+                    maxHeight: 'calc(100% - 16px)'
+                  }
+            }
+            className="absolute z-30 overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-cyan-500/40 rounded-xl p-3 shadow-2xl space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
@@ -6250,7 +6584,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         <div
           className={`${
             isActiveEditAction ? 'flex' : 'hidden md:flex'
-          } absolute bottom-7 md:bottom-3 right-2.5 sm:right-3 max-w-[calc(100%-4.5rem)] z-10 flex-wrap items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-slate-800 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] text-slate-300 shadow-lg`}
+          } absolute bottom-7 md:bottom-3 right-2.5 sm:right-[72px] max-w-[calc(100%-1.25rem)] sm:max-w-[calc(100%-5.25rem)] z-10 flex-wrap items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-slate-800 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] text-slate-300 shadow-lg`}
         >
           {interactionMode === 'PICK_BOTTOM' ? (
             <>

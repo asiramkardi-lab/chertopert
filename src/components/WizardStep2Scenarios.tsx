@@ -185,23 +185,23 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   return (
     <div className="flex flex-col h-full">
       {/* Header & Editing Mode Bar */}
-      <div className="p-4 pb-3 border-b border-slate-800 space-y-3 shrink-0">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-white">
+      <div className="p-3 sm:p-4 pb-2.5 sm:pb-3 border-b border-slate-800 space-y-2.5 sm:space-y-3 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs sm:text-sm font-bold text-white min-w-0">
             {stepTitle || `مرحله ۲: سناریوهای ممکن در تایم ${highestTF}`}
           </h2>
-          <span className="text-[11px] font-mono text-cyan-400 tabular-nums">
+          <span className="text-[11px] font-mono text-cyan-400 tabular-nums shrink-0">
             {keptScenarios.length} سناریو منتخب
           </span>
         </div>
 
         {/* Sub-navigation tabs inside Step 2 */}
-        <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-xs">
+        <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px] sm:text-xs">
           <button
             onClick={() => {
               setInnerTab('LIST');
             }}
-            className={`py-1.5 rounded-md font-medium transition-colors ${
+            className={`py-1.5 px-1 rounded-md font-medium transition-colors truncate ${
               innerTab === 'LIST' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -212,18 +212,18 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               setInnerTab('EDIT_VERTICES');
               onHoverScenario?.(null);
             }}
-            className={`py-1.5 rounded-md font-medium transition-colors ${
+            className={`py-1.5 px-1 rounded-md font-medium transition-colors truncate ${
               innerTab === 'EDIT_VERTICES' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            ویرایش نقاط ({activeScenario?.vertices.length || 0})
+            نقاط ({activeScenario?.vertices.length || 0})
           </button>
           <button
             onClick={() => {
               setInnerTab('RULES');
               onHoverScenario?.(null);
             }}
-            className={`py-1.5 rounded-md font-medium transition-colors ${
+            className={`py-1.5 px-1 rounded-md font-medium transition-colors truncate ${
               innerTab === 'RULES' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -672,10 +672,10 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
       </div>
 
       {/* Footer Navigation */}
-      <div className="p-4 border-t border-slate-800 bg-[#0b1120] flex items-center gap-2 shrink-0">
+      <div className="p-3 sm:p-4 border-t border-slate-800 bg-[#0b1120] flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
         <button
           onClick={onBackToStep1}
-          className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium flex items-center gap-1"
+          className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium flex items-center gap-1 shrink-0 whitespace-nowrap"
         >
           <ArrowRight className="w-3.5 h-3.5" />
           <span>قبلی</span>
@@ -684,10 +684,10 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
         <button
           onClick={onProceedToStep3}
           disabled={keptScenarios.length === 0}
-          className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+          className="flex-1 min-w-0 py-2.5 px-3 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors"
         >
-          <span>{proceedLabel || `ساخت سطح ۱ درخت (${keptScenarios.length} سناریو) ← مرحله ۳`}</span>
-          <ArrowLeft className="w-4 h-4" />
+          <span className="truncate">{proceedLabel || `ساخت سطح ۱ درخت (${keptScenarios.length} سناریو) ← مرحله ۳`}</span>
+          <ArrowLeft className="w-4 h-4 shrink-0" />
         </button>
       </div>
     </div>

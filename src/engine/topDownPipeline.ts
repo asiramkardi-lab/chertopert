@@ -350,6 +350,7 @@ export function validateCycleCandidate(
             { pattern: 'ZIGZAG', tier: 4, baseConf: 0.7 },
             { pattern: 'FLAT_REGULAR', tier: 5, baseConf: 0.65 },
             { pattern: 'TRIANGLE_CONVERGING', tier: 6, baseConf: 0.7 },
+            { pattern: 'TRIANGLE_EXPANDING', tier: 6, baseConf: 0.68 },
             { pattern: 'COMPLEX_COMBINATION', tier: 7, baseConf: 0.5 }
           ]
       : [
@@ -357,8 +358,14 @@ export function validateCycleCandidate(
           { pattern: 'FLAT_REGULAR', tier: 5, baseConf: 0.65 },
           { pattern: 'FLAT_EXPANDED', tier: 5, baseConf: 0.63 },
           { pattern: 'TRIANGLE_CONVERGING', tier: 6, baseConf: 0.7 },
+          { pattern: 'TRIANGLE_EXPANDING', tier: 6, baseConf: 0.68 },
           { pattern: 'COMPLEX_COMBINATION', tier: 7, baseConf: 0.5 }
         ];
+
+  const passing: Array<{
+    item: { pattern: PatternFamily; tier: number; baseConf: number };
+    validityScore: number;
+  }> = [];
 
   for (const item of orderedPatterns) {
     const val = RulesEngine.validateStructure(
@@ -371,15 +378,26 @@ export function validateCycleCandidate(
     );
     const hardPass = val.rules.filter(r => r.type === 'HARD').every(r => r.passed);
     if (hardPass && val.validityScore >= 60) {
-      return {
-        valid: true,
-        alternative: item.tier > 1,
-        patternType: item.pattern,
-        priorityTier: item.tier,
-        confidence: item.baseConf,
-        reasonFa: `تطابق با ${PATTERN_LABELS_FA[item.pattern]} در رده اولویت ${item.tier}`
-      };
+      passing.push({ item, validityScore: val.validityScore });
     }
+  }
+
+  if (passing.length > 0) {
+    passing.sort((a, b) => {
+      const scoreDiff = b.validityScore - a.validityScore;
+      if (Math.abs(scoreDiff) >= 12) return scoreDiff;
+      if (a.item.tier !== b.item.tier) return a.item.tier - b.item.tier;
+      return scoreDiff;
+    });
+    const best = passing[0];
+    return {
+      valid: true,
+      alternative: best.item.tier > 1,
+      patternType: best.item.pattern,
+      priorityTier: best.item.tier,
+      confidence: best.item.baseConf,
+      reasonFa: `تطابق با ${PATTERN_LABELS_FA[best.item.pattern]} در رده اولویت ${best.item.tier}`
+    };
   }
 
   return {

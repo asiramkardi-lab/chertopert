@@ -1484,7 +1484,7 @@ const runAnalysis = async () => {
               : nuxt4Code;
             copyCode(currentText);
           }}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-medium transition-all"
+          className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-medium transition-all shrink-0 self-start sm:self-auto"
         >
           {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
           <span>{copied ? 'کپی شد!' : 'کپی کل متن این بخش'}</span>
@@ -1510,7 +1510,7 @@ const runAnalysis = async () => {
             ? 'rtl'
             : 'ltr'
         }
-        className="max-h-[520px] overflow-y-auto rounded-xl bg-slate-950 p-4 border border-slate-800 text-xs font-mono text-slate-300 leading-relaxed whitespace-pre-wrap select-text"
+        className="max-h-[460px] sm:max-h-[520px] overflow-y-auto overflow-x-auto rounded-xl bg-slate-950 p-2.5 sm:p-4 border border-slate-800 text-[11px] sm:text-xs font-mono text-slate-300 leading-relaxed whitespace-pre-wrap break-words select-text"
       >
         {activeTab === 'CATALOG' && catalogMarkdown}
         {activeTab === 'SESSION2' && session2Markdown}

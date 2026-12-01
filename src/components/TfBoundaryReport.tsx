@@ -20,24 +20,24 @@ export const TfBoundaryReport: React.FC<TfBoundaryReportProps> = ({
   onSelectTimeframe
 }) => {
   return (
-    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+    <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 sm:p-5 shadow-xl flex flex-col gap-3.5 sm:gap-4">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2">
-          <Compass className="w-5 h-5 text-cyan-400" />
-          <h3 className="text-sm font-bold text-white">تشخیص خودکار محدوده تایم‌فریم معتبر</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
+          <h3 className="text-xs sm:text-sm font-bold text-white">تشخیص خودکار محدوده تایم‌فریم معتبر</h3>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-[11px] sm:text-xs font-mono tabular-nums flex-wrap">
           <span className="text-slate-400">بالاترین معتبر:</span>
-          <span className="font-bold text-emerald-400 font-mono">{report.highestValidTF}</span>
+          <span className="font-bold text-emerald-400">{report.highestValidTF}</span>
           <span className="text-slate-600">|</span>
           <span className="text-slate-400">پایین‌ترین معتبر:</span>
-          <span className="font-bold text-cyan-400 font-mono">{report.lowestValidTF}</span>
+          <span className="font-bold text-cyan-400">{report.lowestValidTF}</span>
         </div>
       </div>
 
       {/* Grid of evaluations */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         {Object.entries(report.evaluations).map(([tf, ev]) => {
           const isSelected = activeTimeframe === tf;
           return (

@@ -496,7 +496,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     <div className={`${containerCls} ${borderTone}`} onMouseLeave={() => onHighlightLeg?.(null)}>
       {/* Top Auditor Header */}
       <div
-        className={`px-3.5 py-3 border-b flex items-center justify-between gap-2 ${
+        className={`px-3 sm:px-3.5 py-2.5 sm:py-3 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 ${
           auditResult.strictErrors.length > 0
             ? 'bg-gradient-to-l from-rose-950/50 via-slate-900/90 to-slate-900/90 border-rose-500/30'
             : auditResult.strictWarnings.length > 0

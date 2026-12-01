@@ -65,7 +65,7 @@ export const SmartRuleAlertWidget: React.FC<SmartRuleAlertWidgetProps> = ({
   return (
     <div className={`rounded-xl border p-3 transition-colors ${containerStyle}`}>
       {/* Alert Headline Row */}
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2 min-w-0">
           {isCritical ? (
             <ShieldAlert className={`w-4 h-4 ${iconTone} shrink-0 mt-0.5`} />
@@ -92,7 +92,7 @@ export const SmartRuleAlertWidget: React.FC<SmartRuleAlertWidgetProps> = ({
       </div>
 
       {/* Live Compact Telemetry Strip (Deviation %, Invalidation Proximity, Confirmed Waves) */}
-      <div className="mt-2.5 grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/70 text-[11px]">
+      <div className="mt-2.5 grid grid-cols-1 min-[400px]:grid-cols-3 gap-1.5 sm:gap-2 pt-2 border-t border-slate-800/70 text-[11px]">
         <div className="bg-slate-950/65 rounded-lg px-2 py-1.5">
           <div className="text-[10px] text-slate-400">انحراف از استاندارد</div>
           <div
@@ -134,8 +134,8 @@ export const SmartRuleAlertWidget: React.FC<SmartRuleAlertWidgetProps> = ({
 
       {/* Instant Alternative Pattern Repair Action */}
       {report.suggestedPattern && onApplyPattern && report.suggestedPattern !== scenario.patternType && (
-        <div className="mt-2.5 flex items-center justify-between gap-2 bg-slate-950/80 border border-indigo-500/35 rounded-lg px-2.5 py-1.5">
-          <span className="text-[11px] text-indigo-200 truncate">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-indigo-500/35 rounded-lg px-2.5 py-1.5">
+          <span className="text-[11px] text-indigo-200 min-w-0">
             الگوی جایگزین مجاز: <strong>{PATTERN_LABELS_FA[report.suggestedPattern]}</strong>
           </span>
           <button
@@ -186,7 +186,7 @@ export const SmartRuleAlertWidget: React.FC<SmartRuleAlertWidgetProps> = ({
                       انحراف {item.deviationPct}%
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400 font-mono tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-slate-400 font-mono tabular-nums">
                     <span>مقدار فعلی: {item.actualValueLabel}</span>
                     <span>استاندارد: {item.standardThresholdLabel}</span>
                   </div>

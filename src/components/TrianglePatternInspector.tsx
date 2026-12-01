@@ -595,7 +595,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
         {/* Position Slot Selector (4:50%, B:30%, 2:20%, vs 3/5 Invalid) */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-slate-400 text-[10px]">موقعیت موج:</span>
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -627,7 +627,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
         {/* Internal Subwave Structure Selector */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-slate-400 text-[10px]">ساختار درونی:</span>
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -659,7 +659,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
         {/* Market Indecision Psychology Selector (Session 14 §2.7) */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-slate-400 text-[10px]">روانشناسی بازار:</span>
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -687,7 +687,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         {/* Breakout, Market Psychology & Trendline Touches Row */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'شکست: خودکار' },
@@ -711,7 +711,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             ))}
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'برخورد: خودکار' },
@@ -739,7 +739,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         {/* Session 15 Scope, Box 3 Timing, & Entry Approach Row */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'دامنه: خودکار' },
@@ -763,7 +763,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             ))}
           </div>
 
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'باکس۳: خودکار' },
@@ -790,7 +790,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <span className="text-slate-400 text-[10px]">استراتژی ورود:</span>
-          <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -952,11 +952,11 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
           <button
             type="button"
             onClick={() => onApplyPattern(recommendedPattern)}
-            className="w-full mt-1 py-1.5 px-3 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-100 text-[11px] font-bold flex items-center justify-between gap-2 transition-colors whitespace-nowrap"
+            className="w-full mt-1 py-1.5 px-3 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-100 text-[11px] font-bold flex items-center justify-between gap-2 transition-colors min-w-0"
           >
-            <span className="flex items-center gap-1.5 truncate">
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
               <Sparkles className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <span>تبدیل سناریو به {PATTERN_LABELS_FA[recommendedPattern].split('(')[0].trim()}</span>
+              <span className="truncate">تبدیل سناریو به {PATTERN_LABELS_FA[recommendedPattern].split('(')[0].trim()}</span>
             </span>
             <ArrowUpLeft className="w-3.5 h-3.5 shrink-0" />
           </button>

@@ -190,11 +190,11 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 bg-slate-900/90 border border-slate-800 rounded-lg p-1 text-[10.5px]">
+        <div className="flex items-center overflow-x-auto scrollbar-none sm:grid sm:grid-cols-3 gap-1 bg-slate-900/90 border border-slate-800 rounded-lg p-1 text-[10.5px]">
           <button
             type="button"
             onClick={() => setActiveSection('EXTENSIONS')}
-            className={`py-1.5 px-2 rounded-md font-semibold transition-colors whitespace-nowrap ${
+            className={`py-1.5 px-2.5 sm:px-2 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'EXTENSIONS'
                 ? 'bg-amber-600 text-white'
                 : 'text-slate-400 hover:text-slate-200'
@@ -205,7 +205,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
           <button
             type="button"
             onClick={() => setActiveSection('PROFILES')}
-            className={`py-1.5 px-2 rounded-md font-semibold transition-colors whitespace-nowrap ${
+            className={`py-1.5 px-2.5 sm:px-2 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'PROFILES'
                 ? 'bg-cyan-600 text-white'
                 : 'text-slate-400 hover:text-slate-200'
@@ -216,7 +216,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
           <button
             type="button"
             onClick={() => setActiveSection('RISK_PLAN')}
-            className={`py-1.5 px-2 rounded-md font-semibold transition-colors whitespace-nowrap ${
+            className={`py-1.5 px-2.5 sm:px-2 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'RISK_PLAN'
                 ? 'bg-emerald-600 text-white'
                 : 'text-slate-400 hover:text-slate-200'
@@ -378,7 +378,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             </div>
 
             {/* Editable X, Y, Z & Direction Controls */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
               <label className="space-y-1 block">
                 <span className="text-slate-400 block">نقطه X (شروع موج ۱)</span>
                 <input

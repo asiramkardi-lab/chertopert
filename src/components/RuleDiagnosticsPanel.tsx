@@ -153,7 +153,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
     <div className={`${containerClasses} ${borderTone}`}>
       {/* Hero Verdict Header */}
       <div
-        className={`px-4 py-3.5 border-b flex items-center justify-between gap-3 ${
+        className={`px-3 sm:px-4 py-3 sm:py-3.5 border-b flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 sm:gap-3 ${
           isFullyValid
             ? hasWarnings
               ? 'bg-gradient-to-l from-amber-950/45 via-slate-900/90 to-slate-900/90 border-amber-500/25'
@@ -161,10 +161,10 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
             : 'bg-gradient-to-l from-rose-950/55 via-slate-900/90 to-slate-900/90 border-rose-500/30'
         }`}
       >
-        <div className="flex items-center gap-3.5 min-w-0">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
           {/* Animated Validity Ring */}
-          <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
-            <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+          <div className="relative w-12 h-12 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
+            <svg className="w-full h-full -rotate-90" viewBox="0 0 64 64">
               <circle
                 cx="32"
                 cy="32"
@@ -188,13 +188,13 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
               <span
-                className={`text-sm font-black font-mono tabular-nums ${
+                className={`text-xs sm:text-sm font-black font-mono tabular-nums ${
                   isFullyValid ? (hasWarnings ? 'text-amber-300' : 'text-emerald-300') : 'text-rose-300'
                 }`}
               >
                 {summary.validityScore}%
               </span>
-              <span className="text-[9px] text-slate-400 mt-0.5">اعتبار</span>
+              <span className="text-[8.5px] sm:text-[9px] text-slate-400 mt-0.5">اعتبار</span>
             </div>
           </div>
 
@@ -210,7 +210,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                 <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
               )}
               <h3
-                className={`text-xs sm:text-sm font-bold truncate ${
+                className={`text-xs sm:text-sm font-bold leading-snug ${
                   isFullyValid ? (hasWarnings ? 'text-amber-200' : 'text-emerald-200') : 'text-rose-200'
                 }`}
               >
@@ -222,10 +222,10 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
               </h3>
             </div>
 
-            <div className="flex items-center gap-2 text-[11px] text-slate-300 flex-wrap">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-300 flex-wrap">
               <span className="font-semibold text-white">{scenario.name}</span>
               <span className="text-slate-600">·</span>
-              <span className="px-2 py-0.5 rounded bg-slate-800/90 border border-slate-700 text-cyan-300 text-[10px] font-medium">
+              <span className="text-cyan-300 text-[10.5px] font-medium">
                 {PATTERN_LABELS_FA[summary.patternType]}
               </span>
               {summary.nonIdealPatternFlag?.isNonIdeal && (
@@ -248,13 +248,16 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                 </span>
               )}
               {parentRole !== 'ROOT' && parentWaveLabel && (
-                <span className="px-2 py-0.5 rounded bg-indigo-950/70 border border-indigo-500/35 text-indigo-300 text-[10px]">
-                  زیرموج {parentWaveLabel} ({parentRole === 'MOTIVE' ? 'اصلی' : 'اصلاحی'})
-                </span>
+                <>
+                  <span className="text-slate-600">·</span>
+                  <span className="text-indigo-300 text-[10.5px] font-medium">
+                    زیرموج {parentWaveLabel} ({parentRole === 'MOTIVE' ? 'اصلی' : 'اصلاحی'})
+                  </span>
+                </>
               )}
             </div>
 
-            <div className="flex items-center gap-3 text-[10.5px] font-mono tabular-nums text-slate-400">
+            <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 text-[10.5px] font-mono tabular-nums text-slate-400">
               <span>
                 ایده‌آل بودن: <strong className="text-slate-200">{summary.idealnessScore}%</strong>
               </span>

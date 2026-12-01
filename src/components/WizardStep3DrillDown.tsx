@@ -687,13 +687,13 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   return (
     <div className="flex flex-col h-full min-w-0 overflow-hidden">
       {/* Breadcrumb, PRZ/TMV Bar & Navigation */}
-      <div className="p-4 pb-3 border-b border-slate-800 space-y-2.5 shrink-0">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-white flex items-center gap-2">
-            <GitBranch className="w-4 h-4 text-indigo-400" />
+      <div className="p-3 sm:p-4 pb-2.5 sm:pb-3 border-b border-slate-800 space-y-2.5 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <GitBranch className="w-4 h-4 text-indigo-400 shrink-0" />
             <span>مرحله ۳: درخت متناظر، تارگت و PRZ/TMV</span>
           </h2>
-          <span className="text-[11px] font-mono text-slate-400">سقف: {confirmedLowestTF}</span>
+          <span className="text-[11px] font-mono text-slate-400 shrink-0">سقف: {confirmedLowestTF}</span>
         </div>
 
         {/* Interactive Breadcrumb Trail */}
@@ -727,8 +727,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
         {/* Context Banner when Drilled Down */}
         {currentDrill && (
-          <div className="p-2 rounded-lg bg-indigo-950/35 border border-indigo-500/30 text-[11px] text-slate-300 flex items-center justify-between gap-2">
-            <div className="truncate">
+          <div className="p-2 rounded-lg bg-indigo-950/35 border border-indigo-500/30 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <span className="text-indigo-300 font-bold">موج مادر: {currentDrill.waveLabel}</span>
               <span className="text-slate-500 mx-1.5">·</span>
               <span>
@@ -988,8 +988,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                         : 'bg-slate-900/50 border-slate-800/80 hover:border-indigo-500/50'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2 min-w-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
                         <span className="w-3 h-3 rounded-sm shrink-0 mt-1" style={{ backgroundColor: sc.color }} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1555,7 +1555,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
       </div>
 
       {/* Footer Navigation */}
-      <div className="p-4 border-t border-slate-800 bg-[#0b1120] flex items-center gap-2 shrink-0">
+      <div className="p-3 sm:p-4 border-t border-slate-800 bg-[#0b1120] flex items-center gap-2 shrink-0">
         {currentDrill ? (
           <button
             onClick={() => onJumpToBreadcrumb(drillStack.length - 2)}

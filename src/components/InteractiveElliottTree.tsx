@@ -426,7 +426,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
         {node.depth > 0 && (
           <svg
             aria-hidden="true"
-            className="pointer-events-none absolute -right-3.5 top-0 w-3.5 h-full overflow-visible"
+            className="pointer-events-none absolute -right-2 sm:-right-3 top-0 w-2 sm:w-3 h-full overflow-visible"
           >
             {!isLastSibling && (
               <line
@@ -464,8 +464,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           }`}
         >
           {/* Row 1: Expand toggle + Color swatch + Name + Quick Actions */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
               {node.legs.length > 0 && (
                 <button
                   type="button"
@@ -624,11 +624,11 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
         {/* Wave Legs + All Sub-waves (Drilled + Expected Elliott Subwave Sequence) */}
         {expanded && node.legs.length > 0 && (
-          <div className="mr-3.5 pr-3.5 mt-1.5 space-y-1.5 relative">
+          <div className="mr-2 pr-2 sm:mr-3 sm:pr-3 mt-1.5 space-y-1.5 relative">
             {/* Continuous vertical trunk SVG guide */}
             <svg
               aria-hidden="true"
-              className="pointer-events-none absolute right-0 top-0 w-3.5 h-full overflow-visible"
+              className="pointer-events-none absolute right-0 top-0 w-2 sm:w-3 h-full overflow-visible"
             >
               <line
                 x1="7"
@@ -652,7 +652,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   {/* Leg branch elbow SVG */}
                   <svg
                     aria-hidden="true"
-                    className="pointer-events-none absolute -right-3.5 top-0 w-3.5 h-7 overflow-visible"
+                    className="pointer-events-none absolute -right-2 sm:-right-3 top-0 w-2 sm:w-3 h-7 overflow-visible"
                   >
                     <path
                       d="M 7 0 L 7 15 Q 7 19 3 19 L 0 19"
@@ -827,7 +827,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
                   {/* Recursive Drilled Sub-Scenarios for this Leg */}
                   {legExpanded && hasDrilled && (
-                    <div className="mr-3.5 pr-3.5 mt-1.5 space-y-1.5 relative">
+                    <div className="mr-2 pr-2 sm:mr-3 sm:pr-3 mt-1.5 space-y-1.5 relative">
                       {leg.drilledScenarios.map((childSc, cIdx) =>
                         renderScenarioBranch(
                           childSc,
@@ -925,7 +925,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           ref={graphScrollRef}
           dir="ltr"
           className={`relative flex-1 min-h-0 overflow-auto rounded-xl border border-slate-800 bg-[#060a13] ${
-            isModal ? 'h-full' : 'h-[430px]'
+            isModal ? 'h-full' : 'h-[300px] sm:h-[400px]'
           }`}
         >
           <div

@@ -253,10 +253,10 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
   return (
     <div
       data-testid="complex-pattern-inspector"
-      className="rounded-xl bg-[#0b1324] border border-slate-800 p-4 space-y-4 text-xs"
+      className="rounded-xl bg-[#0b1324] border border-slate-800 p-3 sm:p-4 space-y-4 text-xs"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b border-slate-800/80 pb-3">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2 font-bold text-white">
             <GitMerge className="w-4 h-4 text-violet-400 shrink-0" />
@@ -323,9 +323,9 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
 
       {/* 7-Tier Counting Priority Ladder (Session 16 §2.5) */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[10.5px] text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] text-slate-400">
           <span>هرم اولویت شمارش ۷ سطحی (ساده ← ترکیبی آخرین راه‌حل)</span>
-          <span className="font-mono tabular-nums">{report.recommend}</span>
+          <span className="font-mono tabular-nums shrink-0">{report.recommend}</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1">
           {priorityLadder.map(step => {
@@ -352,7 +352,7 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
       {/* Interactive Session 16 Simulator */}
       {!compact && (
         <div className="border-t border-slate-800/80 pt-3 space-y-2.5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
               <SlidersHorizontal className="w-3.5 h-3.5 text-violet-400 shrink-0" />
               <span>شبیه‌ساز قوانین جلسه ۱۶</span>
@@ -509,12 +509,12 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
           data-testid="complex-conversion-candidates"
           className="border-t border-slate-800/80 pt-3 space-y-2"
         >
-          <div className="flex items-center justify-between text-[11px] font-bold text-violet-300">
-            <span className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-violet-300">
+            <span className="flex items-center gap-1.5 min-w-0">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>کاندیداهای خودکار تبدیل به الگوی ترکیبی (اسکن سناریوها)</span>
             </span>
-            <span className="font-mono tabular-nums text-[10px] text-slate-400">
+            <span className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0">
               {conversionCandidates.length} مورد
             </span>
           </div>
@@ -522,7 +522,7 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
             {conversionCandidates.slice(0, 3).map(cand => (
               <div
                 key={cand.candidateId}
-                className="rounded-lg bg-slate-900/75 border border-slate-800 p-2.5 flex items-center justify-between gap-2"
+                className="rounded-lg bg-slate-900/75 border border-slate-800 p-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 text-[11px] font-bold text-white font-mono tabular-nums">
@@ -559,13 +559,13 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
       {/* Session 17 ComboMatrix + Simple Recommender + Fars 5-Leg Breakdown */}
       {!compact && (
         <div className="border-t border-slate-800/80 pt-3 space-y-2.5" data-testid="session17-combo-matrix">
-          <div className="flex items-center justify-between text-[11px] font-bold text-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold text-slate-200">
             <span>ماتریس نایابی ترکیب‌های استاندارد و اصلی (جلسه ۱۷)</span>
-            <span className="font-mono text-[10px] text-indigo-300">
+            <span className="font-mono text-[10px] text-indigo-300 shrink-0">
               پیشنهاد ساده: {simpleRecommender.selectedCount}
             </span>
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
             {comboMatrixItems.map(item => {
               const tier = item.eval.rarityTier17;
               const tierClass =
@@ -634,7 +634,7 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
         </div>
 
         {onApplyPattern && (
-          <div className="flex items-center justify-end gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={() => onApplyPattern('ZIGZAG')}
