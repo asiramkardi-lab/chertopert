@@ -6,8 +6,17 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Candle, WaveScenario, PatternFamily, WaveRole, WaveVertex } from '../types/elliott';
-import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA, inferWaveRole, FlatPatternFlag, MarketTerminalFlag, isExcludedFlat, isInvalidTriangle } from '../engine/rulesEngine';
+import {
+  Candle,
+  WaveScenario,
+  PatternFamily,
+  WaveRole,
+  WaveVertex,
+  ScenarioCategory,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
+} from '../types/elliott';
+import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA, inferWaveRole, getScenarioCategory, FlatPatternFlag, MarketTerminalFlag, isExcludedFlat, isInvalidTriangle } from '../engine/rulesEngine';
 import { filterPatternsForRole } from '../engine/fractalSyncEngine';
 import { SmartRuleAlertEngine, ScenarioQuickStatusReport } from '../engine/smartRuleAlertEngine';
 import { ChartInteractionMode } from './ChartStudio';
@@ -26,7 +35,10 @@ import {
   Sparkles,
   Move,
   PenTool,
-  Edit3
+  Edit3,
+  Eye,
+  EyeOff,
+  ClipboardCheck
 } from 'lucide-react';
 
 interface ScenarioManagerProps {
@@ -46,6 +58,12 @@ interface ScenarioManagerProps {
   candles?: Candle[];
   parentRole?: WaveRole;
   parentWaveLabel?: string;
+  overlayScenarioIds?: string[];
+  onToggleOverlay?: (id: string) => void;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
+  onOpenConfirmationReport?: (scenarioId: string) => void;
 }
 
 export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
@@ -64,13 +82,45 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
   onChangeInteractionMode,
   candles = [],
   parentRole = 'ROOT',
-  parentWaveLabel = ''
+  parentWaveLabel = '',
+  overlayScenarioIds = [],
+  onToggleOverlay,
+  overlayFlagsByScenarioId = {},
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays,
+  onOpenConfirmationReport
 }) => {
   const [showEditor, setShowEditor] = useState<boolean>(false);
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | ScenarioCategory>('ALL');
+  const [onlyValidFilter, setOnlyValidFilter] = useState<boolean>(false);
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
   const [quickPreviewId, setQuickPreviewId] = useState<string | null>(null);
 
   const activeScenario = scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<'ALL' | ScenarioCategory, number> = {
+      ALL: scenarios.length,
+      MOTIVE: 0,
+      CORRECTIVE: 0,
+      SEQUENTIAL: 0
+    };
+    for (const sc of scenarios) {
+      counts[getScenarioCategory(sc)] += 1;
+    }
+    return counts;
+  }, [scenarios]);
+
+  const filteredScenarios = useMemo(() => {
+    return scenarios.filter(sc => {
+      if (categoryFilter !== 'ALL' && getScenarioCategory(sc) !== categoryFilter) return false;
+      if (onlyValidFilter) {
+        const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
+        if (hardFails > 0) return false;
+      }
+      return true;
+    });
+  }, [scenarios, categoryFilter, onlyValidFilter]);
 
   const {
     flatFlagsById,
@@ -232,6 +282,51 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
         </div>
       </div>
 
+      {/* Segmented Category Filter + Validity Toggle */}
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px]">
+          {(
+            [
+              { id: 'ALL', label: `همه (${categoryCounts.ALL})` },
+              { id: 'MOTIVE', label: `اصلی (${categoryCounts.MOTIVE})` },
+              { id: 'CORRECTIVE', label: `اصلاحی (${categoryCounts.CORRECTIVE})` },
+              { id: 'SEQUENTIAL', label: `توالی چندفازی (${categoryCounts.SEQUENTIAL})` }
+            ] as const
+          ).map(cat => (
+            <button
+              key={cat.id}
+              type="button"
+              data-testid={`studio-cat-${cat.id.toLowerCase()}`}
+              onClick={() => setCategoryFilter(cat.id)}
+              className={`py-1 px-1.5 rounded-md font-semibold whitespace-nowrap truncate transition-colors tabular-nums ${
+                categoryFilter === cat.id
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-slate-400">
+          <span className="font-mono tabular-nums">
+            نمایش {filteredScenarios.length} از {scenarios.length} سناریو
+          </span>
+          <button
+            type="button"
+            onClick={() => setOnlyValidFilter(v => !v)}
+            className={`px-2 py-0.5 rounded-md border text-[10.5px] font-medium transition-colors ${
+              onlyValidFilter
+                ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            فقط معتبرها
+          </button>
+        </div>
+      </div>
+
       {/* Scenario Cards (with Hover Quick Preview Tooltip, Validate & Attached Diagnostic Card) */}
       <div
         className="flex flex-col gap-2.5"
@@ -240,7 +335,12 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
           onHoverScenario?.(null);
         }}
       >
-        {scenarios.map((sc, scIdx) => {
+        {filteredScenarios.length === 0 && (
+          <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 text-center text-xs text-slate-400">
+            سناریویی در این دسته یافت نشد.
+          </div>
+        )}
+        {filteredScenarios.map((sc, scIdx) => {
           const isActive = sc.id === activeScenarioId;
           const scHardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
           const scSummary = validationReportsById[sc.id];
@@ -467,10 +567,38 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
 
                 {/* Per-Scenario Action buttons */}
                 <div className="flex items-center gap-1.5 flex-wrap shrink-0 self-end sm:self-center" onClick={e => e.stopPropagation()}>
+                  {onToggleOverlay && !isActive && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleOverlay(sc.id)}
+                      title={overlayScenarioIds.includes(sc.id) ? 'مخفی کردن خط مقایسه روی چارت' : 'نمایش هم‌زمان خط مقایسه روی چارت'}
+                      className={`p-1.5 rounded-lg border transition-colors ${
+                        overlayScenarioIds.includes(sc.id)
+                          ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {overlayScenarioIds.includes(sc.id) ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
+
+                  {onOpenConfirmationReport && (
+                    <button
+                      type="button"
+                      data-testid={`studio-scenario-report-${sc.id}`}
+                      onClick={() => onOpenConfirmationReport(sc.id)}
+                      title="مشاهده گزارش جامع تأییدیه امواج اختصاصی این سناریو"
+                      className="px-2 py-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap"
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      <span>گزارش</span>
+                    </button>
+                  )}
+
                   <button
                     onClick={() => handleValidate(sc)}
                     title="تأیید و ارزیابی مجزای این سناریو با RulesEngine"
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap ${
                       scValidatedValid === true
                         ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-200 hover:bg-emerald-600/40'
                         : scValidatedValid === false
@@ -513,6 +641,54 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Per-Scenario Analytical Layer Toggles */}
+              {onToggleScenarioOverlay && (isActive || Object.values(overlayFlagsByScenarioId[sc.id] || {}).some(Boolean)) && (
+                <div
+                  onClick={e => e.stopPropagation()}
+                  className="pt-2 border-t border-slate-800/70 flex items-center justify-between gap-1.5 flex-wrap"
+                >
+                  <span className="text-[10px] text-slate-400">لایه‌های اختصاصی:</span>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    {(
+                      [
+                        { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
+                        { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
+                        { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
+                        { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
+                        { key: 'expectedPath', label: 'مسیر', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
+                        { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
+                      ] as const
+                    ).map(item => {
+                      const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                      const isOn = Boolean(scFlags[item.key]);
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => onToggleScenarioOverlay(item.key, sc.id)}
+                          className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold transition-colors ${
+                            isOn
+                              ? item.activeCls
+                              : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                    {Object.values(overlayFlagsByScenarioId[sc.id] || {}).some(Boolean) && onResetScenarioOverlays && (
+                      <button
+                        type="button"
+                        onClick={() => onResetScenarioOverlays(sc.id)}
+                        className="px-1.5 py-0.5 rounded text-[9.5px] text-rose-300 hover:text-rose-200"
+                      >
+                        خاموش
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Per-Scenario Inline Diagnostic & Repair Card */}
               {scSummary && (

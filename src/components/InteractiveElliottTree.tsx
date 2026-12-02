@@ -38,7 +38,8 @@ import {
   Compass,
   ChevronsDownUp,
   ChevronsUpDown,
-  ArrowUpLeft
+  ArrowUpLeft,
+  ClipboardCheck
 } from 'lucide-react';
 
 export interface InteractiveElliottTreeProps {
@@ -49,6 +50,7 @@ export interface InteractiveElliottTreeProps {
   onHoverScenario?: (scenarioId: string | null) => void;
   onHoverLeg?: (legIndex: number | null, scenarioId: string) => void;
   onValidateScenario?: (node: ElliottTreeScenarioNode) => void;
+  onOpenConfirmationReport?: (node: ElliottTreeScenarioNode) => void;
   validationReportsById?: Record<string, ValidationSummary>;
   onCloseValidation?: (scenarioId: string) => void;
   onApplyPattern?: (pattern: WaveScenario['patternType'], scenarioId: string) => void;
@@ -328,6 +330,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   onHoverScenario,
   onHoverLeg,
   onValidateScenario,
+  onOpenConfirmationReport,
   validationReportsById = {},
   onCloseValidation,
   onApplyPattern,
@@ -496,6 +499,18 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+              {onOpenConfirmationReport && (
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-report-${node.scenarioId}`}
+                  onClick={() => onOpenConfirmationReport(node)}
+                  title="گزارش جامع تأییدیه امواج اختصاصی این سناریو"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700/80 bg-slate-900/90 hover:border-cyan-500/50 hover:text-cyan-300 text-slate-300 text-[10px] font-semibold transition-colors whitespace-nowrap"
+                >
+                  <ClipboardCheck className="w-3 h-3" />
+                  <span>گزارش</span>
+                </button>
+              )}
               {onValidateScenario && (
                 <button
                   type="button"

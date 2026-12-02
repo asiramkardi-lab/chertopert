@@ -374,7 +374,8 @@ export function validateCycleCandidate(
       candidate.direction,
       'ROOT',
       '',
-      candles
+      candles,
+      { skipUnifiedDetection: true, skipSequenceValidation: true }
     );
     const hardPass = val.rules.filter(r => r.type === 'HARD').every(r => r.passed);
     if (hardPass && val.validityScore >= 60) {
@@ -418,7 +419,8 @@ export function coarseWaveCount(
   bottomIdx: number = 0,
   maxDegree: number = 4,
   timeframe: string = '1D',
-  direction: WaveDirection = 'BULLISH'
+  direction: WaveDirection = 'BULLISH',
+  existingScenarios?: WaveScenario[]
 ): CoarseWaveCountResult {
   const safeStart = Math.max(0, Math.min(Math.max(0, candles.length - 1), bottomIdx));
   const slice = candles.slice(safeStart);
@@ -509,14 +511,17 @@ export function coarseWaveCount(
   });
 
   if (scenarioMap.size === 0) {
-    const fallbackScenarios = RulesEngine.generateCandidateScenarios(
-      candles,
-      timeframe,
-      degree,
-      safeStart,
-      'ROOT',
-      direction
-    );
+    const fallbackScenarios =
+      existingScenarios && existingScenarios.length > 0
+        ? existingScenarios
+        : RulesEngine.generateCandidateScenarios(
+            candles,
+            timeframe,
+            degree,
+            safeStart,
+            'ROOT',
+            direction
+          );
     fallbackScenarios.forEach((sc, idx) => {
       scenarioMap.set(sc.id || `fallback_${idx}`, { ...sc, isPrimary: idx === 0 });
     });
@@ -1064,7 +1069,8 @@ export class TopDownPipelineEngine {
       bottomEval.absoluteBottomIdx,
       specMaxDegree,
       timeframe,
-      scenario.direction
+      scenario.direction,
+      scenarios
     );
     const pivotWin = windowUsed;
     const detectedPivots = optimalPivots;

@@ -13,7 +13,9 @@ import {
   WaveDegree, 
   WaveRole,
   WaveVertex,
-  TimeframeBoundaryReport 
+  TimeframeBoundaryReport,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import { RulesEngine, ValidationSummary, isExcludedFlat, isInvalidTriangle } from '../engine/rulesEngine';
 import { ChartInteractionMode } from './ChartStudio';
@@ -132,6 +134,12 @@ interface SleekSidebarProps {
       leg: import('../engine/fractalTreeBuilder').ElliottTreeLegBranch
     ) => void;
   };
+  overlayScenarioIds?: string[];
+  onToggleOverlay?: (id: string) => void;
+  scenarioOverlayFlags?: ScenarioChartOverlayFlags;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
 }
 
 export const SleekSidebar: React.FC<SleekSidebarProps> = ({
@@ -162,12 +170,33 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   candlesByTf,
   marketType = 'CRYPTO',
   onPromoteDegree,
-  liveTreeContext
+  liveTreeContext,
+  overlayScenarioIds = [],
+  onToggleOverlay,
+  scenarioOverlayFlags = DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  overlayFlagsByScenarioId = {},
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays
 }) => {
   const [activeTab, setActiveTab] = useState<SidebarTab>('COPILOT');
   const [inspectorKind, setInspectorKind] = useState<'FLAT' | 'TRIANGLE' | 'COMPLEX'>('FLAT');
   const [targetsSubView, setTargetsSubView] = useState<'PRZ' | 'SESSION_18_19' | 'RADAR' | 'CONFLUENCE'>('PRZ');
-  const [showConfirmationReport, setShowConfirmationReport] = useState(false);
+  const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
+  const reportScenario = useMemo(() => {
+    if (!reportScenarioId) return null;
+    if (reportScenarioId === activeScenario.id) return activeScenario;
+    const direct = scenarios.find(s => s.id === reportScenarioId);
+    if (direct) return direct;
+    if (liveTreeContext) {
+      const rootHit = liveTreeContext.rootScenarios.find(s => s.id === reportScenarioId);
+      if (rootHit) return rootHit;
+      for (const list of Object.values(liveTreeContext.subScenariosByKey || {})) {
+        const subHit = list.find(s => s.id === reportScenarioId);
+        if (subHit) return subHit;
+      }
+    }
+    return activeScenario;
+  }, [reportScenarioId, activeScenario, scenarios, liveTreeContext]);
   const [exportFeedback, setExportFeedback] = useState<{
     json: string;
     approvedCount: number;
@@ -413,39 +442,90 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
       {/* Tab Body Content Area */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-4 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
         {/* Wave Confirmation Report Quick Action Strip */}
-        <div className="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2.5">
-          <div className="min-w-0 space-y-0.5">
-            <div className="text-[11px] font-semibold text-slate-200 truncate">
-              وضعیت تأییدیه موج‌شماری
+        <div className="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200 truncate">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: activeScenario.color }}
+                />
+                <span className="truncate">تأییدیه «{activeScenario.name.split('(')[0].trim()}»</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10.5px] font-mono tabular-nums text-slate-400">
+                <span
+                  className={
+                    quickConfirmationReport.confirmationStatus === 'CONFIRMED'
+                      ? 'text-emerald-300'
+                      : quickConfirmationReport.confirmationStatus === 'CONDITIONAL'
+                      ? 'text-amber-300'
+                      : 'text-rose-300'
+                  }
+                >
+                  {quickConfirmationReport.confirmationScore}٪
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{quickConfirmationReport.strengths.length} قوت</span>
+                <span aria-hidden="true">/</span>
+                <span>{quickConfirmationReport.weaknesses.length} ضعف</span>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 text-[10.5px] font-mono tabular-nums text-slate-400">
-              <span
-                className={
-                  quickConfirmationReport.confirmationStatus === 'CONFIRMED'
-                    ? 'text-emerald-300'
-                    : quickConfirmationReport.confirmationStatus === 'CONDITIONAL'
-                    ? 'text-amber-300'
-                    : 'text-rose-300'
-                }
-              >
-                {quickConfirmationReport.confirmationScore}٪
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{quickConfirmationReport.strengths.length} قوت</span>
-              <span aria-hidden="true">/</span>
-              <span>{quickConfirmationReport.weaknesses.length} ضعف</span>
-            </div>
+
+            <button
+              type="button"
+              data-testid="open-wave-confirmation-report-btn"
+              onClick={() => setReportScenarioId(activeScenario.id)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>گزارش تأییدیه</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            data-testid="open-wave-confirmation-report-btn"
-            onClick={() => setShowConfirmationReport(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
-          >
-            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>گزارش تأییدیه امواج</span>
-          </button>
+          {onToggleScenarioOverlay && (
+            <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                <span className="truncate">لایه‌های تحلیلی این سناریو (مجزا و پیش‌فرض خاموش)</span>
+                {Object.values(scenarioOverlayFlags).some(Boolean) && onResetScenarioOverlays && (
+                  <button
+                    type="button"
+                    onClick={() => onResetScenarioOverlays(activeScenario.id)}
+                    className="text-rose-300 hover:text-rose-200 font-semibold whitespace-nowrap shrink-0"
+                  >
+                    خاموش همه
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
+                    { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
+                    { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
+                    { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
+                    { key: 'expectedPath', label: 'مسیر پیش‌بینی', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
+                    { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
+                  ] as const
+                ).map(item => {
+                  const isOn = Boolean(scenarioOverlayFlags[item.key]);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => onToggleScenarioOverlay(item.key, activeScenario.id)}
+                      className={`flex items-center justify-center px-1.5 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
+                        isOn
+                          ? item.activeCls
+                          : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Real-Time Bahari Smart Rule & Invalidation Alert Widget */}
@@ -892,8 +972,10 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 parentWaveLabel={drillContext?.waveLabel || ''}
                 onSelectScenario={onSelectScenario}
                 onHoverScenario={onHoverScenario}
-                showPRZ={true}
-                showTMV={true}
+                showPRZ={Boolean(scenarioOverlayFlags.prz)}
+                onToggleShowPRZ={() => onToggleScenarioOverlay?.('prz', activeScenario.id)}
+                showTMV={Boolean(scenarioOverlayFlags.tmv)}
+                onToggleShowTMV={() => onToggleScenarioOverlay?.('tmv', activeScenario.id)}
               />
             )}
           </div>
@@ -909,6 +991,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               candles={candles}
               marketType={marketType}
               onPromoteDegree={onPromoteDegree}
+              onOpenConfirmationReport={scId => setReportScenarioId(scId)}
               liveTreeContext={
                 liveTreeContext
                   ? {
@@ -1106,6 +1189,12 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               candles={candles}
               parentRole={drillContext?.role || 'ROOT'}
               parentWaveLabel={drillContext?.waveLabel || ''}
+              overlayScenarioIds={overlayScenarioIds}
+              onToggleOverlay={onToggleOverlay}
+              overlayFlagsByScenarioId={overlayFlagsByScenarioId}
+              onToggleScenarioOverlay={onToggleScenarioOverlay}
+              onResetScenarioOverlays={onResetScenarioOverlays}
+              onOpenConfirmationReport={scId => setReportScenarioId(scId)}
             />
           </div>
         )}
@@ -1140,16 +1229,26 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         <span className="font-mono text-slate-400">موتور قطعی الیوت</span>
       </div>
 
-      <WaveConfirmationReportModal
-        isOpen={showConfirmationReport}
-        onClose={() => setShowConfirmationReport(false)}
-        scenario={activeScenario}
-        candles={candles}
-        parentRole={drillContext?.role || 'ROOT'}
-        parentWaveLabel={drillContext?.waveLabel || ''}
-        timeframe={activeTimeframe}
-        onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
-      />
+      {reportScenario && (
+        <WaveConfirmationReportModal
+          key={reportScenario.id}
+          isOpen={Boolean(reportScenarioId)}
+          onClose={() => setReportScenarioId(null)}
+          scenario={reportScenario}
+          scenarios={scenarios}
+          onSelectScenario={id => {
+            setReportScenarioId(id);
+            onSelectScenario(id);
+          }}
+          candles={candles}
+          parentRole={drillContext?.role || 'ROOT'}
+          parentWaveLabel={drillContext?.waveLabel || ''}
+          timeframe={reportScenario.timeframe || activeTimeframe}
+          onApplyPattern={(pattern, targetId) =>
+            onPatternChange(pattern, targetId || reportScenario.id)
+          }
+        />
+      )}
     </aside>
   );
 };

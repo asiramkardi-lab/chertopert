@@ -41,6 +41,7 @@ import {
   getPriceFormatForCandles,
   roundByPrecision
 } from '../engine/chartToolsEngine';
+import { ChartStudioTheme, DEFAULT_CHART_THEME, hexToRgba } from '../engine/chartTheme';
 
 export interface TradingViewCanvasBridge {
   isReady: () => boolean;
@@ -79,6 +80,7 @@ export interface TradingViewLightweightCanvasProps {
   showRSI: boolean;
   showMACD: boolean;
   lockNavigation?: boolean;
+  theme?: ChartStudioTheme;
   onViewportChange: () => void;
   onCrosshairChange?: (info: { candleIndex: number | null; price: number | null; x: number | null; y: number | null }) => void;
   onEngineAvailabilityChange?: (available: boolean) => void;
@@ -120,10 +122,12 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       showRSI,
       showMACD,
       lockNavigation = false,
+      theme = DEFAULT_CHART_THEME,
       onViewportChange,
       onCrosshairChange,
       onEngineAvailabilityChange
     } = props;
+    const activeTheme = theme || DEFAULT_CHART_THEME;
     const containerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const mainSeriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
@@ -191,7 +195,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         chart = createChart(el, {
           autoSize: true,
           layout: {
-            background: { type: ColorType.Solid, color: '#080d1a' },
+            background: { type: ColorType.Solid, color: activeTheme.priceAction.backgroundColor },
             textColor: '#94a3b8',
             fontFamily: "'JetBrains Mono', 'Vazirmatn', sans-serif",
             fontSize: isMobileInit ? 9.5 : isTabletInit ? 10.5 : 11,
@@ -202,21 +206,29 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             }
           },
           grid: {
-            vertLines: { color: 'rgba(30, 41, 59, 0.42)', style: LineStyle.Dotted },
-            horzLines: { color: 'rgba(30, 41, 59, 0.42)', style: LineStyle.Dotted }
+            vertLines: {
+              visible: activeTheme.priceAction.gridOpacity > 0.02,
+              color: hexToRgba(activeTheme.priceAction.gridColor, activeTheme.priceAction.gridOpacity),
+              style: LineStyle.Solid
+            },
+            horzLines: {
+              visible: activeTheme.priceAction.gridOpacity > 0.02,
+              color: hexToRgba(activeTheme.priceAction.gridColor, activeTheme.priceAction.gridOpacity),
+              style: LineStyle.Solid
+            }
           },
           crosshair: {
             mode: CrosshairMode.Magnet,
             vertLine: {
-              color: 'rgba(148, 163, 184, 0.55)',
+              color: 'rgba(148, 163, 184, 0.35)',
               width: 1,
-              style: LineStyle.Dashed,
+              style: LineStyle.Solid,
               labelBackgroundColor: '#1e293b'
             },
             horzLine: {
-              color: 'rgba(148, 163, 184, 0.55)',
+              color: 'rgba(148, 163, 184, 0.35)',
               width: 1,
-              style: LineStyle.Dashed,
+              style: LineStyle.Solid,
               labelBackgroundColor: '#1e293b'
             }
           },
@@ -411,6 +423,27 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       scheduleViewportSync();
     }, [scaleMode, invertScale, magnetMode, autoScale, timeframe, lockNavigation]);
 
+    // Sync graphical layout & grid theme options live
+    useEffect(() => {
+      const chart = chartRef.current;
+      if (!chart) return;
+      const gridVisible = activeTheme.priceAction.gridOpacity > 0.02;
+      const gridRgba = hexToRgba(activeTheme.priceAction.gridColor, activeTheme.priceAction.gridOpacity);
+      chart.applyOptions({
+        layout: {
+          background: { type: ColorType.Solid, color: activeTheme.priceAction.backgroundColor }
+        },
+        grid: {
+          vertLines: { visible: gridVisible, color: gridRgba, style: LineStyle.Solid },
+          horzLines: { visible: gridVisible, color: gridRgba, style: LineStyle.Solid }
+        }
+      });
+    }, [
+      activeTheme.priceAction.backgroundColor,
+      activeTheme.priceAction.gridColor,
+      activeTheme.priceAction.gridOpacity
+    ]);
+
     // Sync main price series & all technical indicators + sub-panes
     useEffect(() => {
       const chart = chartRef.current;
@@ -454,15 +487,29 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         minMove: dynFormat.minMove
       };
 
-      // 1. Main Price Series (Pane 0)
+      const pa = activeTheme.priceAction;
+      const bullRgba = hexToRgba(pa.bullCandleColor, pa.candleOpacity);
+      const bearRgba = hexToRgba(pa.bearCandleColor, pa.candleOpacity);
+      const wickUpRgba =
+        pa.wickMode === 'NEUTRAL'
+          ? hexToRgba(pa.neutralWickColor, pa.candleOpacity)
+          : bullRgba;
+      const wickDownRgba =
+        pa.wickMode === 'NEUTRAL'
+          ? hexToRgba(pa.neutralWickColor, pa.candleOpacity)
+          : bearRgba;
+      const lineRgba = hexToRgba(pa.lineColor, Math.min(1, pa.candleOpacity + 0.08));
+
+      // 1. Main Price Series (Pane 0) — priceLineVisible: false eliminates the horizontal dashed price line
       let mainSeries: ISeriesApi<SeriesType>;
       if (chartStyle === 'BARS') {
         const s = chart.addSeries(
           BarSeries,
           {
-            upColor: '#10b981',
-            downColor: '#f43f5e',
+            upColor: bullRgba,
+            downColor: bearRgba,
             thinBars: false,
+            priceLineVisible: false,
             priceFormat: tvPriceFormat
           },
           0
@@ -481,8 +528,9 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         const s = chart.addSeries(
           LineSeries,
           {
-            color: '#22d3ee',
+            color: lineRgba,
             lineWidth: 2,
+            priceLineVisible: false,
             crosshairMarkerVisible: true,
             crosshairMarkerRadius: 4,
             priceFormat: tvPriceFormat
@@ -500,10 +548,11 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         const s = chart.addSeries(
           AreaSeries,
           {
-            lineColor: '#22d3ee',
-            topColor: 'rgba(34, 211, 238, 0.32)',
-            bottomColor: 'rgba(34, 211, 238, 0.02)',
+            lineColor: lineRgba,
+            topColor: hexToRgba(pa.lineColor, 0.32 * pa.candleOpacity),
+            bottomColor: hexToRgba(pa.lineColor, 0.02 * pa.candleOpacity),
             lineWidth: 2,
+            priceLineVisible: false,
             priceFormat: tvPriceFormat
           },
           0
@@ -521,13 +570,14 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           BaselineSeries,
           {
             baseValue: { type: 'price', price: basePrice },
-            topLineColor: '#10b981',
-            topFillColor1: 'rgba(16, 185, 129, 0.28)',
-            topFillColor2: 'rgba(16, 185, 129, 0.03)',
-            bottomLineColor: '#f43f5e',
-            bottomFillColor1: 'rgba(244, 63, 94, 0.03)',
-            bottomFillColor2: 'rgba(244, 63, 94, 0.28)',
+            topLineColor: bullRgba,
+            topFillColor1: hexToRgba(pa.bullCandleColor, 0.28 * pa.candleOpacity),
+            topFillColor2: hexToRgba(pa.bullCandleColor, 0.03 * pa.candleOpacity),
+            bottomLineColor: bearRgba,
+            bottomFillColor1: hexToRgba(pa.bearCandleColor, 0.03 * pa.candleOpacity),
+            bottomFillColor2: hexToRgba(pa.bearCandleColor, 0.28 * pa.candleOpacity),
             lineWidth: 2,
+            priceLineVisible: false,
             priceFormat: tvPriceFormat
           },
           0
@@ -544,14 +594,15 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         const s = chart.addSeries(
           CandlestickSeries,
           {
-            upColor: isHollow ? 'transparent' : '#10b981',
-            downColor: '#f43f5e',
-            borderUpColor: '#10b981',
-            borderDownColor: '#f43f5e',
-            wickUpColor: '#10b981',
-            wickDownColor: '#f43f5e',
+            upColor: isHollow ? 'transparent' : bullRgba,
+            downColor: bearRgba,
+            borderUpColor: bullRgba,
+            borderDownColor: bearRgba,
+            wickUpColor: wickUpRgba,
+            wickDownColor: wickDownRgba,
             borderVisible: true,
             wickVisible: true,
+            priceLineVisible: false,
             priceFormat: tvPriceFormat
           },
           0
@@ -589,7 +640,10 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           displayCandles.map((c, idx) => ({
             time: utcTimes[idx],
             value: Math.max(0, c.volume || 0),
-            color: c.close >= c.open ? 'rgba(16, 185, 129, 0.34)' : 'rgba(244, 63, 94, 0.34)'
+            color:
+              c.close >= c.open
+                ? hexToRgba(pa.bullCandleColor, 0.34 * pa.candleOpacity)
+                : hexToRgba(pa.bearCandleColor, 0.34 * pa.candleOpacity)
           }))
         );
         indicatorSeriesRefs.current.push(volSeries as ISeriesApi<SeriesType>);
@@ -777,7 +831,13 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       showBB,
       showVWAP,
       showRSI,
-      showMACD
+      showMACD,
+      activeTheme.priceAction.bullCandleColor,
+      activeTheme.priceAction.bearCandleColor,
+      activeTheme.priceAction.wickMode,
+      activeTheme.priceAction.neutralWickColor,
+      activeTheme.priceAction.lineColor,
+      activeTheme.priceAction.candleOpacity
     ]);
 
     useImperativeHandle(

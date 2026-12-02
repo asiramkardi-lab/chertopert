@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { RulesEngine, generateWaveConfirmationReport } from '../src/engine/rulesEngine';
+import { RulesEngine, generateWaveConfirmationReport, getScenarioCategory } from '../src/engine/rulesEngine';
 import { buildCompleteElliottTree } from '../src/engine/fractalTreeBuilder';
 import { generateRealisticCandles } from '../src/data/sampleMarketData';
-import { Candle, PatternFamily, WaveScenario, WaveVertex } from '../src/types/elliott';
+import { Candle, DEFAULT_SCENARIO_OVERLAY_FLAGS, PatternFamily, WaveScenario, WaveVertex } from '../src/types/elliott';
 
 function buildWaveformCandles(
   waypoints: Array<{ idx: number; price: number }>,
@@ -216,5 +216,35 @@ describe('WaveConfirmationReport & Sequential Multi-Phase Scenarios', () => {
     expect(phase1Leg.role).toBe('MOTIVE');
     expect(phase2WaveALeg.role).toBe(phase2.patternType === 'ZIGZAG' ? 'MOTIVE' : 'CORRECTIVE');
     expect(phase2WaveBLeg.role).toBe('CORRECTIVE');
+  });
+
+  it('uses formal Elliott terminology without colloquial wording and classifies all 3 scenario categories', () => {
+    const candles = generateRealisticCandles('BTCUSDT', '1D', 90);
+    const candidates = RulesEngine.generateCandidateScenarios(candles, '1D', 'PRIMARY', 0, 'ROOT');
+
+    const colloquialRegex = /پشت[‌\s]*سر[‌\s]*هم/;
+    for (const candidate of candidates) {
+      expect(colloquialRegex.test(candidate.name)).toBe(false);
+      const report = RulesEngine.generateWaveConfirmationReport(candidate, { candles, timeframe: '1D' });
+      expect(colloquialRegex.test(report.summary)).toBe(false);
+      expect(report.strengths.some(s => colloquialRegex.test(s.title) || colloquialRegex.test(s.description))).toBe(false);
+      expect(report.weaknesses.some(w => colloquialRegex.test(w.title) || colloquialRegex.test(w.description))).toBe(false);
+    }
+
+    const categories = new Set(candidates.map(c => getScenarioCategory(c)));
+    expect(categories.has('MOTIVE')).toBe(true);
+    expect(categories.has('CORRECTIVE')).toBe(true);
+    expect(categories.has('SEQUENTIAL')).toBe(true);
+  });
+
+  it('initializes all per-scenario chart overlay flags to false by default', () => {
+    expect(DEFAULT_SCENARIO_OVERLAY_FLAGS).toEqual({
+      prz: false,
+      tmv: false,
+      fibLayers: false,
+      targets: false,
+      expectedPath: false,
+      patternGuides: false
+    });
   });
 });

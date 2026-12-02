@@ -6,8 +6,16 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Candle, WaveScenario, PatternFamily, WaveVertex } from '../types/elliott';
-import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA } from '../engine/rulesEngine';
+import {
+  Candle,
+  WaveScenario,
+  PatternFamily,
+  WaveVertex,
+  ScenarioCategory,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
+} from '../types/elliott';
+import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA, getScenarioCategory } from '../engine/rulesEngine';
 import { ChartInteractionMode } from './ChartStudio';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
 import { PatternValidator } from './PatternValidator';
@@ -55,10 +63,10 @@ interface WizardStep2ScenariosProps {
   stepTitle?: string;
   proceedLabel?: string;
   candles?: Candle[];
-  showPRZ?: boolean;
-  onToggleShowPRZ?: () => void;
-  showTMV?: boolean;
-  onToggleShowTMV?: () => void;
+  scenarioOverlayFlags?: ScenarioChartOverlayFlags;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
 }
 
 export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
@@ -83,15 +91,44 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   stepTitle,
   proceedLabel,
   candles = [],
-  showPRZ = true,
-  onToggleShowPRZ,
-  showTMV = true,
-  onToggleShowTMV
+  scenarioOverlayFlags = DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  overlayFlagsByScenarioId = {},
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays
 }) => {
   const [innerTab, setInnerTab] = useState<'LIST' | 'EDIT_VERTICES' | 'RULES'>('LIST');
+  const [categoryFilter, setCategoryFilter] = useState<'ALL' | ScenarioCategory>('ALL');
+  const [onlyValidFilter, setOnlyValidFilter] = useState<boolean>(false);
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
-  const [showConfirmationReport, setShowConfirmationReport] = useState(false);
+  const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
   const activeScenario = scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
+  const reportScenario = reportScenarioId
+    ? scenarios.find(s => s.id === reportScenarioId) || activeScenario
+    : null;
+
+  const categoryCounts = React.useMemo(() => {
+    const counts: Record<'ALL' | ScenarioCategory, number> = {
+      ALL: scenarios.length,
+      MOTIVE: 0,
+      CORRECTIVE: 0,
+      SEQUENTIAL: 0
+    };
+    for (const sc of scenarios) {
+      counts[getScenarioCategory(sc)] += 1;
+    }
+    return counts;
+  }, [scenarios]);
+
+  const filteredScenarios = React.useMemo(() => {
+    return scenarios.filter(sc => {
+      if (categoryFilter !== 'ALL' && getScenarioCategory(sc) !== categoryFilter) return false;
+      if (onlyValidFilter) {
+        const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
+        if (hardFails > 0) return false;
+      }
+      return true;
+    });
+  }, [scenarios, categoryFilter, onlyValidFilter]);
 
   const activeProjection = React.useMemo(() => {
     if (!activeScenario || activeScenario.vertices.length < 2) return null;
@@ -243,61 +280,72 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
           </button>
         </div>
 
-        {/* Independent Horizontal PRZ & Horizontal TMV Controls */}
-        {(onToggleShowPRZ || onToggleShowTMV) && (
+        {/* Per-Scenario Analytical Overlay Layers (ALL OFF by default) */}
+        {onToggleScenarioOverlay && activeScenario && (
           <div className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5">
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={onToggleShowPRZ}
-                className={`flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md border text-[10.5px] font-semibold transition-colors ${
-                  showPRZ
-                    ? 'bg-amber-500/15 border-amber-500/45 text-amber-200'
-                    : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <span className="flex items-center gap-1 min-w-0 truncate">
-                  <Target className="w-3 h-3 text-amber-400 shrink-0" />
-                  <span className="truncate">PRZ افقی</span>
-                </span>
-                <span className="text-[9.5px] font-mono shrink-0">{showPRZ ? 'روشن' : 'خاموش'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleShowTMV}
-                className={`flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-md border text-[10.5px] font-semibold transition-colors ${
-                  showTMV
-                    ? 'bg-sky-500/15 border-sky-500/45 text-sky-200'
-                    : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <span className="flex items-center gap-1 min-w-0 truncate">
-                  <Target className="w-3 h-3 text-sky-400 shrink-0" />
-                  <span className="truncate">TMV افقی</span>
-                </span>
-                <span className="text-[9.5px] font-mono shrink-0">{showTMV ? 'روشن' : 'خاموش'}</span>
-              </button>
+            <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: activeScenario.color }}
+                />
+                <span className="truncate">لایه‌های تحلیلی «{activeScenario.name.split('(')[0].trim()}»</span>
+              </span>
+              {Object.values(scenarioOverlayFlags).some(Boolean) && onResetScenarioOverlays && (
+                <button
+                  type="button"
+                  onClick={() => onResetScenarioOverlays(activeScenario.id)}
+                  className="text-rose-300 hover:text-rose-200 font-semibold whitespace-nowrap shrink-0"
+                >
+                  خاموش همه
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
+                  { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
+                  { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
+                  { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
+                  { key: 'expectedPath', label: 'مسیر پیش‌بینی', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
+                  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
+                ] as const
+              ).map(item => {
+                const isOn = Boolean(scenarioOverlayFlags[item.key]);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => onToggleScenarioOverlay(item.key, activeScenario.id)}
+                    className={`flex items-center justify-center px-1.5 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
+                      isOn
+                        ? item.activeCls
+                        : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
 
-            {activeProjection && (() => {
+            {activeProjection && (scenarioOverlayFlags.prz || scenarioOverlayFlags.tmv) && (() => {
               const primaryPrz = activeProjection.przZones.find(z => z.isPrimary) || activeProjection.przZones[0];
               const primaryTmv = activeProjection.tmvZones?.[0];
               if (!primaryPrz && !primaryTmv) return null;
               return (
                 <div className="flex items-center justify-between gap-2 px-1 text-[10px] font-mono tabular-nums text-slate-400">
-                  <span className="truncate text-amber-300/90">
-                    PRZ:{' '}
-                    {primaryPrz
-                      ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}`
-                      : '—'}
-                  </span>
-                  <span className="truncate text-sky-300/90">
-                    TMV:{' '}
-                    {primaryTmv
-                      ? `${primaryTmv.lowPrice.toLocaleString()}–${primaryTmv.highPrice.toLocaleString()}`
-                      : '—'}
-                  </span>
+                  {scenarioOverlayFlags.prz && (
+                    <span className="truncate text-amber-300/90">
+                      PRZ: {primaryPrz ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}` : '—'}
+                    </span>
+                  )}
+                  {scenarioOverlayFlags.tmv && (
+                    <span className="truncate text-sky-300/90">
+                      TMV: {primaryTmv ? `${primaryTmv.lowPrice.toLocaleString()}–${primaryTmv.highPrice.toLocaleString()}` : '—'}
+                    </span>
+                  )}
                 </div>
               );
             })()}
@@ -308,12 +356,12 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
           <button
             type="button"
             data-testid="wizard2-wave-confirmation-report-btn"
-            onClick={() => setShowConfirmationReport(true)}
+            onClick={() => setReportScenarioId(activeScenario.id)}
             className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-200 text-xs font-semibold transition-colors"
           >
             <span className="flex items-center gap-1.5 whitespace-nowrap">
               <ClipboardCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>گزارش تأییدیه امواج</span>
+              <span>گزارش تأییدیه این سناریو</span>
             </span>
             <span className="text-[10.5px] font-mono tabular-nums text-slate-300 shrink-0">
               {quickConfirmationReport.confirmationScore}٪ · {quickConfirmationReport.strengths.length} قوت / {quickConfirmationReport.weaknesses.length} ضعف
@@ -335,12 +383,60 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               <span>ترسیم سناریوی دلخواه از صفر</span>
             </button>
 
+            {/* Segmented Scenario Category Filter (All / Motive / Corrective / Sequential) */}
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10px]">
+                {(
+                  [
+                    { id: 'ALL', label: `همه (${categoryCounts.ALL})` },
+                    { id: 'MOTIVE', label: `اصلی (${categoryCounts.MOTIVE})` },
+                    { id: 'CORRECTIVE', label: `اصلاحی (${categoryCounts.CORRECTIVE})` },
+                    { id: 'SEQUENTIAL', label: `توالی (${categoryCounts.SEQUENTIAL})` }
+                  ] as const
+                ).map(cat => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    data-testid={`wizard2-cat-${cat.id.toLowerCase()}`}
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={`py-1 px-1 rounded-md font-semibold whitespace-nowrap truncate transition-colors tabular-nums ${
+                      categoryFilter === cat.id
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 px-0.5 text-[10.5px] text-slate-400">
+                <span className="font-mono tabular-nums">نمایش {filteredScenarios.length} از {scenarios.length}</span>
+                <button
+                  type="button"
+                  onClick={() => setOnlyValidFilter(v => !v)}
+                  className={`px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors ${
+                    onlyValidFilter
+                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  فقط معتبرها
+                </button>
+              </div>
+            </div>
+
             {/* Candidate Scenario Cards (Per-Scenario Validate + Inline Diagnostics) */}
             <div
               className="space-y-2.5"
               onMouseLeave={() => onHoverScenario?.(null)}
             >
-              {scenarios.map(sc => {
+              {filteredScenarios.length === 0 && (
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 text-center text-xs text-slate-400">
+                  سناریویی در این دسته یافت نشد.
+                </div>
+              )}
+              {filteredScenarios.map(sc => {
                 const isActive = sc.id === activeScenario?.id;
                 const isOverlay = overlayScenarioIds.includes(sc.id);
                 const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
@@ -421,7 +517,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                         </button>
                       </div>
 
-                      {/* Metrics & Per-Scenario Validate + Keep / Discard Actions */}
+                      {/* Metrics & Per-Scenario Validate + Report + Keep / Discard Actions */}
                       <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/80 text-[11px] gap-2 flex-wrap">
                         <div className="flex items-center gap-2 font-mono tabular-nums">
                           <span className={hardFails === 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
@@ -429,9 +525,30 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                           </span>
                           <span className="text-slate-600">·</span>
                           <span className="text-slate-400">{sc.vertices.length} نقطه</span>
+                          {onToggleScenarioOverlay && (() => {
+                            const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                            const activeCount = Object.values(scFlags).filter(Boolean).length;
+                            return activeCount > 0 ? (
+                              <>
+                                <span className="text-slate-600">·</span>
+                                <span className="text-cyan-300 font-semibold">{activeCount} لایه</span>
+                              </>
+                            ) : null;
+                          })()}
                         </div>
 
-                        <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            data-testid={`wizard2-scenario-report-${sc.id}`}
+                            onClick={() => setReportScenarioId(sc.id)}
+                            title="مشاهده گزارش جامع تأییدیه امواج اختصاصی این سناریو"
+                            className="flex items-center gap-1 px-2 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 text-[10.5px] font-semibold transition-colors whitespace-nowrap"
+                          >
+                            <ClipboardCheck className="w-3 h-3" />
+                            <span>گزارش</span>
+                          </button>
+
                           <button
                             onClick={() => handleValidateScenario(sc)}
                             title="تأیید و ارزیابی مجزای این سناریو با RulesEngine"
@@ -720,15 +837,23 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
         </button>
       </div>
 
-      {activeScenario && (
+      {reportScenario && (
         <WaveConfirmationReportModal
-          isOpen={showConfirmationReport}
-          onClose={() => setShowConfirmationReport(false)}
-          scenario={activeScenario}
+          key={reportScenario.id}
+          isOpen={Boolean(reportScenarioId)}
+          onClose={() => setReportScenarioId(null)}
+          scenario={reportScenario}
+          scenarios={scenarios}
+          onSelectScenario={id => {
+            setReportScenarioId(id);
+            onSelectScenario(id);
+          }}
           candles={candles}
           parentRole="ROOT"
           timeframe={highestTF}
-          onApplyPattern={pattern => onApplySuggestedAlternative(pattern, activeScenario.id)}
+          onApplyPattern={(pattern, targetId) =>
+            onApplySuggestedAlternative(pattern, targetId || reportScenario.id)
+          }
         />
       )}
     </div>

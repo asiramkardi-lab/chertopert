@@ -15,7 +15,9 @@ import {
   PatternFamily,
   FractalNode,
   DrillDownContext,
-  TimeframeBoundaryReport
+  TimeframeBoundaryReport,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import {
   MarketAssetConfig,
@@ -52,7 +54,15 @@ import { WizardStep2Scenarios } from './WizardStep2Scenarios';
 import { WizardStep3DrillDown } from './WizardStep3DrillDown';
 import { ElliottTreeLegBranch, ElliottTreeScenarioNode } from '../engine/fractalTreeBuilder';
 import { TargetProjectionBranchItem } from './TargetProjectionPanel';
-import { WizardAssetDraftPayload } from '../engine/draftStorage';
+import {
+  WizardAssetDraftPayload,
+  hydrateOverlayFlagsMapForScenarios,
+  persistScenarioOverlayFlags,
+  migrateOverlayFlagsAcrossScenarioRefresh,
+  normalizeOverlayFlags,
+  buildScopedScenarioIdKey,
+  resolveScenarioOverlayFlags
+} from '../engine/draftStorage';
 import { Check, Compass, Layers, GitBranch } from 'lucide-react';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
@@ -130,7 +140,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     () => initialDraft?.macroScenarios || []
   );
   const [activeMacroId, setActiveMacroId] = useState<string>(() => initialDraft?.activeMacroId || '');
-  const [overlayIds, setOverlayIds] = useState<string[]>(() => initialDraft?.overlayIds || []);
+  const [overlayIds, setOverlayIds] = useState<string[]>([]);
 
   // Step 3 recursive fractal state
   const [fractalTreeNodes, setFractalTreeNodes] = useState<FractalNode[]>(
@@ -150,8 +160,15 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   );
   const [hoveredWizardScenarioId, setHoveredWizardScenarioId] = useState<string | null>(null);
   const [highlightedLegIndex, setHighlightedLegIndex] = useState<number | null>(null);
-  const [showPRZ, setShowPRZ] = useState<boolean>(() => initialDraft?.showPRZ ?? true);
-  const [showTMV, setShowTMV] = useState<boolean>(() => initialDraft?.showTMV ?? true);
+  const [overlayFlagsByScenarioId, setOverlayFlagsByScenarioId] = useState<
+    Record<string, ScenarioChartOverlayFlags>
+  >(() =>
+    hydrateOverlayFlagsMapForScenarios(
+      initialDraft?.macroScenarios || [],
+      `wizard::${asset.id}::MACRO`,
+      initialDraft?.overlayFlagsByScenarioId
+    )
+  );
 
   const prevResetDepsRef = React.useRef({ assetId: asset.id, resetSignal });
   const savedDraftByAssetRef = React.useRef(savedDraftByAsset);
@@ -203,7 +220,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       setInteractionMode('EDIT');
       setMacroScenarios(nextDraft.macroScenarios);
       setActiveMacroId(nextDraft.activeMacroId);
-      setOverlayIds(nextDraft.overlayIds);
+      setOverlayIds([]);
       setFractalTreeNodes(nextDraft.fractalTreeNodes);
       setActiveRootNodeId(nextDraft.activeRootNodeId);
       setDrillStack(nextDraft.drillStack);
@@ -211,8 +228,14 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       setActiveSubIdByKey(nextDraft.activeSubIdByKey);
       setHoveredWizardScenarioId(null);
       setHighlightedLegIndex(null);
-      setShowPRZ(nextDraft.showPRZ);
-      setShowTMV(nextDraft.showTMV ?? true);
+      const nextMacroList = nextDraft.macroScenarios || [];
+      setOverlayFlagsByScenarioId(
+        hydrateOverlayFlagsMapForScenarios(
+          nextMacroList,
+          `wizard::${asset.id}::MACRO`,
+          nextDraft.overlayFlagsByScenarioId
+        )
+      );
       return;
     }
 
@@ -238,8 +261,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setActiveSubIdByKey({});
     setHoveredWizardScenarioId(null);
     setHighlightedLegIndex(null);
-    setShowPRZ(true);
-    setShowTMV(true);
+    setOverlayFlagsByScenarioId({});
   }, [asset.id, resetSignal, isLiveMarketData, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
 
   const onDraftChangeRef = React.useRef(onDraftChange);
@@ -262,8 +284,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       drillStack,
       subScenariosByKey,
       activeSubIdByKey,
-      showPRZ,
-      showTMV
+      overlayFlagsByScenarioId
     });
   }, [
     asset.id,
@@ -281,8 +302,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     drillStack,
     subScenariosByKey,
     activeSubIdByKey,
-    showPRZ,
-    showTMV
+    overlayFlagsByScenarioId
   ]);
 
   // Keep absoluteBottom aligned if user changes confirmedHighestTF in Step 1
@@ -319,17 +339,25 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       'ROOT',
       'BULLISH'
     );
+    const scopeKey = `wizard::${asset.id}::MACRO`;
+    const migrated = migrateOverlayFlagsAcrossScenarioRefresh(
+      macroScenarios,
+      generated,
+      overlayFlagsByScenarioId,
+      scopeKey
+    );
+    setOverlayFlagsByScenarioId(migrated);
     setMacroScenarios(generated);
     const primary = generated[0];
     if (primary) {
       setActiveMacroId(primary.id);
-      // Show top 2 distinct scenarios overlaid by default for rich visual comparison
-      setOverlayIds(generated.slice(0, 2).map(s => s.id));
     }
+    // Keep chart comparison overlays OFF by default until user explicitly toggles them via the Eye icon
+    setOverlayIds([]);
     setInteractionMode('EDIT');
     setIsInspectingLowerWindow(false);
     setStep(2);
-  }, [confirmedHighestTF, highestTfCandles, absoluteBottom.candleIndex]);
+  }, [asset.id, confirmedHighestTF, highestTfCandles, absoluteBottom.candleIndex, macroScenarios, overlayFlagsByScenarioId]);
 
   // Build Level 1 Fractal Tree and proceed Step 2 -> Step 3
   const handleProceedToStep3 = useCallback(() => {
@@ -542,7 +570,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         setSubScenariosByKey(prev => ({ ...prev, [key]: generated }));
         if (generated[0]) {
           setActiveSubIdByKey(prev => ({ ...prev, [key]: generated[0].id }));
-          setOverlayIds(prev => Array.from(new Set([...prev, ...generated.slice(0, 2).map(s => s.id)])));
         }
         syncChildrenInTree(parentNodeId, generated, drillCtx, nextStack);
 
@@ -828,6 +855,82 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     fractalTreeNodes,
     activeRootNodeId
   ]);
+
+  const wizardOverlayScopeKey = useMemo(() => {
+    return step === 3 && currentDrill ? `wizard::${asset.id}::${currentDrillKey}` : `wizard::${asset.id}::MACRO`;
+  }, [asset.id, step, currentDrill, currentDrillKey]);
+
+  const wizardOverlayPool = useMemo(() => {
+    if (step === 1) return [];
+    if (step === 3 && currentDrill) return activeSubScenarios;
+    return macroScenarios;
+  }, [step, currentDrill, activeSubScenarios, macroScenarios]);
+
+  useEffect(() => {
+    if (wizardOverlayPool.length === 0) return;
+    const hydrated = hydrateOverlayFlagsMapForScenarios(
+      wizardOverlayPool,
+      wizardOverlayScopeKey,
+      overlayFlagsByScenarioId
+    );
+    const hasMissing = wizardOverlayPool.some(sc => {
+      const scopedId = buildScopedScenarioIdKey(wizardOverlayScopeKey, sc.id);
+      const next = hydrated[scopedId];
+      const curr = overlayFlagsByScenarioId[scopedId];
+      return Boolean(next && !curr);
+    });
+    if (hasMissing) {
+      setOverlayFlagsByScenarioId(prev => ({ ...prev, ...hydrated }));
+    }
+  }, [wizardOverlayPool, wizardOverlayScopeKey, overlayFlagsByScenarioId]);
+
+  const activeScopeOverlayFlagsByScenarioId: Record<string, ScenarioChartOverlayFlags> = useMemo(() => {
+    const map: Record<string, ScenarioChartOverlayFlags> = {};
+    for (const sc of wizardOverlayPool) {
+      map[sc.id] = resolveScenarioOverlayFlags(overlayFlagsByScenarioId, wizardOverlayScopeKey, sc.id);
+    }
+    return map;
+  }, [wizardOverlayPool, overlayFlagsByScenarioId, wizardOverlayScopeKey]);
+
+  const activeScenarioOverlayFlags: ScenarioChartOverlayFlags = useMemo(() => {
+    return (
+      activeScopeOverlayFlagsByScenarioId[activeScenarioForChart.id] ||
+      resolveScenarioOverlayFlags(overlayFlagsByScenarioId, wizardOverlayScopeKey, activeScenarioForChart.id)
+    );
+  }, [activeScopeOverlayFlagsByScenarioId, overlayFlagsByScenarioId, wizardOverlayScopeKey, activeScenarioForChart.id]);
+
+  const handleToggleScenarioOverlay = useCallback(
+    (layer: keyof ScenarioChartOverlayFlags, targetId?: string) => {
+      const id = targetId || activeScenarioForChart.id;
+      if (!id) return;
+      const scopedId = buildScopedScenarioIdKey(wizardOverlayScopeKey, id);
+      setOverlayFlagsByScenarioId(prev => {
+        const curr = prev[scopedId] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+        const nextFlags: ScenarioChartOverlayFlags = { ...curr, [layer]: !curr[layer] };
+        persistScenarioOverlayFlags(id, nextFlags, wizardOverlayPool, wizardOverlayScopeKey);
+        return {
+          ...prev,
+          [scopedId]: nextFlags
+        };
+      });
+    },
+    [activeScenarioForChart.id, wizardOverlayPool, wizardOverlayScopeKey]
+  );
+
+  const handleResetScenarioOverlays = useCallback(
+    (targetId?: string) => {
+      const id = targetId || activeScenarioForChart.id;
+      if (!id) return;
+      const scopedId = buildScopedScenarioIdKey(wizardOverlayScopeKey, id);
+      const resetFlags = { ...DEFAULT_SCENARIO_OVERLAY_FLAGS };
+      persistScenarioOverlayFlags(id, resetFlags, wizardOverlayPool, wizardOverlayScopeKey);
+      setOverlayFlagsByScenarioId(prev => ({
+        ...prev,
+        [scopedId]: resetFlags
+      }));
+    },
+    [activeScenarioForChart.id, wizardOverlayPool, wizardOverlayScopeKey]
+  );
 
   const overlayScenariosForChart: WaveScenario[] = useMemo(() => {
     if (step === 1) return [];
@@ -1255,7 +1358,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       }));
       setActiveSubIdByKey(prev => ({ ...prev, [currentDrillKey]: newId }));
     }
-    setOverlayIds(prev => [...prev, newId]);
     setInteractionMode('DRAW_SCRATCH');
   };
 
@@ -1477,10 +1579,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             parentRole={step === 3 && currentDrill ? currentDrill.role : 'ROOT'}
             parentWaveLabel={step === 3 && currentDrill ? currentDrill.waveLabel : ''}
             onValidateActiveScenario={handleValidateWizardScenario}
-            showPRZ={showPRZ}
-            onToggleShowPRZ={() => setShowPRZ(p => !p)}
-            showTMV={showTMV}
-            onToggleShowTMV={() => setShowTMV(p => !p)}
+            scenarioOverlayFlags={activeScenarioOverlayFlags}
+            onToggleScenarioOverlay={handleToggleScenarioOverlay}
+            onResetScenarioOverlays={handleResetScenarioOverlays}
             hideZoneControls={step === 1}
             highlightedLegIndex={highlightedLegIndex}
             drillTrail={
@@ -1590,10 +1691,10 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               onValidateScenario={handleValidateWizardScenario}
               onHoverScenario={setHoveredWizardScenarioId}
               candles={activeChartCandles}
-              showPRZ={showPRZ}
-              onToggleShowPRZ={() => setShowPRZ(p => !p)}
-              showTMV={showTMV}
-              onToggleShowTMV={() => setShowTMV(p => !p)}
+              scenarioOverlayFlags={activeScenarioOverlayFlags}
+              overlayFlagsByScenarioId={activeScopeOverlayFlagsByScenarioId}
+              onToggleScenarioOverlay={handleToggleScenarioOverlay}
+              onResetScenarioOverlays={handleResetScenarioOverlays}
             />
           )}
 
@@ -1676,10 +1777,10 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               candles={activeChartCandles}
               candlesByTf={dataByTf}
               marketType={asset.marketType}
-              showPRZ={showPRZ}
-              onToggleShowPRZ={() => setShowPRZ(p => !p)}
-              showTMV={showTMV}
-              onToggleShowTMV={() => setShowTMV(p => !p)}
+              scenarioOverlayFlags={activeScenarioOverlayFlags}
+              overlayFlagsByScenarioId={activeScopeOverlayFlagsByScenarioId}
+              onToggleScenarioOverlay={handleToggleScenarioOverlay}
+              onResetScenarioOverlays={handleResetScenarioOverlays}
             />
           )}
         </aside>

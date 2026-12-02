@@ -12,7 +12,9 @@ import {
   DrillDownContext,
   WaveScenario,
   PatternFamily,
-  WaveVertex
+  WaveVertex,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA, inferWaveRole } from '../engine/rulesEngine';
 import { filterPatternsForRole } from '../engine/fractalSyncEngine';
@@ -104,10 +106,10 @@ interface WizardStep3DrillDownProps {
   candles?: Candle[];
   candlesByTf?: Record<string, Candle[]>;
   marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
-  showPRZ?: boolean;
-  onToggleShowPRZ?: () => void;
-  showTMV?: boolean;
-  onToggleShowTMV?: () => void;
+  scenarioOverlayFlags?: ScenarioChartOverlayFlags;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
 }
 
 export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
@@ -148,19 +150,34 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   candles = [],
   candlesByTf,
   marketType = 'CRYPTO',
-  showPRZ = true,
-  onToggleShowPRZ,
-  showTMV = true,
-  onToggleShowTMV
+  scenarioOverlayFlags = DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  overlayFlagsByScenarioId = {},
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays
 }) => {
   const [subTab, setSubTab] = useState<'SCENARIOS' | 'LEGS' | 'TARGETS' | 'EDIT' | 'RULES'>('SCENARIOS');
   const [targetsViewMode, setTargetsViewMode] = useState<'ANGLE_RADAR' | 'PRZ_TMV' | 'SESSION_18_19'>('ANGLE_RADAR');
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
   const [expandedNodeIds, setExpandedNodeIds] = useState<Record<string, boolean>>({});
   const [showFullForestInDrill, setShowFullForestInDrill] = useState<boolean>(false);
-  const [showConfirmationReport, setShowConfirmationReport] = useState<boolean>(false);
+  const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
 
   const currentDrill = drillStack.length > 0 ? drillStack[drillStack.length - 1] : null;
+  const levelScenariosPool = useMemo(
+    () => (currentDrill ? activeSubScenarios : rootScenarios),
+    [currentDrill, activeSubScenarios, rootScenarios]
+  );
+  const reportScenario = useMemo(() => {
+    if (!reportScenarioId) return null;
+    if (reportScenarioId === activeLevelScenario.id) return activeLevelScenario;
+    const direct = levelScenariosPool.find(s => s.id === reportScenarioId);
+    if (direct) return direct;
+    for (const list of Object.values(subScenariosByKey)) {
+      const found = list.find(s => s.id === reportScenarioId);
+      if (found) return found;
+    }
+    return rootScenarios.find(s => s.id === reportScenarioId) || activeLevelScenario;
+  }, [reportScenarioId, activeLevelScenario, levelScenariosPool, subScenariosByKey, rootScenarios]);
 
   useEffect(() => {
     if (currentDrill?.nodeId) {
@@ -745,40 +762,55 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
           </div>
         )}
 
-        {/* Independent Horizontal PRZ & Horizontal TMV Controls */}
-        {(onToggleShowPRZ || onToggleShowTMV) && (
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleShowPRZ}
-              className={`flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg border text-[10.5px] font-semibold transition-colors ${
-                showPRZ
-                  ? 'bg-amber-500/15 border-amber-500/45 text-amber-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              <span className="flex items-center gap-1 min-w-0 truncate">
-                {showPRZ ? <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
-                <span className="truncate">PRZ افقی</span>
+        {/* Per-Scenario Analytical Overlay Layers (ALL OFF by default) */}
+        {onToggleScenarioOverlay && activeLevelScenario && (
+          <div className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: activeLevelScenario.color }}
+                />
+                <span className="truncate">لایه‌های تحلیلی «{activeLevelScenario.name.split('(')[0].trim()}»</span>
               </span>
-              <span className="font-mono text-[9.5px] shrink-0">{showPRZ ? 'نمایش' : 'مخفی'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleShowTMV}
-              className={`flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg border text-[10.5px] font-semibold transition-colors ${
-                showTMV
-                  ? 'bg-sky-500/15 border-sky-500/45 text-sky-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              <span className="flex items-center gap-1 min-w-0 truncate">
-                {showTMV ? <Eye className="w-3.5 h-3.5 text-sky-400 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
-                <span className="truncate">TMV افقی</span>
-              </span>
-              <span className="font-mono text-[9.5px] shrink-0">{showTMV ? 'نمایش' : 'مخفی'}</span>
-            </button>
+              {Object.values(scenarioOverlayFlags).some(Boolean) && onResetScenarioOverlays && (
+                <button
+                  type="button"
+                  onClick={() => onResetScenarioOverlays(activeLevelScenario.id)}
+                  className="text-rose-300 hover:text-rose-200 font-semibold whitespace-nowrap shrink-0"
+                >
+                  خاموش همه
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
+                  { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
+                  { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
+                  { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
+                  { key: 'expectedPath', label: 'مسیر پیش‌بینی', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
+                  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
+                ] as const
+              ).map(item => {
+                const isOn = Boolean(scenarioOverlayFlags[item.key]);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => onToggleScenarioOverlay(item.key, activeLevelScenario.id)}
+                    className={`flex items-center justify-center px-1.5 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
+                      isOn
+                        ? item.activeCls
+                        : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -786,12 +818,12 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
           <button
             type="button"
             data-testid="wizard3-wave-confirmation-report-btn"
-            onClick={() => setShowConfirmationReport(true)}
+            onClick={() => setReportScenarioId(activeLevelScenario.id)}
             className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-200 text-xs font-semibold transition-colors"
           >
             <span className="flex items-center gap-1.5 whitespace-nowrap">
               <ClipboardCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>گزارش تأییدیه امواج</span>
+              <span>گزارش تأییدیه این سناریو</span>
             </span>
             <span className="text-[10.5px] font-mono tabular-nums text-slate-300 shrink-0">
               تحلیل نقاط قوت و ضعف
@@ -903,6 +935,10 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               onHoverScenario={onHoverScenario}
               onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
               onValidateScenario={handleValidateTreeNode}
+              onOpenConfirmationReport={node => {
+                handleTreeSelectNode(node);
+                setReportScenarioId(node.scenarioId);
+              }}
               validationReportsById={validationReportsById}
               onCloseValidation={scId =>
                 setValidationReportsById(prev => {
@@ -957,6 +993,10 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 onHoverScenario={onHoverScenario}
                 onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
                 onValidateScenario={handleValidateTreeNode}
+                onOpenConfirmationReport={node => {
+                  handleTreeSelectNode(node);
+                  setReportScenarioId(node.scenarioId);
+                }}
                 validationReportsById={validationReportsById}
                 onCloseValidation={scId =>
                   setValidationReportsById(prev => {
@@ -1086,9 +1126,25 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                         }`}
                       >
                         اعتبار {sc.validityScore}% · {sc.vertices.length} نقطه
+                        {onToggleScenarioOverlay && (() => {
+                          const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                          const activeCount = Object.values(scFlags).filter(Boolean).length;
+                          return activeCount > 0 ? ` · ${activeCount} لایه` : '';
+                        })()}
                       </span>
 
-                      <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
+                      <div className="flex items-center gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          data-testid={`wizard3-sub-report-${sc.id}`}
+                          onClick={() => setReportScenarioId(sc.id)}
+                          title="مشاهده گزارش جامع تأییدیه امواج اختصاصی این زیرسناریو"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 text-[10.5px] font-semibold transition-colors whitespace-nowrap"
+                        >
+                          <ClipboardCheck className="w-3 h-3" />
+                          <span>گزارش</span>
+                        </button>
+
                         <button
                           onClick={() => handleValidateScenario(sc)}
                           title="تأیید و ارزیابی مجزای این زیرسناریو"
@@ -1345,10 +1401,10 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   }
                 }}
                 onHoverScenario={onHoverScenario}
-                showPRZ={showPRZ}
-                onToggleShowPRZ={onToggleShowPRZ}
-                showTMV={showTMV}
-                onToggleShowTMV={onToggleShowTMV}
+                showPRZ={Boolean(scenarioOverlayFlags?.prz)}
+                onToggleShowPRZ={() => onToggleScenarioOverlay?.('prz', activeLevelScenario.id)}
+                showTMV={Boolean(scenarioOverlayFlags?.tmv)}
+                onToggleShowTMV={() => onToggleScenarioOverlay?.('tmv', activeLevelScenario.id)}
               />
             ) : (
               <BahariSession1819Panel
@@ -1595,16 +1651,35 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         )}
       </div>
 
-      {activeLevelScenario && (
+      {reportScenario && (
         <WaveConfirmationReportModal
-          isOpen={showConfirmationReport}
-          onClose={() => setShowConfirmationReport(false)}
-          scenario={activeLevelScenario}
+          key={reportScenario.id}
+          isOpen={Boolean(reportScenarioId)}
+          onClose={() => setReportScenarioId(null)}
+          scenario={reportScenario}
+          scenarios={levelScenariosPool}
+          onSelectScenario={id => {
+            setReportScenarioId(id);
+            if (currentDrill) {
+              onSelectSubScenario(id);
+            } else {
+              const matchedNode = fractalTreeNodes.find(n => n.scenarioId === id);
+              if (matchedNode) onSelectRootNode(matchedNode.id);
+              else onSelectRootScenario?.(id);
+            }
+          }}
           candles={candles}
           parentRole={currentDrill?.role || 'ROOT'}
           parentWaveLabel={currentDrill?.waveLabel || ''}
-          timeframe={currentDrill?.targetTimeframe || fractalTreeNodes[0]?.timeframe || confirmedLowestTF}
-          onApplyPattern={pattern => onPatternChange(pattern, activeLevelScenario.id)}
+          timeframe={
+            reportScenario.timeframe ||
+            currentDrill?.targetTimeframe ||
+            fractalTreeNodes[0]?.timeframe ||
+            confirmedLowestTF
+          }
+          onApplyPattern={(pattern, targetId) =>
+            onPatternChange(pattern, targetId || reportScenario.id)
+          }
         />
       )}
     </div>

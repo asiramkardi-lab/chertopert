@@ -32,7 +32,8 @@ import {
   ComplexAnalysisOptions,
   ComplexPatternReport,
   MarketTerminalScenarioWarning,
-  SequentialWavePhaseDescriptor
+  SequentialWavePhaseDescriptor,
+  ScenarioCategory
 } from '../types/elliott';
 import { PivotDetector, getPivotWindowForTimeframe } from './pivotDetector';
 import {
@@ -238,6 +239,30 @@ export function inferWaveRole(
     }
   }
   if (['2', '4', 'B', 'X', 'XX', 'D', 'W', 'Y', 'Z', 'E'].includes(clean)) return 'CORRECTIVE';
+  return 'MOTIVE';
+}
+
+export function getScenarioCategory(sc: WaveScenario): ScenarioCategory {
+  if (sc.metadata?.scenarioCategory) return sc.metadata.scenarioCategory;
+  if (
+    sc.metadata?.sequenceKind ||
+    (sc.metadata?.sequencePhases && sc.metadata.sequencePhases.length >= 2)
+  ) {
+    return 'SEQUENTIAL';
+  }
+  if (
+    [
+      'ZIGZAG',
+      'FLAT_REGULAR',
+      'FLAT_EXPANDED',
+      'FLAT_RUNNING',
+      'TRIANGLE_CONVERGING',
+      'TRIANGLE_EXPANDING',
+      'COMPLEX_COMBINATION'
+    ].includes(sc.patternType)
+  ) {
+    return 'CORRECTIVE';
+  }
   return 'MOTIVE';
 }
 
@@ -2751,7 +2776,7 @@ export class RulesEngine {
       mergedRules.push({
         ruleId: 'SEQUENTIAL_PHASE_TRANSITION',
         name: 'Sequential Multi-Phase Wave Transition',
-        nameFa: 'پیوستگی و تغییر فاز موج‌های متوالی (اصلی و اصلاحی پشت سر هم)',
+        nameFa: 'پیوستگی و تغییر فاز در توالی موج‌های متوالی (پیشرو و اصلاحی)',
         type: 'STRUCTURE',
         passed: handoffOk,
         score: handoffOk ? 100 : 40,
@@ -3085,11 +3110,22 @@ export class RulesEngine {
     let w5TermSignalStrength: 'STRONG_SELL' | 'STRONG_BUY' | 'WEAK' | 'NONE' = 'NONE';
 
     if (isCorrectivePattern) {
+      if (vertices.length >= 2 && len1 <= 0) {
+        rules.push({
+          ruleId: 'CORRECTIVE_WAVE_A_DIRECTION',
+          name: 'Corrective Wave A Initial Direction Integrity',
+          nameFa: 'هم‌جهت بودن گام اول اصلاح (موج A) با جهت ساختار اصلاحی',
+          type: 'HARD',
+          passed: false,
+          score: 0,
+          conceptId: 'C22',
+          messageFa: `موج اول اصلاح (${vertices[0].label}→${vertices[1].label}) برخلاف جهت ${isBull ? 'صعودی' : 'نزولی'} الگو حرکت کرده است.`
+        });
+      }
       // Corrective pattern validations (C22, C23, C24, C26)
-      if (pattern === 'ZIGZAG' && vertices.length >= 4 && len1 > 0) {
+      if (pattern === 'ZIGZAG' && vertices.length >= 3 && len1 > 0) {
         const zzB = evaluateZigzagWaveB(len1, retrace2);
         const bRatio = zzB.ratio;
-        const cCoversB = isBull ? p3 >= p1 - 1e-6 : p3 <= p1 + 1e-6;
         rules.push({
           ruleId: 'ZIGZAG_B_RETRACE',
           name: 'Zigzag Wave B < 100% Wave A',
@@ -3101,94 +3137,98 @@ export class RulesEngine {
           messageFa: `اصلاح موج B برابر ${(bRatio * 100).toFixed(1)}٪ موج A است.`,
           canBeSolvedByAlternate: !zzB.passed ? 'FLAT_EXPANDED' : undefined
         });
-        rules.push({
-          ruleId: 'ZIGZAG_C_COVERS_B',
-          name: 'Zigzag Wave C Covers Wave B',
-          nameFa: 'موج C در زیگزاگ باید ۱۰۰٪ موج B را پوشش دهد',
-          type: 'HARD',
-          passed: cCoversB,
-          score: cCoversB ? 100 : 0,
-          conceptId: 'C22',
-          messageFa: cCoversB
-            ? 'موج C از انتهای موج A عبور کرده و موج B را کاملاً پوشش داده است.'
-            : 'موج C هنوز از انتهای موج A عبور نکرده (زیگزاگ ناقص یا فلت ناقص C محتمل است).'
-        });
-        const bPctOfA = len1 > 0 ? (retrace2 / len1) * 100 : 0;
-        rules.push({
-          ruleId: 'IDEAL_CORRECTIVE_COVERAGE',
-          name: 'Ideal Corrective Wave B 100% Coverage Feature (2.9)',
-          nameFa: 'ویژگی ایده‌آل (نه قانون): پوشش ۱۰۰٪ موج B توسط موج C',
-          type: 'SOFT',
-          passed: cCoversB && bPctOfA <= 100.1,
-          score: cCoversB && bPctOfA <= 100.1 ? 100 : 75,
-          conceptId: 'C22',
-          messageFa: !cCoversB
-            ? 'ویژگی ایده‌آل برقرار نیست: موج B به‌طور کامل توسط موج C پوشش داده نشده (حالت غیرایده‌آل / فلت ناقص C محتمل است).'
-            : bPctOfA > 100.1
-            ? 'ویژگی ایده‌آل نقض شده (فلت نامنظم): موج B بیش از ۱۰۰٪ موج A اصلاح کرده است.'
-            : 'موج اصلاحی B به‌طور کامل توسط موج C پوشش داده شده (ویژگی ایده‌آل برقرار است).'
-        });
-        const cLen = Math.abs(p3 - p2);
-        const cProjPctOfA = len1 > 0 ? (cLen / len1) * 100 : 0;
-        const zzSubtype =
-          cProjPctOfA < 61.8 - 1e-4
-            ? 'INVALID_PROBABLE_FLAT'
-            : cProjPctOfA < 100 - 1e-4
-            ? 'TRUNCATED'
-            : cProjPctOfA <= 161.8 + 1e-4
-            ? 'NORMAL'
-            : 'EXTENDED';
-        rules.push({
-          ruleId: 'ZIGZAG_C_PROJECTION_TYPE',
-          name: 'Zigzag Naming by Wave C Projection (Session 10.2.8)',
-          nameFa: 'نام‌گذاری زیگزاگ بر اساس فیبوناچی پروجکشن موج C به A',
-          type: zzSubtype === 'INVALID_PROBABLE_FLAT' ? 'HARD' : 'STRUCTURE',
-          passed: zzSubtype !== 'INVALID_PROBABLE_FLAT',
-          score: zzSubtype === 'INVALID_PROBABLE_FLAT' ? 0 : zzSubtype === 'TRUNCATED' ? 82 : 100,
-          conceptId: 'C22',
-          messageFa:
-            zzSubtype === 'INVALID_PROBABLE_FLAT'
-              ? `پروجکشن موج C برابر ${cProjPctOfA.toFixed(1)}٪ (< ۶۱.۸٪ موج A) است — زیگزاگ نامعتبر (احتمالاً فلت).`
-              : zzSubtype === 'TRUNCATED'
-              ? `زیگزاگ کوتاه‌شده (Truncated): موج C برابر ${cProjPctOfA.toFixed(1)}٪ موج A (بین ۶۱.۸٪ تا ۱۰۰٪).`
-              : zzSubtype === 'NORMAL'
-              ? `زیگزاگ معمولی (Normal): موج C برابر ${cProjPctOfA.toFixed(1)}٪ موج A (بین ۱۰۰٪ تا ۱۶۱.۸٪).`
-              : `زیگزاگ کشیده (Extended): موج C برابر ${cProjPctOfA.toFixed(1)}٪ (> ۱۶۱.۸٪ موج A).`,
-          canBeSolvedByAlternate: zzSubtype === 'INVALID_PROBABLE_FLAT' ? 'FLAT_REGULAR' : undefined
-        });
 
-        // Bahari Fibonacci Ratio Scoring for Zigzag (B in 38.2%-61.8% A; C near 61.8% / 100% / 161.8% A)
-        const bRatioFib = len1 > 0 ? retrace2 / len1 : 0;
-        const cRatioFib = len1 > 0 ? cLen / len1 : 0;
-        const bFibScore =
-          bRatioFib >= 0.382 && bRatioFib <= 0.618
-            ? 100
-            : bRatioFib >= 0.236 && bRatioFib <= 0.786
-            ? 86
-            : bRatioFib > 0 && bRatioFib < 1.0
-            ? 68
-            : 0;
-        const zzFibTargets = [0.618, 1.0, 1.272, 1.618, 2.618];
-        const minCFibDist = Math.min(...zzFibTargets.map(t => Math.abs(cRatioFib - t)));
-        const cFibScore =
-          cRatioFib < 0.618 - 1e-4
-            ? 38
-            : minCFibDist <= 0.12
-            ? 100
-            : minCFibDist <= 0.24
-            ? 88
-            : 72;
-        const zzFibCombined = Math.round(bFibScore * 0.5 + cFibScore * 0.5);
-        rules.push({
-          ruleId: 'FIB_ZIGZAG_BC_RATIO',
-          name: 'Bahari Zigzag Fibonacci Proportions (B Retrace & C/A Extension)',
-          nameFa: 'تناسب فیبوناچی زیگزاگ بهاری (اصلاح B و پروجکشن C نسبت به A)',
-          type: 'FIBONACCI',
-          passed: bRatioFib < 1.0 && cRatioFib >= 0.618 && zzFibCombined >= 70,
-          score: zzFibCombined,
-          conceptId: 'C22',
-          messageFa: `اصلاح موج B برابر ${(bRatioFib * 100).toFixed(1)}٪ موج A (ناحیه طلایی بهاری: ۳۸.۲–۶۱.۸٪) و نسبت موج C به A برابر ${(cRatioFib * 100).toFixed(1)}٪ (تارگت‌های ۶۱.۸ / ۱۰۰ / ۱۶۱.۸٪) است.`
-        });
+        if (vertices.length >= 4) {
+          const cCoversB = isBull ? p3 >= p1 - 1e-6 : p3 <= p1 + 1e-6;
+          rules.push({
+            ruleId: 'ZIGZAG_C_COVERS_B',
+            name: 'Zigzag Wave C Covers Wave B',
+            nameFa: 'موج C در زیگزاگ باید ۱۰۰٪ موج B را پوشش دهد',
+            type: 'HARD',
+            passed: cCoversB,
+            score: cCoversB ? 100 : 0,
+            conceptId: 'C22',
+            messageFa: cCoversB
+              ? 'موج C از انتهای موج A عبور کرده و موج B را کاملاً پوشش داده است.'
+              : 'موج C هنوز از انتهای موج A عبور نکرده (زیگزاگ ناقص یا فلت ناقص C محتمل است).'
+          });
+          const bPctOfA = len1 > 0 ? (retrace2 / len1) * 100 : 0;
+          rules.push({
+            ruleId: 'IDEAL_CORRECTIVE_COVERAGE',
+            name: 'Ideal Corrective Wave B 100% Coverage Feature (2.9)',
+            nameFa: 'ویژگی ایده‌آل (نه قانون): پوشش ۱۰۰٪ موج B توسط موج C',
+            type: 'SOFT',
+            passed: cCoversB && bPctOfA <= 100.1,
+            score: cCoversB && bPctOfA <= 100.1 ? 100 : 75,
+            conceptId: 'C22',
+            messageFa: !cCoversB
+              ? 'ویژگی ایده‌آل برقرار نیست: موج B به‌طور کامل توسط موج C پوشش داده نشده (حالت غیرایده‌آل / فلت ناقص C محتمل است).'
+              : bPctOfA > 100.1
+              ? 'ویژگی ایده‌آل نقض شده (فلت نامنظم): موج B بیش از ۱۰۰٪ موج A اصلاح کرده است.'
+              : 'موج اصلاحی B به‌طور کامل توسط موج C پوشش داده شده (ویژگی ایده‌آل برقرار است).'
+          });
+          const cLen = Math.abs(p3 - p2);
+          const cProjPctOfA = len1 > 0 ? (cLen / len1) * 100 : 0;
+          const zzSubtype =
+            cProjPctOfA < 61.8 - 1e-4
+              ? 'INVALID_PROBABLE_FLAT'
+              : cProjPctOfA < 100 - 1e-4
+              ? 'TRUNCATED'
+              : cProjPctOfA <= 161.8 + 1e-4
+              ? 'NORMAL'
+              : 'EXTENDED';
+          rules.push({
+            ruleId: 'ZIGZAG_C_PROJECTION_TYPE',
+            name: 'Zigzag Naming by Wave C Projection (Session 10.2.8)',
+            nameFa: 'نام‌گذاری زیگزاگ بر اساس فیبوناچی پروجکشن موج C به A',
+            type: zzSubtype === 'INVALID_PROBABLE_FLAT' ? 'HARD' : 'STRUCTURE',
+            passed: zzSubtype !== 'INVALID_PROBABLE_FLAT',
+            score: zzSubtype === 'INVALID_PROBABLE_FLAT' ? 0 : zzSubtype === 'TRUNCATED' ? 82 : 100,
+            conceptId: 'C22',
+            messageFa:
+              zzSubtype === 'INVALID_PROBABLE_FLAT'
+                ? `پروجکشن موج C برابر ${cProjPctOfA.toFixed(1)}٪ (< ۶۱.۸٪ موج A) است — زیگزاگ نامعتبر (احتمالاً فلت).`
+                : zzSubtype === 'TRUNCATED'
+                ? `زیگزاگ کوتاه‌شده (Truncated): موج C برابر ${cProjPctOfA.toFixed(1)}٪ موج A (بین ۶۱.۸٪ تا ۱۰۰٪).`
+                : zzSubtype === 'NORMAL'
+                ? `زیگزاگ معمولی (Normal): موج C برابر ${cProjPctOfA.toFixed(1)}٪ موج A (بین ۱۰۰٪ تا ۱۶۱.۸٪).`
+                : `زیگزاگ کشیده (Extended): موج C برابر ${cProjPctOfA.toFixed(1)}٪ (> ۱۶۱.۸٪ موج A).`,
+            canBeSolvedByAlternate: zzSubtype === 'INVALID_PROBABLE_FLAT' ? 'FLAT_REGULAR' : undefined
+          });
+
+          // Bahari Fibonacci Ratio Scoring for Zigzag (B in 38.2%-61.8% A; C near 61.8% / 100% / 161.8% A)
+          const bRatioFib = len1 > 0 ? retrace2 / len1 : 0;
+          const cRatioFib = len1 > 0 ? cLen / len1 : 0;
+          const bFibScore =
+            bRatioFib >= 0.382 && bRatioFib <= 0.618
+              ? 100
+              : bRatioFib >= 0.236 && bRatioFib <= 0.786
+              ? 86
+              : bRatioFib > 0 && bRatioFib < 1.0
+              ? 68
+              : 0;
+          const zzFibTargets = [0.618, 1.0, 1.272, 1.618, 2.618];
+          const minCFibDist = Math.min(...zzFibTargets.map(t => Math.abs(cRatioFib - t)));
+          const cFibScore =
+            cRatioFib < 0.618 - 1e-4
+              ? 38
+              : minCFibDist <= 0.12
+              ? 100
+              : minCFibDist <= 0.24
+              ? 88
+              : 72;
+          const zzFibCombined = Math.round(bFibScore * 0.5 + cFibScore * 0.5);
+          rules.push({
+            ruleId: 'FIB_ZIGZAG_BC_RATIO',
+            name: 'Bahari Zigzag Fibonacci Proportions (B Retrace & C/A Extension)',
+            nameFa: 'تناسب فیبوناچی زیگزاگ بهاری (اصلاح B و پروجکشن C نسبت به A)',
+            type: 'FIBONACCI',
+            passed: bRatioFib < 1.0 && cRatioFib >= 0.618 && zzFibCombined >= 70,
+            score: zzFibCombined,
+            conceptId: 'C22',
+            messageFa: `اصلاح موج B برابر ${(bRatioFib * 100).toFixed(1)}٪ موج A (ناحیه طلایی بهاری: ۳۸.۲–۶۱.۸٪) و نسبت موج C به A برابر ${(cRatioFib * 100).toFixed(1)}٪ (تارگت‌های ۶۱.۸ / ۱۰۰ / ۱۶۱.۸٪) است.`
+          });
+        }
       } else if (
         (pattern === 'FLAT_REGULAR' || pattern === 'FLAT_EXPANDED' || pattern === 'FLAT_RUNNING') &&
         vertices.length >= 3 &&
@@ -5610,9 +5650,18 @@ export class RulesEngine {
       currentWave: string,
       isPartial: boolean,
       isPrimary: boolean,
-      dir: WaveDirection = inferredDir
+      dir: WaveDirection = inferredDir,
+      lightweight = false
     ): WaveScenario => {
-      const val = this.validateStructure(patternType, verts, dir, parentRole, parentLegLabel || '', candles);
+      const val = this.validateStructure(
+        patternType,
+        verts,
+        dir,
+        parentRole,
+        parentLegLabel || '',
+        candles,
+        lightweight ? { skipUnifiedDetection: true, skipSequenceValidation: true } : undefined
+      );
       const baseScenario: WaveScenario = {
         id,
         name,
@@ -5658,11 +5707,13 @@ export class RulesEngine {
       anchorStart: number,
       anchorEnd: number,
       corrDir: WaveDirection,
-      contextTag: 'CHILD' | 'FULL_ROOT' | 'CORRECTION_PHASE'
+      contextTag: 'CHILD' | 'FULL_ROOT' | 'CORRECTION_PHASE',
+      buildOpts?: { skipHeavyValidation?: boolean }
     ): WaveScenario[] => {
       const out: WaveScenario[] = [];
       const corrSpan = anchorEnd - anchorStart;
       if (corrSpan < 4) return out;
+      const isLightweight = Boolean(buildOpts?.skipHeavyValidation);
 
       const isCorrBull = corrDir === 'BULLISH';
       const originType: 'HIGH' | 'LOW' = isCorrBull ? 'LOW' : 'HIGH';
@@ -5747,15 +5798,26 @@ export class RulesEngine {
       const tagPrefix = contextTag === 'CORRECTION_PHASE' ? 'فاز اصلاحی: ' : '';
       const ts = Date.now();
 
-      // Score and keep best (A, B, C) per corrective family
-      let bestZigzag: WaveScenario | null = null;
-      let bestRegularFlat: WaveScenario | null = null;
-      let bestExpandedFlat: WaveScenario | null = null;
-      let bestRunningFlat: WaveScenario | null = null;
+      // Deduplicate candidate (A, B, C) triples before scoring to eliminate redundant validateStructure calls
+      const seenTripleKeys = new Set<string>();
+      const uniqueAbcTriples = abcTriples
+        .filter(t => {
+          if (!(c0.idx < t.a.idx && t.a.idx < t.b.idx && t.b.idx < t.c.idx)) return false;
+          const k = `${t.a.idx},${t.b.idx},${t.c.idx}`;
+          if (seenTripleKeys.has(k)) return false;
+          seenTripleKeys.add(k);
+          return true;
+        })
+        .slice(0, isLightweight ? 5 : 8);
 
-      for (let tIdx = 0; tIdx < abcTriples.length; tIdx++) {
-        const { a, b, c } = abcTriples[tIdx];
-        if (!(c0.idx < a.idx && a.idx < b.idx && b.idx < c.idx)) continue;
+      // Score and keep best (A, B, C) per corrective family (screen lightweight, hydrate winners if full)
+      let bestZigzag: { cand: WaveScenario; verts: WaveVertex[]; label: string; tag: string } | null = null;
+      let bestRegularFlat: { cand: WaveScenario; verts: WaveVertex[]; label: string; tag: string } | null = null;
+      let bestExpandedFlat: { cand: WaveScenario; verts: WaveVertex[]; label: string; tag: string } | null = null;
+      let bestRunningFlat: { cand: WaveScenario; verts: WaveVertex[]; label: string; tag: string } | null = null;
+
+      for (let tIdx = 0; tIdx < uniqueAbcTriples.length; tIdx++) {
+        const { a, b, c } = uniqueAbcTriples[tIdx];
         const lenA = Math.abs(a.price - c0.price);
         if (lenA <= 0) continue;
         const retB = isCorrBull ? (a.price - b.price) / lenA : (b.price - a.price) / lenA;
@@ -5771,80 +5833,140 @@ export class RulesEngine {
         ];
 
         // 1) Zigzag (5-3-5): B < 100% A & C moves beyond A
+        const zzTitle = `${tagPrefix}زیگزاگ اصلاحی (5-3-5)`;
+        const zzWave = `موج ${fmt('C')} زیگزاگ`;
         const zzCand = mkScenario(
           `sc_zz_${contextTag}_${ts}_${tIdx}`,
-          `${tagPrefix}زیگزاگ اصلاحی (5-3-5)`,
+          zzTitle,
           SCENARIO_COLORS[4],
           'ZIGZAG',
           abcVerts,
-          `موج ${fmt('C')} زیگزاگ`,
+          zzWave,
           false,
           false,
-          corrDir
+          corrDir,
+          true
         );
-        if (!bestZigzag || zzCand.validityScore > bestZigzag.validityScore) {
-          bestZigzag = zzCand;
+        if (!bestZigzag || zzCand.validityScore > bestZigzag.cand.validityScore) {
+          bestZigzag = { cand: zzCand, verts: abcVerts, label: zzTitle, tag: zzWave };
         }
 
         // 2) Regular Flat (3-3-5): B in [61.8%..102%] A
         if (retB >= 0.55 || tIdx === 0) {
+          const flRegTitle = `${tagPrefix}فلت متعارف (Regular Flat 3-3-5)`;
+          const flRegWave = `موج ${fmt('C')} فلت متعارف`;
           const flRegCand = mkScenario(
             `sc_fl_reg_${contextTag}_${ts}_${tIdx}`,
-            `${tagPrefix}فلت متعارف (Regular Flat 3-3-5)`,
+            flRegTitle,
             SCENARIO_COLORS[1],
             'FLAT_REGULAR',
             abcVerts,
-            `موج ${fmt('C')} فلت متعارف`,
+            flRegWave,
             false,
             false,
-            corrDir
+            corrDir,
+            true
           );
-          if (!bestRegularFlat || flRegCand.validityScore > bestRegularFlat.validityScore) {
-            bestRegularFlat = flRegCand;
+          if (!bestRegularFlat || flRegCand.validityScore > bestRegularFlat.cand.validityScore) {
+            bestRegularFlat = { cand: flRegCand, verts: abcVerts, label: flRegTitle, tag: flRegWave };
           }
         }
 
         // 3) Expanded / Irregular Flat (3-3-5): B > 100.1% A & C >= 61.8% B
         if (retB > 1.001 && cPctB >= 61.8) {
+          const flExpTitle = `${tagPrefix}فلت گسترش‌یافته / نامنظم (Expanded Flat B>${Math.round(retB * 100)}%)`;
+          const flExpWave = `موج ${fmt('C')} فلت گسترش‌یافته`;
           const flExpCand = mkScenario(
             `sc_fl_exp_${contextTag}_${ts}_${tIdx}`,
-            `${tagPrefix}فلت گسترش‌یافته / نامنظم (Expanded Flat B>${Math.round(retB * 100)}%)`,
+            flExpTitle,
             SCENARIO_COLORS[5],
             'FLAT_EXPANDED',
             abcVerts,
-            `موج ${fmt('C')} فلت گسترش‌یافته`,
+            flExpWave,
             false,
             false,
-            corrDir
+            corrDir,
+            true
           );
-          if (!bestExpandedFlat || flExpCand.validityScore > bestExpandedFlat.validityScore) {
-            bestExpandedFlat = flExpCand;
+          if (!bestExpandedFlat || flExpCand.validityScore > bestExpandedFlat.cand.validityScore) {
+            bestExpandedFlat = { cand: flExpCand, verts: abcVerts, label: flExpTitle, tag: flExpWave };
           }
         }
 
         // 4) Running Flat (3-3-5): B > 100.1% A & C < 61.8% B (or C fails A)
         if (retB > 1.001 && cPctB > 15 && cPctB < 61.8) {
+          const flRunTitle = `${tagPrefix}فلت رانینگ (Running Flat 3-3-5)`;
+          const flRunWave = `موج ${fmt('C')} فلت رانینگ`;
           const flRunCand = mkScenario(
             `sc_fl_run_${contextTag}_${ts}_${tIdx}`,
-            `${tagPrefix}فلت رانینگ (Running Flat 3-3-5)`,
+            flRunTitle,
             SCENARIO_COLORS[7],
             'FLAT_RUNNING',
             abcVerts,
-            `موج ${fmt('C')} فلت رانینگ`,
+            flRunWave,
             false,
             false,
-            corrDir
+            corrDir,
+            true
           );
-          if (!bestRunningFlat || flRunCand.validityScore > bestRunningFlat.validityScore) {
-            bestRunningFlat = flRunCand;
+          if (!bestRunningFlat || flRunCand.validityScore > bestRunningFlat.cand.validityScore) {
+            bestRunningFlat = { cand: flRunCand, verts: abcVerts, label: flRunTitle, tag: flRunWave };
           }
         }
       }
 
-      if (bestZigzag) out.push(bestZigzag);
-      if (bestRegularFlat) out.push(bestRegularFlat);
-      if (bestExpandedFlat) out.push(bestExpandedFlat);
-      if (bestRunningFlat) out.push(bestRunningFlat);
+      const hydrateWinner = (
+        win: { cand: WaveScenario; verts: WaveVertex[]; label: string; tag: string } | null
+      ): WaveScenario | null => {
+        if (!win) return null;
+        if (isLightweight) return win.cand;
+        return mkScenario(
+          win.cand.id,
+          win.label,
+          win.cand.color,
+          win.cand.patternType,
+          win.verts,
+          win.tag,
+          false,
+          false,
+          corrDir,
+          false
+        );
+      };
+
+      const finalZigzag = hydrateWinner(bestZigzag);
+      const finalRegularFlat = hydrateWinner(bestRegularFlat);
+      const finalExpandedFlat = hydrateWinner(bestExpandedFlat);
+      const finalRunningFlat = hydrateWinner(bestRunningFlat);
+
+      if (finalZigzag) out.push(finalZigzag);
+      if (finalRegularFlat) out.push(finalRegularFlat);
+      if (finalExpandedFlat) out.push(finalExpandedFlat);
+      if (finalRunningFlat) out.push(finalRunningFlat);
+
+      // Active developing 2-leg corrective (0-A-B, awaiting Wave C) when not in child/lightweight scan
+      if (!isLightweight && !isBoundedChild && contextTag !== 'CHILD' && uniqueAbcTriples.length > 0) {
+        const refTriple = uniqueAbcTriples[0];
+        const partialAbVerts = [
+          makeVert('0', c0.idx, c0.price),
+          makeVert(fmt('A'), refTriple.a.idx, refTriple.a.price),
+          makeVert(fmt('B'), refTriple.b.idx, refTriple.b.price, false)
+        ];
+        out.push(
+          mkScenario(
+            `sc_corr_ab_${contextTag}_${ts}`,
+            `${tagPrefix}اصلاح در حال تشکیل (0-A-B در انتظار موج C)`,
+            SCENARIO_COLORS[4],
+            'ZIGZAG',
+            partialAbVerts,
+            `موج ${fmt('B')} / در انتظار ${fmt('C')}`,
+            true,
+            false,
+            corrDir,
+            isLightweight
+          )
+        );
+      }
 
       // 5) Triangles (A-B-C-D-E, 3-3-3-3-3): Converging & Expanding
       const triCandidatesVerts: WaveVertex[][] = [];
@@ -5955,7 +6077,8 @@ export class RulesEngine {
           `موج ${fmt('E')} مثلث`,
           false,
           false,
-          corrDir
+          corrDir,
+          isLightweight
         );
         if (targetTriPattern === 'TRIANGLE_EXPANDING') {
           if (!bestTriExp || triCand.validityScore > bestTriExp.validityScore) bestTriExp = triCand;
@@ -5969,7 +6092,7 @@ export class RulesEngine {
 
       // 6) Complex Combination: Double Three (W-X-Y) & Triple Three (W-X-Y-XX-Z), gated strictly by XWaveValidator
       const bestAbcForWxy =
-        bestZigzag || bestRegularFlat || bestExpandedFlat || null;
+        finalZigzag || finalRegularFlat || finalExpandedFlat || null;
       const wxySourceVerts = bestAbcForWxy?.vertices ?? [
         makeVert('0', c0.idx, c0.price),
         makeVert(fmt('A'), aBase.idx, aBase.price),
@@ -5994,7 +6117,8 @@ export class RulesEngine {
             `موج ${fmt('Y')} ترکیبی`,
             false,
             false,
-            corrDir
+            corrDir,
+            isLightweight
           )
         );
       }
@@ -6022,7 +6146,8 @@ export class RulesEngine {
                 `موج ${fmt('Z')} ترکیبی`,
                 false,
                 false,
-                corrDir
+                corrDir,
+                isLightweight
               )
             );
           }
@@ -6176,12 +6301,38 @@ export class RulesEngine {
 
       scenarios.push(
         mkScenario(
+          `sc_antildiag_${Date.now()}_4a`,
+          'قطر پیشرو آنتی (Anti-Leading Diagonal)',
+          SCENARIO_COLORS[7],
+          'ANTI_LEADING_DIAGONAL',
+          idealVerts,
+          `موج ${fmt('5')} قطر پیشرو آنتی`,
+          false,
+          false
+        )
+      );
+
+      scenarios.push(
+        mkScenario(
           `sc_ediag_${Date.now()}_4b`,
-          w5LenEst > w3LenEst ? 'آنتی‌پایانی قطر (Anti-Diagonal)' : 'قطر پایانی (Ending Diagonal 3-3-3-3-3)',
+          'قطر پایانی (Ending Diagonal 3-3-3-3-3)',
           SCENARIO_COLORS[5],
-          w5LenEst > w3LenEst ? 'ANTI_DIAGONAL' : 'ENDING_DIAGONAL',
+          'ENDING_DIAGONAL',
           idealVerts,
           `موج ${fmt('5')} قطر پایانی`,
+          false,
+          false
+        )
+      );
+
+      scenarios.push(
+        mkScenario(
+          `sc_antidiag_${Date.now()}_4c`,
+          'آنتی‌قطر پایانی (Anti-Diagonal)',
+          SCENARIO_COLORS[6],
+          'ANTI_DIAGONAL',
+          idealVerts,
+          `موج ${fmt('5')} آنتی‌قطر`,
           false,
           false
         )
@@ -6189,6 +6340,28 @@ export class RulesEngine {
     }
 
     if (!isBoundedChild) {
+      if (w4.idx > w3.idx) {
+        const partial4Verts = [
+          makeVert('0', v0.idx, v0.price),
+          makeVert(fmt('1'), w1.idx, w1.price),
+          makeVert(fmt('2'), w2.idx, w2.price),
+          makeVert(fmt('3'), w3.idx, w3.price),
+          makeVert(fmt('4'), w4.idx, w4.price, false)
+        ];
+        scenarios.push(
+          mkScenario(
+            `sc_part4_${Date.now()}_4d`,
+            'سیکل در حال توسعه (تکمیل امواج ۱ تا ۴ در انتظار موج ۵)',
+            SCENARIO_COLORS[2],
+            'IDEAL_CYCLE',
+            partial4Verts,
+            `پایان موج ${fmt('4')} / شروع ${fmt('5')}`,
+            true,
+            false
+          )
+        );
+      }
+
       const partial3Verts = [
         makeVert('0', v0.idx, v0.price),
         makeVert(fmt('1'), w1.idx, w1.price),
@@ -6322,7 +6495,10 @@ export class RulesEngine {
           const impType: 'HIGH' | 'LOW' = mBull ? 'HIGH' : 'LOW';
           const lbl = (raw: string) => (opts?.labelPrefix ? `(${raw})` : raw);
 
-          const m0 = { idx: mStart, price: mBull ? candles[mStart].low : candles[mStart].high };
+          const m0 =
+            mStart === safeStart && !opts?.excludeOrigin
+              ? pickPeak(mStart, Math.min(mStart + 4, Math.max(mStart, mEnd - 5)), originType)
+              : { idx: mStart, price: mBull ? candles[mStart].low : candles[mStart].high };
           const mEndPt = { idx: mEnd, price: mBull ? candles[mEnd].high : candles[mEnd].low };
           const mInteriorMax = Math.max(mStart + 1, mEnd - 1);
           const mSwings = extractAlternatingSwings(m0.idx, mEndPt.idx, originType);
@@ -6342,18 +6518,28 @@ export class RulesEngine {
               }
             }
           } else {
-            const p1Raw = pickPeak(mStart + 1, Math.min(mInteriorMax - 3, mStart + Math.max(2, Math.round(mSpan * 0.28))), impType);
-            const p1 = { ...p1Raw, idx: Math.max(mStart + 1, Math.min(mInteriorMax - 3, p1Raw.idx)) };
-            const p2Raw = pickPeak(p1.idx + 1, Math.min(mInteriorMax - 2, Math.max(p1.idx + 2, mStart + Math.round(mSpan * 0.44))), originType);
-            const p2 = { ...p2Raw, idx: Math.max(p1.idx + 1, Math.min(mInteriorMax - 2, p2Raw.idx)) };
-            const p3Raw = pickPeak(p2.idx + 1, Math.min(mInteriorMax - 1, Math.max(p2.idx + 2, mStart + Math.round(mSpan * 0.78))), impType);
-            const p3 = { ...p3Raw, idx: Math.max(p2.idx + 1, Math.min(mInteriorMax - 1, p3Raw.idx)) };
-            const p4Raw = pickPeak(p3.idx + 1, Math.min(mInteriorMax, Math.max(p3.idx + 2, mStart + Math.round(mSpan * 0.90))), originType);
-            const p4 = { ...p4Raw, idx: Math.max(p3.idx + 1, Math.min(mInteriorMax, p4Raw.idx)) };
-            if (m0.idx < p1.idx && p1.idx < p2.idx && p2.idx < p3.idx && p3.idx < p4.idx && p4.idx < mEndPt.idx) {
-              candidates.push([m0, p1, p2, p3, p4, mEndPt]);
+            // If this split matches the primary macro W5 peak, include the canonical Case-B 5-wave count directly
+            if (!opts?.excludeOrigin && mStart === safeStart && mEnd === w5.idx && v0.idx < w1.idx && w4.idx < mEndPt.idx) {
+              candidates.push([v0, w1, w2, w3, w4, mEndPt]);
             }
-            for (let i = 0; i + 3 < mSwings.length && candidates.length < 5; i++) {
+            for (const [f1, f2, f3, f4] of [
+              [0.28, 0.44, 0.78, 0.90],
+              [0.28, 0.44, 0.87, 0.94],
+              [0.20, 0.34, 0.72, 0.88]
+            ]) {
+              const p1Raw = pickPeak(m0.idx + 1, Math.min(mInteriorMax - 3, m0.idx + Math.max(2, Math.round((mEnd - m0.idx) * f1))), impType);
+              const p1 = { ...p1Raw, idx: Math.max(m0.idx + 1, Math.min(mInteriorMax - 3, p1Raw.idx)) };
+              const p2Raw = pickPeak(p1.idx + 1, Math.min(mInteriorMax - 2, Math.max(p1.idx + 2, m0.idx + Math.round((mEnd - m0.idx) * f2))), originType);
+              const p2 = { ...p2Raw, idx: Math.max(p1.idx + 1, Math.min(mInteriorMax - 2, p2Raw.idx)) };
+              const p3Raw = pickPeak(p2.idx + 1, Math.min(mInteriorMax - 1, Math.max(p2.idx + 2, m0.idx + Math.round((mEnd - m0.idx) * f3))), impType);
+              const p3 = { ...p3Raw, idx: Math.max(p2.idx + 1, Math.min(mInteriorMax - 1, p3Raw.idx)) };
+              const p4Raw = pickPeak(p3.idx + 1, Math.min(mInteriorMax, Math.max(p3.idx + 2, m0.idx + Math.round((mEnd - m0.idx) * f4))), originType);
+              const p4 = { ...p4Raw, idx: Math.max(p3.idx + 1, Math.min(mInteriorMax, p4Raw.idx)) };
+              if (m0.idx < p1.idx && p1.idx < p2.idx && p2.idx < p3.idx && p3.idx < p4.idx && p4.idx < mEndPt.idx) {
+                candidates.push([m0, p1, p2, p3, p4, mEndPt]);
+              }
+            }
+            for (let i = 0; i + 3 < mSwings.length && candidates.length < 18; i++) {
               const s1 = mSwings[i];
               const s2 = mSwings[i + 1];
               const s3 = mSwings[i + 2];
@@ -6362,11 +6548,45 @@ export class RulesEngine {
                 candidates.push([m0, s1, s2, s3, s4, mEndPt]);
               }
             }
+            // Also build compressed macro swings ignoring minor <2% counter-moves
+            const macroSwings: Array<{ idx: number; price: number; type: 'HIGH' | 'LOW' }> = [];
+            const minSwingAmp = Math.max(1e-6, Math.abs(mEndPt.price - m0.price) * 0.04);
+            for (const sw of mSwings) {
+              const prev = macroSwings[macroSwings.length - 1];
+              if (!prev) {
+                if (sw.type === impType && Math.abs(sw.price - m0.price) >= minSwingAmp) macroSwings.push(sw);
+              } else if (sw.type === prev.type) {
+                const better = (sw.type === 'HIGH' && sw.price > prev.price) || (sw.type === 'LOW' && sw.price < prev.price);
+                if (better) macroSwings[macroSwings.length - 1] = sw;
+              } else if (Math.abs(sw.price - prev.price) >= minSwingAmp) {
+                macroSwings.push(sw);
+              }
+            }
+            for (let i = 0; i + 3 < macroSwings.length && candidates.length < 24; i++) {
+              const s1 = macroSwings[i];
+              const s2 = macroSwings[i + 1];
+              const s3 = macroSwings[i + 2];
+              const s4 = macroSwings[i + 3];
+              if (s1.type === impType && s1.idx > m0.idx && s4.idx < mEndPt.idx) {
+                candidates.push([m0, s1, s2, s3, s4, mEndPt]);
+              }
+            }
           }
+
+          // Deduplicate candidate tuples BEFORE running validateStructure to keep generation sub-50ms
+          const seenCandKeys = new Set<string>();
+          const uniqueCandidates = candidates
+            .filter(pts => {
+              const k = pts.map(p => p.idx).join(',');
+              if (seenCandKeys.has(k)) return false;
+              seenCandKeys.add(k);
+              return true;
+            })
+            .slice(0, 8);
 
           const outList: Array<{ verts: WaveVertex[]; pattern: PatternFamily; score: number }> = [];
           const tryPatterns: PatternFamily[] = opts?.partial3 ? ['IDEAL_CYCLE'] : ['IDEAL_CYCLE', 'TERMINAL', 'LEADING_DIAGONAL'];
-          for (const pts of candidates) {
+          for (const pts of uniqueCandidates) {
             const verts: WaveVertex[] = pts.map((pt, idx) =>
               makeVert(idx === 0 ? '0' : lbl(String(idx)), pt.idx, pt.price, idx < pts.length - 1)
             );
@@ -6399,51 +6619,140 @@ export class RulesEngine {
         const allSwings = extractAlternatingSwings(safeStart, safeEnd, isBull ? 'LOW' : 'HIGH');
         const tsSeq = Date.now();
 
-        // --- Chain Family 1: Motive (1-5) -> Corrective (A-B-C / A-B-C-D-E) ---
+        // --- Chain Family 1: Motive (1-5) -> Corrective (A-B-C / A-B-C-D-E / active A / A-B) ---
         const mToCSplits = new Set<number>();
         const splitTargetType: 'HIGH' | 'LOW' = isBull ? 'HIGH' : 'LOW';
+        if (!isBoundedChild && w5.idx - safeStart >= 6 && safeEnd - w5.idx >= 2) {
+          mToCSplits.add(w5.idx);
+        }
         const macroPeakSplit = pickPeak(
           safeStart + Math.max(6, Math.round(span * 0.25)),
-          safeEnd - 5,
+          safeEnd - 2,
           splitTargetType
         );
-        if (macroPeakSplit.idx - safeStart >= 6 && safeEnd - macroPeakSplit.idx >= 5) {
+        if (macroPeakSplit.idx - safeStart >= 6 && safeEnd - macroPeakSplit.idx >= 2) {
           mToCSplits.add(macroPeakSplit.idx);
         }
         for (const sw of allSwings) {
           const frac = (sw.idx - safeStart) / Math.max(1, span);
-          if (sw.type === splitTargetType && frac >= 0.38 && frac <= 0.80) {
+          if (sw.type === splitTargetType && frac >= 0.35 && frac <= 0.92 && safeEnd - sw.idx >= 2) {
             mToCSplits.add(sw.idx);
           }
         }
-        [0.48, 0.58, 0.68].forEach(frac => {
+        [0.48, 0.58, 0.68, 0.80, 0.88].forEach(frac => {
           const approx = safeStart + Math.round(span * frac);
-          const pk = pickPeak(Math.max(safeStart + 6, approx - 4), Math.min(safeEnd - 5, approx + 4), splitTargetType);
-          if (pk.idx - safeStart >= 6 && safeEnd - pk.idx >= 5) mToCSplits.add(pk.idx);
+          const pk = pickPeak(Math.max(safeStart + 6, approx - 4), Math.min(safeEnd - 2, approx + 4), splitTargetType);
+          if (pk.idx - safeStart >= 6 && safeEnd - pk.idx >= 2) mToCSplits.add(pk.idx);
         });
 
-        let bestMotiveZigzag: WaveScenario | null = null;
-        let bestMotiveFlat: WaveScenario | null = null;
-        let bestMotiveTriangle: WaveScenario | null = null;
-        let bestTerminalCorrective: WaveScenario | null = null;
+        const bestMotiveThenCorrByPair = new Map<string, WaveScenario>();
         let bestThreePhaseCycle: WaveScenario | null = null;
 
         for (const splitIdx of Array.from(mToCSplits).slice(0, 5)) {
           const motiveBuilt = buildMotivePhaseVertices(safeStart, splitIdx, inferredDir);
           if (motiveBuilt.length === 0) continue;
           const corrDir: WaveDirection = isBull ? 'BEARISH' : 'BULLISH';
+          const corrOriginType: 'HIGH' | 'LOW' = isBull ? 'HIGH' : 'LOW';
+          const corrOppType: 'HIGH' | 'LOW' = isBull ? 'LOW' : 'HIGH';
           const splitOriginPrice = isBull ? candles[splitIdx].high : candles[splitIdx].low;
           const tailPriceBreachedSplit = isBull
             ? candles[safeEnd].close > splitOriginPrice
             : candles[safeEnd].close < splitOriginPrice;
-          const corrSuite = !tailPriceBreachedSplit
-            ? buildCorrectiveSuite(splitIdx, safeEnd, corrDir, 'CORRECTION_PHASE').filter(
-                cs =>
-                  !cs.isExcludedRunningFlat &&
-                  !cs.isInvalidTriangle &&
-                  cs.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed)
-              )
-            : [];
+          const postSpan = safeEnd - splitIdx;
+
+          const postSliceHigh = Math.max(...candles.slice(splitIdx + 1, safeEnd + 1).map(c => c.high));
+          const postSliceLow = Math.min(...candles.slice(splitIdx + 1, safeEnd + 1).map(c => c.low));
+          const maxExceedsSplit = isBull ? postSliceHigh > splitOriginPrice * 1.001 : postSliceLow < splitOriginPrice * 0.999;
+
+          // Build complete corrective continuations (A-B-C / A-B-C-D-E) when >= 4 bars remain
+          const corrSuite =
+            !tailPriceBreachedSplit && postSpan >= 4
+              ? buildCorrectiveSuite(splitIdx, safeEnd, corrDir, 'CORRECTION_PHASE', {
+                  skipHeavyValidation: true
+                }).filter(cs => {
+                  if (
+                    cs.isExcludedRunningFlat ||
+                    cs.isInvalidTriangle ||
+                    !cs.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed)
+                  ) {
+                    return false;
+                  }
+                  const firstCorrV = cs.vertices[1];
+                  if (!firstCorrV) return false;
+                  const aValidDir = isBull ? firstCorrV.price < splitOriginPrice : firstCorrV.price > splitOriginPrice;
+                  if (!aValidDir) return false;
+                  if (cs.patternType === 'ZIGZAG' && maxExceedsSplit) {
+                    const anyExceed = cs.vertices.slice(1).some(v => (isBull ? v.price > splitOriginPrice * 1.001 : v.price < splitOriginPrice * 0.999));
+                    if (anyExceed) return false;
+                  }
+                  return true;
+                })
+              : [];
+
+          // Build partial active corrective continuations (5->A and 5->A->B) when post-5 correction is unfolding
+          const postPartialCandidates: Array<{
+            verts: WaveVertex[];
+            corrPattern: PatternFamily;
+            legKind: 'PARTIAL_A' | 'PARTIAL_AB';
+            tagFa: string;
+          }> = [];
+
+          if (!tailPriceBreachedSplit && postSpan >= 2) {
+            const motIdeal = motiveBuilt.find(m => m.pattern === 'IDEAL_CYCLE') || motiveBuilt[0];
+            const motStartP = motIdeal.verts[0]?.price ?? splitOriginPrice;
+            const motW4P = motIdeal.verts[motIdeal.verts.length - 2]?.price ?? splitOriginPrice;
+            const motHeight = Math.max(1e-6, Math.abs(splitOriginPrice - motStartP));
+            const w5Height = Math.max(1e-6, Math.abs(splitOriginPrice - motW4P));
+            const minLegAThresh = Math.max(motHeight * 0.04, w5Height * 0.10);
+
+            // 1-Leg Active Correction (5 -> A) when post-split peak wasn't exceeded before A
+            if (!maxExceedsSplit) {
+              const aExtreme = pickPeak(splitIdx + 1, safeEnd, corrOppType);
+              const legAHeight = isBull ? splitOriginPrice - aExtreme.price : aExtreme.price - splitOriginPrice;
+              if (aExtreme.idx > splitIdx && legAHeight >= minLegAThresh) {
+                postPartialCandidates.push({
+                  verts: [makeVert(fmt('A'), aExtreme.idx, aExtreme.price, false)],
+                  corrPattern: 'ZIGZAG',
+                  legKind: 'PARTIAL_A',
+                  tagFa: 'گام اصلاحی A (آغاز اصلاح)'
+                });
+              }
+            }
+
+            // 2-Leg Active Correction (5 -> A -> B)
+            if (postSpan >= 3) {
+              const postSwings = extractAlternatingSwings(splitIdx, safeEnd, corrOriginType);
+              const abPairs: Array<{ a: { idx: number; price: number }; b: { idx: number; price: number } }> = [];
+              for (let si = 0; si + 1 < postSwings.length; si++) {
+                const sA = postSwings[si];
+                const sB = postSwings[si + 1];
+                if (sA.type === corrOppType && sB.type === corrOriginType && sA.idx > splitIdx && sB.idx <= safeEnd) {
+                  abPairs.push({ a: sA, b: sB });
+                }
+              }
+              const aEarly = pickPeak(splitIdx + 1, Math.max(splitIdx + 1, safeEnd - 1), corrOppType);
+              if (aEarly.idx > splitIdx && aEarly.idx < safeEnd) {
+                const bTail = pickPeak(aEarly.idx + 1, safeEnd, corrOriginType);
+                if (bTail.idx > aEarly.idx) abPairs.push({ a: aEarly, b: bTail });
+              }
+              for (const { a: sA, b: sB } of abPairs) {
+                const aLen = isBull ? splitOriginPrice - sA.price : sA.price - splitOriginPrice;
+                if (aLen < minLegAThresh) continue;
+                const bLen = isBull ? sB.price - sA.price : sA.price - sB.price;
+                if (bLen <= 0) continue;
+                const retB = bLen / aLen;
+                if (retB >= 0.22 && retB <= 1.38) {
+                  const abPat: PatternFamily = retB > 1.001 ? 'FLAT_EXPANDED' : retB >= 0.618 ? 'FLAT_REGULAR' : 'ZIGZAG';
+                  postPartialCandidates.push({
+                    verts: [makeVert(fmt('A'), sA.idx, sA.price, true), makeVert(fmt('B'), sB.idx, sB.price, false)],
+                    corrPattern: abPat,
+                    legKind: 'PARTIAL_AB',
+                    tagFa: 'گام‌های اصلاحی A-B (در انتظار C)'
+                  });
+                }
+              }
+            }
+          }
 
           for (const mot of motiveBuilt) {
             const motEndVert = mot.verts[mot.verts.length - 1];
@@ -6500,13 +6809,13 @@ export class RulesEngine {
                 'ROOT',
                 '',
                 candles,
-                { sequencePhases: phases }
+                { sequencePhases: phases, skipUnifiedDetection: true }
               );
               if (!valSeq.isValid) continue;
 
               const corrShort = PATTERN_LABELS_FA[corr.patternType].split('(')[0].trim();
               const motShort = mot.pattern === 'TERMINAL' ? 'ترمینال ۵موجی' : mot.pattern === 'LEADING_DIAGONAL' ? 'قطر پیشرو ۵موجی' : 'سیکل ۵موجی';
-              const seqName = `پشت‌سرهم: ${motShort} ← ${corrShort} (${phases[1].subwaveSignature})`;
+              const seqName = `توالی موجی: ${motShort} ← ${corrShort} (${phases[1].subwaveSignature})`;
               const seqSc: WaveScenario = this.withScenarioValidationMetadata(
                 {
                   id: `sc_seq_mc_${mot.pattern}_${corr.patternType}_${tsSeq}_${splitIdx}`,
@@ -6538,6 +6847,7 @@ export class RulesEngine {
                   parentNodeId,
                   parentLegLabel,
                   metadata: {
+                    scenarioCategory: 'SEQUENTIAL',
                     sequenceKind: 'MOTIVE_THEN_CORRECTIVE',
                     sequencePhases: phases
                   }
@@ -6546,21 +6856,112 @@ export class RulesEngine {
                 candles
               );
 
-              if (mot.pattern === 'TERMINAL') {
-                if (!bestTerminalCorrective || seqSc.validityScore > bestTerminalCorrective.validityScore) {
-                  bestTerminalCorrective = seqSc;
+              const pairKey = `${mot.pattern}::${corr.patternType}::${corrAnchoredTail.length}`;
+              const prevPair = bestMotiveThenCorrByPair.get(pairKey);
+              if (!prevPair || seqSc.validityScore > prevPair.validityScore) {
+                bestMotiveThenCorrByPair.set(pairKey, seqSc);
+              }
+            }
+
+            // Emit partial 1-leg (5->A) & 2-leg (5->A->B) Motive+Corrective candidates for primary IDEAL_CYCLE / TERMINAL
+            if (mot.pattern === 'IDEAL_CYCLE' || mot.pattern === 'TERMINAL') {
+              for (const pCorr of postPartialCandidates) {
+                const corrTail = pCorr.verts.map(v => ({
+                  ...v,
+                  label: v.label.replace(/[()VW\s]/g, '')
+                }));
+                const chainedVerts: WaveVertex[] = [
+                  ...mot.verts.map(v => ({ ...v, isConfirmed: true })),
+                  ...corrTail
+                ];
+                let monotonicOk = true;
+                for (let k = 1; k < chainedVerts.length; k++) {
+                  if (chainedVerts[k].candleIndex <= chainedVerts[k - 1].candleIndex) {
+                    monotonicOk = false;
+                    break;
+                  }
                 }
-              } else if (corr.patternType === 'ZIGZAG') {
-                if (!bestMotiveZigzag || seqSc.validityScore > bestMotiveZigzag.validityScore) {
-                  bestMotiveZigzag = seqSc;
-                }
-              } else if (corr.patternType.startsWith('FLAT_')) {
-                if (!bestMotiveFlat || seqSc.validityScore > bestMotiveFlat.validityScore) {
-                  bestMotiveFlat = seqSc;
-                }
-              } else if (corr.patternType.startsWith('TRIANGLE_')) {
-                if (!bestMotiveTriangle || seqSc.validityScore > bestMotiveTriangle.validityScore) {
-                  bestMotiveTriangle = seqSc;
+                if (!monotonicOk) continue;
+
+                const phases: SequentialWavePhaseDescriptor[] = [
+                  {
+                    phaseIndex: 1,
+                    role: 'MOTIVE',
+                    patternType: mot.pattern,
+                    direction: inferredDir,
+                    startVertexIndex: 0,
+                    endVertexIndex: mot.verts.length - 1,
+                    labelFa: PATTERN_LABELS_FA[mot.pattern].split('(')[0].trim(),
+                    subwaveSignature: '1-2-3-4-5'
+                  },
+                  {
+                    phaseIndex: 2,
+                    role: 'CORRECTIVE',
+                    patternType: pCorr.corrPattern,
+                    direction: corrDir,
+                    startVertexIndex: mot.verts.length - 1,
+                    endVertexIndex: chainedVerts.length - 1,
+                    labelFa: PATTERN_LABELS_FA[pCorr.corrPattern].split('(')[0].trim(),
+                    subwaveSignature: corrTail.map(v => v.label).join('-')
+                  }
+                ];
+
+                const valPartialSeq = this.validateStructure(
+                  mot.pattern,
+                  chainedVerts,
+                  inferredDir,
+                  'ROOT',
+                  '',
+                  candles,
+                  { sequencePhases: phases, skipUnifiedDetection: true }
+                );
+                if (!valPartialSeq.isValid) continue;
+
+                const motShort = mot.pattern === 'TERMINAL' ? 'ترمینال ۵موجی' : 'سیکل ۵موجی';
+                const partSc: WaveScenario = this.withScenarioValidationMetadata(
+                  {
+                    id: `sc_seq_mc_${pCorr.legKind}_${mot.pattern}_${tsSeq}_${splitIdx}_${corrTail.length}`,
+                    name: `توالی موجی: ${motShort} ← ${pCorr.tagFa}`,
+                    color: pCorr.legKind === 'PARTIAL_AB' ? SCENARIO_COLORS[4] : SCENARIO_COLORS[2],
+                    isPrimary: false,
+                    isLocked: false,
+                    isSelectedForTree: false,
+                    isPartial: false,
+                    patternType: mot.pattern,
+                    degree,
+                    direction: inferredDir,
+                    vertices: chainedVerts,
+                    currentWave: pCorr.tagFa,
+                    completionPercentage: pCorr.legKind === 'PARTIAL_AB' ? 92 : 88,
+                    validityScore: valPartialSeq.validityScore,
+                    idealnessScore: valPartialSeq.idealnessScore,
+                    confidenceScore: valPartialSeq.confidenceScore,
+                    invalidationPrice: valPartialSeq.invalidationPrice,
+                    targets: valPartialSeq.targets,
+                    rulesResults: valPartialSeq.rules,
+                    source: 'AI',
+                    timeframe,
+                    parentNodeId,
+                    parentLegLabel,
+                    metadata: {
+                      scenarioCategory: 'SEQUENTIAL',
+                      sequenceKind: 'MOTIVE_THEN_CORRECTIVE',
+                      sequencePhases: phases
+                    }
+                  },
+                  valPartialSeq,
+                  candles
+                );
+
+                const partialRankScore = (sc: WaveScenario) => {
+                  const tr = Math.max(0, safeEnd - (sc.vertices[sc.vertices.length - 1]?.candleIndex ?? safeEnd));
+                  return sc.validityScore - (tr >= 5 ? Math.min(20, Math.round((tr / Math.max(1, span)) * 40)) : 0);
+                };
+
+                const pKey = `${mot.pattern}::${pCorr.legKind}`;
+                const prevP = bestMotiveThenCorrByPair.get(pKey);
+                if (!prevP || partialRankScore(partSc) > partialRankScore(prevP)) {
+                  bestMotiveThenCorrByPair.set(pKey, partSc);
                 }
               }
             }
@@ -6576,7 +6977,9 @@ export class RulesEngine {
               secondOriginType
             );
             const motPhase1 = motiveBuilt.find(m => m.pattern === 'IDEAL_CYCLE') || motiveBuilt[0];
-            const midCorr = buildCorrectiveSuite(splitIdx, cTurn.idx, isBull ? 'BEARISH' : 'BULLISH', 'CORRECTION_PHASE').find(
+            const midCorr = buildCorrectiveSuite(splitIdx, cTurn.idx, isBull ? 'BEARISH' : 'BULLISH', 'CORRECTION_PHASE', {
+              skipHeavyValidation: true
+            }).find(
               cs =>
                 !cs.isExcludedRunningFlat &&
                 !cs.isInvalidTriangle &&
@@ -6647,7 +7050,7 @@ export class RulesEngine {
                   'ROOT',
                   '',
                   candles,
-                  { sequencePhases: phases3 }
+                  { sequencePhases: phases3, skipUnifiedDetection: true }
                 );
                 if (val3.isValid) {
                   const sc3 = this.withScenarioValidationMetadata(
@@ -6692,38 +7095,73 @@ export class RulesEngine {
           }
         }
 
-        // --- Chain Family 2: Corrective (A-B-C / A-E) -> Motive (1-5 / 1-2-3) ---
+        // --- Chain Family 2: Corrective (A-B-C / A-E) -> Motive (1-5 / (1)-(2)-(3)) ---
         const cToMSplits = new Set<number>();
         const cmTurnType: 'HIGH' | 'LOW' = isBull ? 'LOW' : 'HIGH';
         for (const sw of allSwings) {
           const frac = (sw.idx - safeStart) / Math.max(1, span);
-          if (sw.type === cmTurnType && frac >= 0.22 && frac <= 0.62) {
+          if (sw.type === cmTurnType && frac >= 0.16 && frac <= 0.65 && safeEnd - sw.idx >= 5) {
             cToMSplits.add(sw.idx);
           }
         }
-        [0.28, 0.38, 0.48].forEach(frac => {
+        [0.24, 0.34, 0.44, 0.54].forEach(frac => {
           const approx = safeStart + Math.round(span * frac);
-          const pk = pickPeak(Math.max(safeStart + 5, approx - 4), Math.min(safeEnd - 7, approx + 4), cmTurnType);
-          if (pk.idx - safeStart >= 5 && safeEnd - pk.idx >= 7) cToMSplits.add(pk.idx);
+          const pk = pickPeak(Math.max(safeStart + 5, approx - 5), Math.min(safeEnd - 6, approx + 5), cmTurnType);
+          if (pk.idx - safeStart >= 4 && safeEnd - pk.idx >= 5) cToMSplits.add(pk.idx);
         });
 
-        let bestZigzagMotive: WaveScenario | null = null;
-        let bestFlatMotive: WaveScenario | null = null;
-        let bestTriangleMotive: WaveScenario | null = null;
+        const bestCorrThenMotiveByPair = new Map<string, WaveScenario>();
 
-        for (const splitIdx of Array.from(cToMSplits).slice(0, 5)) {
+        for (const splitIdx of Array.from(cToMSplits).slice(0, 6)) {
           const headCorrDir: WaveDirection = isBull ? 'BEARISH' : 'BULLISH';
-          const headCorrectives = buildCorrectiveSuite(safeStart, splitIdx, headCorrDir, 'CORRECTION_PHASE').filter(
-            cs =>
-              !cs.isExcludedRunningFlat &&
-              !cs.isInvalidTriangle &&
-              cs.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed)
-          );
+          const headCorrOriginType: 'HIGH' | 'LOW' = isBull ? 'HIGH' : 'LOW';
+          const localCorrPeak = pickPeak(safeStart, Math.max(safeStart, splitIdx - 4), headCorrOriginType);
+          const headAnchors =
+            localCorrPeak.idx !== safeStart && splitIdx - localCorrPeak.idx >= 4
+              ? [localCorrPeak.idx, safeStart]
+              : [safeStart];
+
+          const headCorrectives: WaveScenario[] = [];
+          for (const hStart of headAnchors) {
+            const list = buildCorrectiveSuite(hStart, splitIdx, headCorrDir, 'CORRECTION_PHASE', {
+              skipHeavyValidation: true
+            }).filter(cs => {
+              if (
+                cs.isExcludedRunningFlat ||
+                cs.isInvalidTriangle ||
+                !cs.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed)
+              ) {
+                return false;
+              }
+              const v0c = cs.vertices[0];
+              const v1c = cs.vertices[1];
+              if (!v0c || !v1c) return false;
+              return isBull ? v1c.price < v0c.price : v1c.price > v0c.price;
+            });
+            headCorrectives.push(...list);
+            if (list.length > 0) break;
+          }
           if (headCorrectives.length === 0) continue;
 
-          const tailMotives = buildMotivePhaseVertices(splitIdx, safeEnd, inferredDir, {
-            excludeOrigin: true
-          });
+          const tailPeakEnd = pickPeak(
+            Math.min(safeEnd, splitIdx + 5),
+            safeEnd,
+            isBull ? 'HIGH' : 'LOW'
+          ).idx;
+          const tailEnds = tailPeakEnd !== safeEnd && tailPeakEnd - splitIdx >= 6 ? [safeEnd, tailPeakEnd] : [safeEnd];
+          let tailMotives: Array<{ verts: WaveVertex[]; pattern: PatternFamily }> = [];
+          for (const mEndCand of tailEnds) {
+            tailMotives = buildMotivePhaseVertices(splitIdx, mEndCand, inferredDir, {
+              excludeOrigin: true
+            });
+            if (tailMotives.length > 0) break;
+          }
+          if (tailMotives.length === 0) {
+            tailMotives = buildMotivePhaseVertices(splitIdx, tailEnds[0], inferredDir, {
+              partial3: true,
+              excludeOrigin: true
+            });
+          }
           if (tailMotives.length === 0) continue;
 
           for (const hCorr of headCorrectives) {
@@ -6773,27 +7211,28 @@ export class RulesEngine {
                 'ROOT',
                 '',
                 candles,
-                { sequencePhases: phases }
+                { sequencePhases: phases, skipUnifiedDetection: true }
               );
               if (!valCm.isValid) continue;
 
               const hShort = PATTERN_LABELS_FA[hCorr.patternType].split('(')[0].trim();
               const tShort = tMot.pattern === 'TERMINAL' ? 'ترمینال ۵موجی' : tMot.pattern === 'LEADING_DIAGONAL' ? 'قطر پیشرو ۵موجی' : 'سیکل ۵موجی';
+              const isTailPartial = tMot.verts.length < 5;
               const cmSc: WaveScenario = this.withScenarioValidationMetadata(
                 {
                   id: `sc_seq_cm_${hCorr.patternType}_${tMot.pattern}_${tsSeq}_${splitIdx}`,
-                  name: `پشت‌سرهم: ${hShort} ← ${tShort} (${phases[0].subwaveSignature} ← 1-5)`,
+                  name: `توالی موجی: ${hShort} ← ${tShort} (${phases[0].subwaveSignature} ← ${phases[1].subwaveSignature})`,
                   color: hCorr.patternType === 'ZIGZAG' ? SCENARIO_COLORS[4] : SCENARIO_COLORS[7],
                   isPrimary: false,
                   isLocked: false,
                   isSelectedForTree: false,
-                  isPartial: false,
+                  isPartial: isTailPartial,
                   patternType: hCorr.patternType,
                   degree,
                   direction: headCorrDir,
                   vertices: chainedVerts,
-                  currentWave: `پایان اصلاح ${hShort} ← موج ۵ از ${tShort}`,
-                  completionPercentage: 100,
+                  currentWave: `پایان اصلاح ${hShort} ← ${tMot.verts[tMot.verts.length - 1]?.label || '۵'} از ${tShort}`,
+                  completionPercentage: isTailPartial ? 85 : 100,
                   validityScore: valCm.validityScore,
                   idealnessScore: valCm.idealnessScore,
                   confidenceScore: valCm.confidenceScore,
@@ -6805,6 +7244,7 @@ export class RulesEngine {
                   parentNodeId,
                   parentLegLabel,
                   metadata: {
+                    scenarioCategory: 'SEQUENTIAL',
                     sequenceKind: 'CORRECTIVE_THEN_MOTIVE',
                     sequencePhases: phases
                   }
@@ -6813,49 +7253,52 @@ export class RulesEngine {
                 candles
               );
 
-              if (hCorr.patternType === 'ZIGZAG') {
-                if (!bestZigzagMotive || cmSc.validityScore > bestZigzagMotive.validityScore) {
-                  bestZigzagMotive = cmSc;
-                }
-              } else if (hCorr.patternType.startsWith('FLAT_')) {
-                if (!bestFlatMotive || cmSc.validityScore > bestFlatMotive.validityScore) {
-                  bestFlatMotive = cmSc;
-                }
-              } else if (hCorr.patternType.startsWith('TRIANGLE_')) {
-                if (!bestTriangleMotive || cmSc.validityScore > bestTriangleMotive.validityScore) {
-                  bestTriangleMotive = cmSc;
-                }
+              const pairKey = `${hCorr.patternType}::${tMot.pattern}::${phases[1].subwaveSignature}`;
+              const prevPair = bestCorrThenMotiveByPair.get(pairKey);
+              if (!prevPair || cmSc.validityScore > prevPair.validityScore) {
+                bestCorrThenMotiveByPair.set(pairKey, cmSc);
               }
             }
           }
         }
 
-        if (bestMotiveZigzag) scenarios.push(bestMotiveZigzag);
-        if (bestMotiveFlat) scenarios.push(bestMotiveFlat);
-        if (bestMotiveTriangle) scenarios.push(bestMotiveTriangle);
-        if (bestTerminalCorrective) scenarios.push(bestTerminalCorrective);
-        if (bestZigzagMotive) scenarios.push(bestZigzagMotive);
-        if (bestFlatMotive) scenarios.push(bestFlatMotive);
-        if (bestTriangleMotive) scenarios.push(bestTriangleMotive);
+        scenarios.push(...bestMotiveThenCorrByPair.values());
+        scenarios.push(...bestCorrThenMotiveByPair.values());
         if (bestThreePhaseCycle) scenarios.push(bestThreePhaseCycle);
       }
 
-      // Deduplicate keeping the best scenario per (patternType + direction + isPartial + phaseTag + sequenceSignature)
+      // Deduplicate keeping the best scenario per (patternType + direction + vertexSignature + phaseTag + sequenceSignature)
       const dedupMap = new Map<string, WaveScenario>();
       for (const sc of scenarios) {
         const isPhase = sc.name.startsWith('فاز اصلاحی:');
+        const vertSig = sc.vertices.map(v => v.label.replace(/[()VW\s]/g, '')).join('-');
         const seqSig = sc.metadata?.sequencePhases
-          ? `${sc.metadata.sequenceKind}::${sc.metadata.sequencePhases.map(p => p.patternType).join('>')}`
+          ? `${sc.metadata.sequenceKind}::${sc.metadata.sequencePhases
+              .map(p => `${p.patternType}[${p.subwaveSignature}]`)
+              .join('>')}`
           : '';
-        const key = `${sc.patternType}::${sc.direction}::${Boolean(sc.isPartial)}::${isPhase}::${seqSig}`;
+        const key = `${sc.patternType}::${sc.direction}::${Boolean(sc.isPartial)}::${isPhase}::${
+          sc.isPartial || sc.patternType === 'COMPLEX_COMBINATION' ? vertSig : sc.vertices.length
+        }::${seqSig}`;
         const existing = dedupMap.get(key);
         if (!existing || sc.validityScore > existing.validityScore) {
           dedupMap.set(key, sc);
         }
       }
-      const uniqueScenarios = Array.from(dedupMap.values());
+      const uniqueScenarios = Array.from(dedupMap.values()).map(sc => {
+        const cat = getScenarioCategory(sc);
+        return sc.metadata?.scenarioCategory === cat
+          ? sc
+          : {
+              ...sc,
+              metadata: {
+                ...sc.metadata,
+                scenarioCategory: cat
+              }
+            };
+      });
 
-      // Evaluate Trend Regime + Chart Coverage so partial 2-3 wave impulse stubs never outrank complete corrective waves
+      // Evaluate Trend Regime + Chart Coverage + Uncovered Post-Wave-5 Corrective Legs
       const regime = this.classifyMarketTrend(candles.slice(safeStart, safeEnd + 1));
       const isHardOk = (sc: WaveScenario) =>
         sc.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed) &&
@@ -6871,6 +7314,38 @@ export class RulesEngine {
           'TRIANGLE_EXPANDING',
           'COMPLEX_COMBINATION'
         ].includes(p);
+
+      const hasUncoveredPostMotiveCorrection = (sc: WaveScenario): number => {
+        if (
+          sc.metadata?.sequenceKind ||
+          sc.isPartial ||
+          isCorrectiveType(sc.patternType) ||
+          sc.vertices.length < 6
+        ) {
+          return 0;
+        }
+        const firstV = sc.vertices[0];
+        const prevV = sc.vertices[sc.vertices.length - 2];
+        const lastV = sc.vertices[sc.vertices.length - 1];
+        const trailing = Math.max(0, safeEnd - lastV.candleIndex);
+        if (trailing < 2) return 0;
+
+        const isScBull = sc.direction === 'BULLISH';
+        const tailSlice = candles.slice(lastV.candleIndex + 1, safeEnd + 1);
+        if (tailSlice.length === 0) return 0;
+        const postExt = isScBull
+          ? Math.min(...tailSlice.map(c => c.low))
+          : Math.max(...tailSlice.map(c => c.high));
+        const postExtDiff = isScBull ? lastV.price - postExt : postExt - lastV.price;
+        const postCloseDiff = isScBull ? lastV.price - candles[safeEnd].close : candles[safeEnd].close - lastV.price;
+        const w5Span = Math.max(1e-6, Math.abs(lastV.price - prevV.price));
+        const impSpan = Math.max(1e-6, Math.abs(lastV.price - firstV.price));
+
+        if (postCloseDiff > 0 && postExtDiff >= Math.max(w5Span * 0.14, impSpan * 0.04)) {
+          return trailing >= 10 || postExtDiff / w5Span >= 0.32 ? 10 : 7;
+        }
+        return 0;
+      };
 
       const getChartFitScore = (sc: WaveScenario): number => {
         const lastVert = sc.vertices[sc.vertices.length - 1];
@@ -6898,9 +7373,33 @@ export class RulesEngine {
           }
         }
 
+        // Penalize pure 0-5 Motive counts when meaningful corrective leg(s) are clearly present after Wave 5
+        penalty += hasUncoveredPostMotiveCorrection(sc);
+
+        // Penalize incomplete post-5 partial legs (5->A / 5->A->B) when many bars remain unmodeled after their tip
+        const p2 = sc.metadata?.sequencePhases?.[1];
+        const isPost5Partial =
+          sc.metadata?.sequenceKind === 'MOTIVE_THEN_CORRECTIVE' &&
+          p2?.role === 'CORRECTIVE' &&
+          p2.subwaveSignature.split('-').length < 3;
+        if (isPost5Partial && trailing >= 6) {
+          penalty += Math.min(20, Math.round((trailing / Math.max(1, span)) * 38));
+        }
+
+        // Reward sequential Motive+Corrective scenarios that capture both waves 1-5 and post-5 corrective leg(s) cleanly
+        const seqBonus =
+          sc.metadata?.sequenceKind === 'MOTIVE_THEN_CORRECTIVE' &&
+          !sc.isPartial &&
+          trailing <= 4 &&
+          timeCov >= 0.85
+            ? sc.vertices.length >= 9
+              ? 8
+              : 6
+            : 0;
+
         // Slight coverage bonus when a complete structure spans nearly the whole analysis window
         const covBonus = !sc.isPartial && timeCov >= 0.72 ? 4 : 0;
-        return sc.validityScore - penalty + covBonus;
+        return sc.validityScore - penalty + covBonus + seqBonus;
       };
 
       const hasFullValidMotive = uniqueScenarios.some(
@@ -6934,12 +7433,24 @@ export class RulesEngine {
           if (Math.abs(bFit - aFit) >= 4) return bFit - aFit;
         }
 
+        // If one scenario stops early leaving post-5 corrective leg(s) undrawn and the other covers it via MOTIVE_THEN_CORRECTIVE, prefer higher fit directly
+        if (
+          aHard &&
+          bHard &&
+          (a.metadata?.sequenceKind === 'MOTIVE_THEN_CORRECTIVE') !==
+            (b.metadata?.sequenceKind === 'MOTIVE_THEN_CORRECTIVE')
+        ) {
+          if (Math.abs(bFit - aFit) >= 4) return bFit - aFit;
+        }
+
         const fitDiff = bFit - aFit;
         if (Math.abs(fitDiff) >= 8) return fitDiff;
         if (Boolean(a.isPartial) !== Boolean(b.isPartial)) {
           return a.isPartial ? 1 : -1;
         }
-        return this.getPatternPriorityRank(a.patternType) - this.getPatternPriorityRank(b.patternType);
+        const priDiff = this.getPatternPriorityRank(a.patternType) - this.getPatternPriorityRank(b.patternType);
+        if (priDiff !== 0) return priDiff;
+        return bFit - aFit;
       });
 
       const bestValid = sorted.find(s => isHardOk(s)) || sorted[0];
@@ -6947,8 +7458,7 @@ export class RulesEngine {
         s =>
           s.id !== bestValid?.id &&
           isHardOk(s) &&
-          !s.metadata?.sequenceKind &&
-          isCorrectiveType(s.patternType) &&
+          getScenarioCategory(s) === 'CORRECTIVE' &&
           !s.isExcludedRunningFlat
       );
       const bestCorrectivePrimary = validCorrectives[0];
@@ -6959,16 +7469,16 @@ export class RulesEngine {
         s =>
           s.id !== bestValid?.id &&
           isHardOk(s) &&
-          !s.metadata?.sequenceKind &&
-          ['IDEAL_CYCLE', 'TERMINAL', 'ANTI_TERMINAL', 'LEADING_DIAGONAL', 'ENDING_DIAGONAL'].includes(
-            s.patternType
-          )
+          getScenarioCategory(s) === 'MOTIVE'
       );
       const bestSeqMotiveThenCorr = sorted.find(
         s => s.id !== bestValid?.id && isHardOk(s) && s.metadata?.sequenceKind === 'MOTIVE_THEN_CORRECTIVE'
       );
       const bestSeqCorrThenMotive = sorted.find(
         s => s.id !== bestValid?.id && isHardOk(s) && s.metadata?.sequenceKind === 'CORRECTIVE_THEN_MOTIVE'
+      );
+      const bestSeqMultiPhase = sorted.find(
+        s => s.id !== bestValid?.id && isHardOk(s) && s.metadata?.sequenceKind === 'MULTI_PHASE_CYCLE'
       );
 
       return sorted.map(sc => ({
@@ -6980,7 +7490,8 @@ export class RulesEngine {
           sc.id === bestCorrectiveSecondary?.id ||
           sc.id === bestMotiveAlt?.id ||
           sc.id === bestSeqMotiveThenCorr?.id ||
-          sc.id === bestSeqCorrThenMotive?.id
+          sc.id === bestSeqCorrThenMotive?.id ||
+          sc.id === bestSeqMultiPhase?.id
       }));
     }
 
@@ -9241,7 +9752,7 @@ export class RulesEngine {
     if (seqPhases && seqPhases.length >= 2) {
       strengths.push({
         id: 'str_sequential_multi_phase',
-        titleFa: `پوشش توالی ${seqPhases.length} فازی امواج اصلی و اصلاحی پشت سر هم`,
+        titleFa: `پوشش توالی چندفازی (${seqPhases.length} فاز پیوسته پیشرو و اصلاحی)`,
         detailFa: `این سناریو توالی واقعی بازار را در ${seqPhases.length} فاز پیوسته مدل‌سازی می‌کند: ${seqPhases
           .map(p => `${p.labelFa} [${p.subwaveSignature}]`)
           .join(' ← ')}.`,

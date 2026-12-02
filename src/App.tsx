@@ -13,7 +13,9 @@ import {
   WaveDegree,
   WaveRole,
   Candle,
-  DrillDownContext
+  DrillDownContext,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from './types/elliott';
 import { RulesEngine, ValidationSummary, SCENARIO_COLORS, inferWaveRole } from './engine/rulesEngine';
 import {
@@ -50,6 +52,13 @@ import {
   clearDraft,
   makeStudioKey,
   hasMeaningfulDraftWork,
+  hydrateOverlayFlagsMapForScenarios,
+  persistScenarioOverlayFlags,
+  migrateOverlayFlagsAcrossScenarioRefresh,
+  clearScenarioOverlayFlagsStore,
+  normalizeOverlayFlags,
+  buildScopedScenarioIdKey,
+  resolveScenarioOverlayFlags,
   FeiAutoSaveDraft,
   StudioDraftPayload,
   WizardAssetDraftPayload
@@ -241,6 +250,16 @@ export default function App() {
   const [studioActiveSubIdByKey, setStudioActiveSubIdByKey] = useState<Record<string, string>>(
     () => initialStudioDraft?.activeSubIdByKey || {}
   );
+  const [studioOverlayFlagsByScenarioId, setStudioOverlayFlagsByScenarioId] = useState<
+    Record<string, ScenarioChartOverlayFlags>
+  >(() =>
+    hydrateOverlayFlagsMapForScenarios(
+      scenarios,
+      makeStudioKey(validInitialAsset, validInitialTF),
+      initialStudioDraft?.overlayFlagsByScenarioId
+    )
+  );
+  const [studioOverlayIds, setStudioOverlayIds] = useState<string[]>([]);
   const [hoveredStudioScenarioId, setHoveredStudioScenarioId] = useState<string | null>(null);
 
   const prevStudioAssetTfRef = useRef<{ assetId: string; tf: string }>({
@@ -249,6 +268,12 @@ export default function App() {
   });
   const studioCacheRef = useRef(studioCacheByAssetTf);
   studioCacheRef.current = studioCacheByAssetTf;
+  const scenariosRef = useRef(scenarios);
+  scenariosRef.current = scenarios;
+  const activeScenarioIdRef = useRef(activeScenarioId);
+  activeScenarioIdRef.current = activeScenarioId;
+  const studioOverlayFlagsRef = useRef(studioOverlayFlagsByScenarioId);
+  studioOverlayFlagsRef.current = studioOverlayFlagsByScenarioId;
   const lastLiveStudioSyncKeyRef = useRef<string>('');
 
   useEffect(() => {
@@ -266,6 +291,10 @@ export default function App() {
       setStudioDrillStack(cached.drillStack || []);
       setStudioSubScenariosByKey(cached.subScenariosByKey || {});
       setStudioActiveSubIdByKey(cached.activeSubIdByKey || {});
+      setStudioOverlayFlagsByScenarioId(
+        hydrateOverlayFlagsMapForScenarios(cached.scenarios, key, cached.overlayFlagsByScenarioId)
+      );
+      setStudioOverlayIds([]);
       setHoveredStudioScenarioId(null);
       return;
     }
@@ -276,10 +305,13 @@ export default function App() {
     setStudioDrillStack([]);
     setStudioSubScenariosByKey({});
     setStudioActiveSubIdByKey({});
+    setStudioOverlayFlagsByScenarioId(hydrateOverlayFlagsMapForScenarios(next, key, null));
+    setStudioOverlayIds([]);
     setHoveredStudioScenarioId(null);
   }, [selectedAssetId, selectedTimeframe, candles, buildStudioScenarios]);
 
-  // Re-run automatic AI discovery cleanly once real live candles arrive for an untouched Studio view
+  // Re-run automatic AI discovery cleanly once real live candles arrive for an untouched Studio view,
+  // preserving active selection and per-scenario overlay flags across regenerated scenario IDs.
   useEffect(() => {
     if (!isLiveMarketData || candles.length < 10) return;
     const syncKey = `${selectedAssetId}::${selectedTimeframe}::${candles[0]?.timestamp ?? 0}::${
@@ -288,15 +320,38 @@ export default function App() {
     if (lastLiveStudioSyncKeyRef.current === syncKey) return;
     lastLiveStudioSyncKeyRef.current = syncKey;
 
-    setScenarios(prev => {
-      const hasUserEdits = prev.some(s => s.source !== 'AI' || s.isLocked);
-      if (hasUserEdits) return prev;
-      const refreshed = buildStudioScenarios(candles, selectedTimeframe);
-      if (refreshed[0]) {
-        setActiveScenarioId(curr => (refreshed.some(r => r.id === curr) ? curr : refreshed[0].id));
-      }
-      return refreshed;
-    });
+    const prevList = scenariosRef.current;
+    const hasUserEdits = prevList.some(s => s.source !== 'AI' || s.isLocked);
+    if (hasUserEdits) return;
+
+    const refreshed = buildStudioScenarios(candles, selectedTimeframe);
+    const scopeKey = makeStudioKey(selectedAssetId, selectedTimeframe);
+    const migratedFlags = migrateOverlayFlagsAcrossScenarioRefresh(
+      prevList,
+      refreshed,
+      studioOverlayFlagsRef.current,
+      scopeKey
+    );
+
+    const prevActive = prevList.find(s => s.id === activeScenarioIdRef.current);
+    const matchedActive = prevActive
+      ? refreshed.find(
+          r =>
+            r.id === prevActive.id ||
+            (r.patternType === prevActive.patternType &&
+              r.direction === prevActive.direction &&
+              Boolean(r.isPartial) === Boolean(prevActive.isPartial) &&
+              (r.metadata?.sequenceKind || 'SINGLE') === (prevActive.metadata?.sequenceKind || 'SINGLE'))
+        )
+      : null;
+
+    setScenarios(refreshed);
+    setStudioOverlayFlagsByScenarioId(migratedFlags);
+    if (matchedActive) {
+      setActiveScenarioId(matchedActive.id);
+    } else if (refreshed[0]) {
+      setActiveScenarioId(curr => (refreshed.some(r => r.id === curr) ? curr : refreshed[0].id));
+    }
   }, [isLiveMarketData, selectedAssetId, selectedTimeframe, candles, buildStudioScenarios]);
 
   // Keep studioCacheByAssetTf synced and persist full Draft Auto-Save (debounced + beforeunload/pagehide flush)
@@ -308,7 +363,8 @@ export default function App() {
       activeScenarioId,
       drillStack: studioDrillStack,
       subScenariosByKey: studioSubScenariosByKey,
-      activeSubIdByKey: studioActiveSubIdByKey
+      activeSubIdByKey: studioActiveSubIdByKey,
+      overlayFlagsByScenarioId: studioOverlayFlagsByScenarioId
     }),
     [
       selectedAssetId,
@@ -317,7 +373,8 @@ export default function App() {
       activeScenarioId,
       studioDrillStack,
       studioSubScenariosByKey,
-      studioActiveSubIdByKey
+      studioActiveSubIdByKey,
+      studioOverlayFlagsByScenarioId
     ]
   );
 
@@ -404,6 +461,96 @@ export default function App() {
     const targetId = studioActiveSubIdByKey[currentStudioDrill.key];
     return list.find(s => s.id === targetId) || list[0] || activeScenario;
   }, [currentStudioDrill, studioSubScenariosByKey, studioActiveSubIdByKey, activeScenario]);
+
+  const studioOverlayScopeKey = useMemo(() => {
+    const base = makeStudioKey(selectedAssetId, selectedTimeframe);
+    return currentStudioDrill ? `${base}::${currentStudioDrill.key}` : base;
+  }, [selectedAssetId, selectedTimeframe, currentStudioDrill]);
+
+  // Hydrate persisted flags whenever effective scenarios change (e.g. entering/exiting drill-down)
+  useEffect(() => {
+    if (effectiveScenarios.length === 0) return;
+    const hydrated = hydrateOverlayFlagsMapForScenarios(
+      effectiveScenarios,
+      studioOverlayScopeKey,
+      studioOverlayFlagsRef.current
+    );
+    const changed = effectiveScenarios.some(sc => {
+      const scopedId = buildScopedScenarioIdKey(studioOverlayScopeKey, sc.id);
+      const next = hydrated[scopedId];
+      const curr = studioOverlayFlagsRef.current[scopedId];
+      if (!next) return false;
+      if (!curr) return true;
+      return (
+        curr.prz !== next.prz ||
+        curr.tmv !== next.tmv ||
+        curr.fibLayers !== next.fibLayers ||
+        curr.targets !== next.targets ||
+        curr.expectedPath !== next.expectedPath ||
+        curr.patternGuides !== next.patternGuides
+      );
+    });
+    if (changed) {
+      setStudioOverlayFlagsByScenarioId(prev => ({ ...prev, ...hydrated }));
+    }
+  }, [effectiveScenarios, studioOverlayScopeKey]);
+
+  const effectiveScopeOverlayFlagsByScenarioId: Record<string, ScenarioChartOverlayFlags> = useMemo(() => {
+    const map: Record<string, ScenarioChartOverlayFlags> = {};
+    for (const sc of effectiveScenarios) {
+      map[sc.id] = resolveScenarioOverlayFlags(studioOverlayFlagsByScenarioId, studioOverlayScopeKey, sc.id);
+    }
+    return map;
+  }, [effectiveScenarios, studioOverlayFlagsByScenarioId, studioOverlayScopeKey]);
+
+  const activeStudioOverlayFlags: ScenarioChartOverlayFlags = useMemo(() => {
+    return (
+      effectiveScopeOverlayFlagsByScenarioId[effectiveActiveScenario.id] ||
+      resolveScenarioOverlayFlags(studioOverlayFlagsByScenarioId, studioOverlayScopeKey, effectiveActiveScenario.id)
+    );
+  }, [
+    effectiveScopeOverlayFlagsByScenarioId,
+    studioOverlayFlagsByScenarioId,
+    studioOverlayScopeKey,
+    effectiveActiveScenario.id
+  ]);
+
+  const handleToggleStudioOverlay = useCallback(
+    (layer: keyof ScenarioChartOverlayFlags, targetId?: string) => {
+      const id = targetId || effectiveActiveScenario.id;
+      if (!id) return;
+      const scopedId = buildScopedScenarioIdKey(studioOverlayScopeKey, id);
+      setStudioOverlayFlagsByScenarioId(prev => {
+        const curr = prev[scopedId] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+        const nextFlags: ScenarioChartOverlayFlags = { ...curr, [layer]: !curr[layer] };
+        persistScenarioOverlayFlags(id, nextFlags, effectiveScenarios, studioOverlayScopeKey);
+        return {
+          ...prev,
+          [scopedId]: nextFlags
+        };
+      });
+    },
+    [effectiveActiveScenario.id, effectiveScenarios, studioOverlayScopeKey]
+  );
+
+  const handleResetStudioOverlays = useCallback(
+    (targetId?: string) => {
+      const id = targetId || effectiveActiveScenario.id;
+      if (!id) return;
+      const scopedId = buildScopedScenarioIdKey(studioOverlayScopeKey, id);
+      const resetFlags = { ...DEFAULT_SCENARIO_OVERLAY_FLAGS };
+      persistScenarioOverlayFlags(id, resetFlags, effectiveScenarios, studioOverlayScopeKey);
+      setStudioOverlayFlagsByScenarioId(prev => ({
+        ...prev,
+        [scopedId]: resetFlags
+      }));
+    },
+    [effectiveActiveScenario.id, effectiveScenarios, studioOverlayScopeKey]
+  );
+
+  const handleToggleStudioComparisonOverlay = useCallback((id: string) => {
+    setStudioOverlayIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  }, []);
 
   const hoveredStudioScenario = useMemo(() => {
     if (!hoveredStudioScenarioId) return null;
@@ -953,9 +1100,11 @@ export default function App() {
 
   const handleDiscardSavedDraftAndResetAll = () => {
     clearDraft();
+    clearScenarioOverlayFlagsStore();
     setRestoredDraftNotice(null);
     setWizardDraftByAsset({});
     setStudioCacheByAssetTf({});
+    setStudioOverlayFlagsByScenarioId({});
     setWizardResetCounter(c => c + 1);
     const next = buildStudioScenarios(candles, selectedTimeframe);
     setScenarios(next);
@@ -969,6 +1118,7 @@ export default function App() {
     clearDraft();
     setRestoredDraftNotice(null);
     if (appMode === 'WIZARD') {
+      clearScenarioOverlayFlagsStore(`wizard::${selectedAssetId}::`);
       setWizardDraftByAsset(prev => {
         const next = { ...prev };
         delete next[selectedAssetId];
@@ -977,11 +1127,13 @@ export default function App() {
       setWizardResetCounter(c => c + 1);
     } else if (appMode === 'STUDIO') {
       const key = makeStudioKey(selectedAssetId, selectedTimeframe);
+      clearScenarioOverlayFlagsStore(key);
       setStudioCacheByAssetTf(prev => {
         const next = { ...prev };
         delete next[key];
         return next;
       });
+      setStudioOverlayFlagsByScenarioId({});
       const next = buildStudioScenarios(candles, selectedTimeframe);
       setScenarios(next);
       setActiveScenarioId(next[0]?.id || '');
@@ -1313,7 +1465,7 @@ export default function App() {
             </div>
 
             {liveSourceLabel && (
-              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/80 border border-slate-800 text-[10.5px] text-cyan-300/90 font-medium">
+              <span className="hidden md:inline text-[10.5px] text-cyan-300/80 font-medium whitespace-nowrap">
                 {liveSourceLabel}
               </span>
             )}
@@ -1460,7 +1612,7 @@ export default function App() {
               <ChartStudio
                 candles={effectiveCandles}
                 activeScenario={effectiveActiveScenario}
-                overlayScenarios={effectiveScenarios.filter(s => s.isSelectedForTree && s.id !== effectiveActiveScenario.id)}
+                overlayScenarios={effectiveScenarios.filter(s => studioOverlayIds.includes(s.id) && s.id !== effectiveActiveScenario.id)}
                 onUpdateVertices={handleUpdateVertices}
                 onPatternChange={handlePatternChange}
                 onToggleLock={() => handleToggleLock()}
@@ -1493,6 +1645,9 @@ export default function App() {
                 parentRole={currentStudioDrill?.role || 'ROOT'}
                 parentWaveLabel={currentStudioDrill?.waveLabel || ''}
                 onValidateActiveScenario={handleValidateScenario}
+                scenarioOverlayFlags={activeStudioOverlayFlags}
+                onToggleScenarioOverlay={handleToggleStudioOverlay}
+                onResetScenarioOverlays={handleResetStudioOverlays}
               />
             </section>
 
@@ -1566,6 +1721,12 @@ export default function App() {
                   onJumpToNode: handleStudioJumpToNode,
                   onDrillNodeLeg: handleStudioDrillNodeLeg
                 }}
+                overlayScenarioIds={studioOverlayIds}
+                onToggleOverlay={handleToggleStudioComparisonOverlay}
+                scenarioOverlayFlags={activeStudioOverlayFlags}
+                overlayFlagsByScenarioId={effectiveScopeOverlayFlagsByScenarioId}
+                onToggleScenarioOverlay={handleToggleStudioOverlay}
+                onResetScenarioOverlays={handleResetStudioOverlays}
               />
             </div>
           </div>

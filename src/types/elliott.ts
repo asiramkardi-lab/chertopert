@@ -837,6 +837,26 @@ export interface MarketTerminalScenarioWarning {
   countingPriorityNoteFa: string;
 }
 
+export type ScenarioCategory = 'MOTIVE' | 'CORRECTIVE' | 'SEQUENTIAL';
+
+export interface ScenarioChartOverlayFlags {
+  prz: boolean;
+  tmv: boolean;
+  fibLayers: boolean;
+  targets: boolean;
+  expectedPath: boolean;
+  patternGuides: boolean;
+}
+
+export const DEFAULT_SCENARIO_OVERLAY_FLAGS: ScenarioChartOverlayFlags = {
+  prz: false,
+  tmv: false,
+  fibLayers: false,
+  targets: false,
+  expectedPath: false,
+  patternGuides: false
+};
+
 export interface SequentialWavePhaseDescriptor {
   phaseIndex: number;
   role: 'MOTIVE' | 'CORRECTIVE';
@@ -894,6 +914,7 @@ export interface WaveScenario {
     xWaveForm?: string;
     xWaveCandles?: number;
     conversionCandidateSignature?: string;
+    scenarioCategory?: ScenarioCategory;
     sequenceKind?: 'MOTIVE_THEN_CORRECTIVE' | 'CORRECTIVE_THEN_MOTIVE' | 'MULTI_PHASE_CYCLE';
     sequencePhases?: SequentialWavePhaseDescriptor[];
   };

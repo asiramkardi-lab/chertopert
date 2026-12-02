@@ -7,8 +7,10 @@
  */
 
 import {
+  DEFAULT_SCENARIO_OVERLAY_FLAGS,
   DrillDownContext,
   FractalNode,
+  ScenarioChartOverlayFlags,
   WaveDegree,
   WaveRole,
   WaveScenario,
@@ -16,6 +18,7 @@ import {
 } from '../types/elliott';
 
 export const DRAFT_STORAGE_KEY = 'fei_studio_autosave_draft_v1';
+export const OVERLAY_FLAGS_STORAGE_KEY = 'fei_scenario_overlay_flags_v1';
 
 export type DraftAppMode = 'WIZARD' | 'STUDIO' | 'SDD';
 
@@ -42,6 +45,7 @@ export interface StudioDraftPayload {
   drillStack: StudioDrillEntryDraft[];
   subScenariosByKey: Record<string, WaveScenario[]>;
   activeSubIdByKey: Record<string, string>;
+  overlayFlagsByScenarioId?: Record<string, Partial<ScenarioChartOverlayFlags>>;
 }
 
 export interface WizardAssetDraftPayload {
@@ -60,8 +64,9 @@ export interface WizardAssetDraftPayload {
   drillStack: DrillDownContext[];
   subScenariosByKey: Record<string, WaveScenario[]>;
   activeSubIdByKey: Record<string, string>;
-  showPRZ: boolean;
+  showPRZ?: boolean;
   showTMV?: boolean;
+  overlayFlagsByScenarioId?: Record<string, Partial<ScenarioChartOverlayFlags>>;
 }
 
 export interface FeiAutoSaveDraft {
@@ -76,6 +81,27 @@ export interface FeiAutoSaveDraft {
 
 export function makeStudioKey(assetId: string, timeframe: string): string {
   return `${assetId}::${timeframe}`;
+}
+
+function sanitizeSequentialText(val: unknown): string {
+  if (typeof val !== 'string') return '';
+  return val.replace(/پشت[‌\s]*سر[‌\s]*هم/g, 'توالی موجی');
+}
+
+function sanitizeScenarioList(list: WaveScenario[] | undefined): WaveScenario[] {
+  if (!Array.isArray(list)) return [];
+  return list.map(sc => ({
+    ...sc,
+    name: sanitizeSequentialText(sc.name),
+    currentWave: sanitizeSequentialText(sc.currentWave)
+  }));
+}
+
+function sanitizeScenarioMap(map: Record<string, WaveScenario[]> | undefined): Record<string, WaveScenario[]> {
+  if (!map || typeof map !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(map).map(([k, arr]) => [k, sanitizeScenarioList(arr)])
+  );
 }
 
 export function loadDraft(): FeiAutoSaveDraft | null {
@@ -95,20 +121,45 @@ export function loadDraft(): FeiAutoSaveDraft | null {
     }
     const appMode: DraftAppMode =
       parsed.appMode === 'STUDIO' || parsed.appMode === 'SDD' ? parsed.appMode : 'WIZARD';
+
+    const cleanStudio: Record<string, StudioDraftPayload> = {};
+    if (parsed.studioByAssetTf && typeof parsed.studioByAssetTf === 'object') {
+      for (const [key, st] of Object.entries(parsed.studioByAssetTf)) {
+        if (!st || typeof st !== 'object') continue;
+        cleanStudio[key] = {
+          ...st,
+          scenarios: sanitizeScenarioList(st.scenarios),
+          subScenariosByKey: sanitizeScenarioMap(st.subScenariosByKey)
+        };
+      }
+    }
+
+    const cleanWizard: Record<string, WizardAssetDraftPayload> = {};
+    if (parsed.wizardByAsset && typeof parsed.wizardByAsset === 'object') {
+      for (const [key, w] of Object.entries(parsed.wizardByAsset)) {
+        if (!w || typeof w !== 'object') continue;
+        cleanWizard[key] = {
+          ...w,
+          macroScenarios: sanitizeScenarioList(w.macroScenarios),
+          subScenariosByKey: sanitizeScenarioMap(w.subScenariosByKey),
+          fractalTreeNodes: Array.isArray(w.fractalTreeNodes)
+            ? w.fractalTreeNodes.map(n => ({
+                ...n,
+                scenarioName: sanitizeSequentialText(n.scenarioName)
+              }))
+            : []
+        };
+      }
+    }
+
     return {
       version: 1,
       savedAt: parsed.savedAt,
       appMode,
       selectedAssetId: parsed.selectedAssetId,
       selectedTimeframe: parsed.selectedTimeframe,
-      studioByAssetTf:
-        parsed.studioByAssetTf && typeof parsed.studioByAssetTf === 'object'
-          ? parsed.studioByAssetTf
-          : {},
-      wizardByAsset:
-        parsed.wizardByAsset && typeof parsed.wizardByAsset === 'object'
-          ? parsed.wizardByAsset
-          : {}
+      studioByAssetTf: cleanStudio,
+      wizardByAsset: cleanWizard
     };
   } catch {
     return null;
@@ -171,3 +222,276 @@ export function hasMeaningfulDraftWork(draft: FeiAutoSaveDraft | null): boolean 
   );
   return hasStudioEdits || draft.appMode === 'STUDIO';
 }
+
+// ─── Dedicated Per-Scenario Overlay Flags Persistence Store ───────────────────────
+
+export interface PersistedOverlayFlagsStore {
+  version: 2;
+  byId: Record<string, ScenarioChartOverlayFlags>;
+  bySignature: Record<string, ScenarioChartOverlayFlags>;
+}
+
+export function buildScopedScenarioIdKey(scopeKey: string, scenarioId: string): string {
+  return `${scopeKey}::${scenarioId}`;
+}
+
+export function normalizeOverlayFlags(raw?: Partial<ScenarioChartOverlayFlags> | null): ScenarioChartOverlayFlags {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SCENARIO_OVERLAY_FLAGS };
+  return {
+    prz: Boolean(raw.prz),
+    tmv: Boolean(raw.tmv),
+    fibLayers: Boolean(raw.fibLayers),
+    targets: Boolean(raw.targets),
+    expectedPath: Boolean(raw.expectedPath),
+    patternGuides: Boolean(raw.patternGuides)
+  };
+}
+
+export function resolveScenarioOverlayFlags(
+  flagsMap: Record<string, ScenarioChartOverlayFlags> | null | undefined,
+  scopeKey: string,
+  scenarioId: string
+): ScenarioChartOverlayFlags {
+  if (!flagsMap || !scenarioId) return { ...DEFAULT_SCENARIO_OVERLAY_FLAGS };
+  const scoped = flagsMap[buildScopedScenarioIdKey(scopeKey, scenarioId)];
+  if (scoped) return normalizeOverlayFlags(scoped);
+  const direct = flagsMap[scenarioId];
+  return direct ? normalizeOverlayFlags(direct) : { ...DEFAULT_SCENARIO_OVERLAY_FLAGS };
+}
+
+type ScenarioOverlayKeyInput = Pick<
+  WaveScenario,
+  'patternType' | 'direction' | 'degree' | 'timeframe' | 'isPartial' | 'parentLegLabel' | 'metadata'
+> & {
+  name?: string;
+  vertices?: Array<{ label: string; candleIndex: number }>;
+};
+
+export function buildScenarioOverlayBaseKey(
+  sc: ScenarioOverlayKeyInput,
+  scopeKey: string
+): string {
+  const seqKind = sc.metadata?.sequenceKind || 'SINGLE';
+  const verts = sc.vertices || [];
+  const structFp =
+    verts.length > 0
+      ? `v${verts.length}:${verts[0].label}@${verts[0].candleIndex}->${verts[verts.length - 1].label}@${verts[verts.length - 1].candleIndex}`
+      : `n:${sc.name || ''}`;
+  return `${scopeKey}::${sc.timeframe}::${sc.degree}::${sc.patternType}::${sc.direction}::${
+    sc.isPartial ? 'P' : 'C'
+  }::${seqKind}::${sc.parentLegLabel || ''}::${structFp}`;
+}
+
+export function buildScenarioOverlaySignature(
+  sc: ScenarioOverlayKeyInput & { id: string },
+  siblings: Array<ScenarioOverlayKeyInput & { id: string }>,
+  scopeKey: string
+): string {
+  const baseKey = buildScenarioOverlayBaseKey(sc, scopeKey);
+  let ordinal = 0;
+  for (const sib of siblings) {
+    if (sib.id === sc.id) break;
+    if (buildScenarioOverlayBaseKey(sib, scopeKey) === baseKey) {
+      ordinal += 1;
+    }
+  }
+  return `${baseKey}#${ordinal}`;
+}
+
+export function loadScenarioOverlayFlagsStore(): PersistedOverlayFlagsStore {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return { version: 2, byId: {}, bySignature: {} };
+  }
+  try {
+    const raw = window.localStorage.getItem(OVERLAY_FLAGS_STORAGE_KEY);
+    if (!raw) return { version: 2, byId: {}, bySignature: {} };
+    const parsed = JSON.parse(raw) as {
+      version?: number;
+      byId?: Record<string, Partial<ScenarioChartOverlayFlags>>;
+      bySignature?: Record<string, Partial<ScenarioChartOverlayFlags>>;
+    } | null;
+    if (!parsed || typeof parsed !== 'object') {
+      return { version: 2, byId: {}, bySignature: {} };
+    }
+    const byId: Record<string, ScenarioChartOverlayFlags> = {};
+    // Only load scoped keys (v2+ or explicitly containing '::' scope prefix) so legacy unscoped IDs never bleed across scopes
+    if (parsed.byId && typeof parsed.byId === 'object') {
+      for (const [k, v] of Object.entries(parsed.byId)) {
+        if (parsed.version === 2 || k.includes('::')) {
+          byId[k] = normalizeOverlayFlags(v);
+        }
+      }
+    }
+    const bySignature: Record<string, ScenarioChartOverlayFlags> = {};
+    if (parsed.bySignature && typeof parsed.bySignature === 'object') {
+      for (const [k, v] of Object.entries(parsed.bySignature)) {
+        bySignature[k] = normalizeOverlayFlags(v);
+      }
+    }
+    return { version: 2, byId, bySignature };
+  } catch {
+    return { version: 2, byId: {}, bySignature: {} };
+  }
+}
+
+export function saveScenarioOverlayFlagsStore(store: PersistedOverlayFlagsStore): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    // Keep up to 240 recent entries per map to stay lightweight
+    const trimMap = (m: Record<string, ScenarioChartOverlayFlags>) => {
+      const entries = Object.entries(m);
+      return entries.length > 240 ? Object.fromEntries(entries.slice(entries.length - 240)) : m;
+    };
+    const payload: PersistedOverlayFlagsStore = {
+      version: 2,
+      byId: trimMap(store.byId),
+      bySignature: trimMap(store.bySignature)
+    };
+    window.localStorage.setItem(OVERLAY_FLAGS_STORAGE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearScenarioOverlayFlagsStore(scopePrefix?: string): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (!scopePrefix) {
+      window.localStorage.removeItem(OVERLAY_FLAGS_STORAGE_KEY);
+      return;
+    }
+    const store = loadScenarioOverlayFlagsStore();
+    const nextById = Object.fromEntries(
+      Object.entries(store.byId).filter(([k]) => !k.startsWith(scopePrefix))
+    );
+    const nextBySig = Object.fromEntries(
+      Object.entries(store.bySignature).filter(([k]) => !k.startsWith(scopePrefix))
+    );
+    saveScenarioOverlayFlagsStore({
+      version: 2,
+      byId: nextById,
+      bySignature: nextBySig
+    });
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+export function hydrateOverlayFlagsMapForScenarios(
+  scenarios: WaveScenario[],
+  scopeKey: string,
+  draftMap?: Record<string, Partial<ScenarioChartOverlayFlags>> | null,
+  store: PersistedOverlayFlagsStore = loadScenarioOverlayFlagsStore()
+): Record<string, ScenarioChartOverlayFlags> {
+  const result: Record<string, ScenarioChartOverlayFlags> = {};
+  // Preserve already-scoped entries in draftMap for other scopes within the same workspace
+  if (draftMap && typeof draftMap === 'object') {
+    for (const [k, v] of Object.entries(draftMap)) {
+      if (k.includes('::')) {
+        result[k] = normalizeOverlayFlags(v);
+      }
+    }
+  }
+  for (const sc of scenarios) {
+    const scopedId = buildScopedScenarioIdKey(scopeKey, sc.id);
+    if (draftMap?.[scopedId]) {
+      result[scopedId] = normalizeOverlayFlags(draftMap[scopedId]);
+      continue;
+    }
+    if (draftMap?.[sc.id]) {
+      result[scopedId] = normalizeOverlayFlags(draftMap[sc.id]);
+      continue;
+    }
+    if (store.byId[scopedId]) {
+      result[scopedId] = normalizeOverlayFlags(store.byId[scopedId]);
+      continue;
+    }
+    const sig = buildScenarioOverlaySignature(sc, scenarios, scopeKey);
+    if (store.bySignature[sig]) {
+      result[scopedId] = normalizeOverlayFlags(store.bySignature[sig]);
+    }
+  }
+  return result;
+}
+
+export function persistScenarioOverlayFlags(
+  scenarioId: string,
+  flags: ScenarioChartOverlayFlags,
+  scenarios: WaveScenario[],
+  scopeKey: string
+): void {
+  const normalized = normalizeOverlayFlags(flags);
+  const store = loadScenarioOverlayFlagsStore();
+  const scopedId = buildScopedScenarioIdKey(scopeKey, scenarioId);
+  const nextById = { ...store.byId, [scopedId]: normalized };
+  const nextBySignature = { ...store.bySignature };
+  const target = scenarios.find(s => s.id === scenarioId);
+  if (target) {
+    const sig = buildScenarioOverlaySignature(target, scenarios, scopeKey);
+    nextBySignature[sig] = normalized;
+  }
+  saveScenarioOverlayFlagsStore({
+    version: 2,
+    byId: nextById,
+    bySignature: nextBySignature
+  });
+}
+
+export function migrateOverlayFlagsAcrossScenarioRefresh(
+  prevScenarios: WaveScenario[],
+  nextScenarios: WaveScenario[],
+  prevFlagsById: Record<string, ScenarioChartOverlayFlags>,
+  scopeKey: string
+): Record<string, ScenarioChartOverlayFlags> {
+  const store = loadScenarioOverlayFlagsStore();
+  const nextMap: Record<string, ScenarioChartOverlayFlags> = {};
+  for (const [k, v] of Object.entries(prevFlagsById)) {
+    if (k.includes('::') && !k.startsWith(`${scopeKey}::`)) {
+      nextMap[k] = normalizeOverlayFlags(v);
+    }
+  }
+  const prevBySig = new Map<string, ScenarioChartOverlayFlags>();
+  const nextByIdUpdate: Record<string, ScenarioChartOverlayFlags> = { ...store.byId };
+  const nextBySigUpdate: Record<string, ScenarioChartOverlayFlags> = { ...store.bySignature };
+
+  for (const prevSc of prevScenarios) {
+    const scopedPrevId = buildScopedScenarioIdKey(scopeKey, prevSc.id);
+    const prevFlags =
+      prevFlagsById[scopedPrevId] ||
+      prevFlagsById[prevSc.id] ||
+      store.byId[scopedPrevId];
+    if (prevFlags) {
+      const normalizedPrev = normalizeOverlayFlags(prevFlags);
+      const sig = buildScenarioOverlaySignature(prevSc, prevScenarios, scopeKey);
+      prevBySig.set(sig, normalizedPrev);
+      // Also retain direct ID mapping if nextScenarios preserves ID
+      nextMap[scopedPrevId] = normalizedPrev;
+    }
+  }
+
+  for (const nextSc of nextScenarios) {
+    const scopedNextId = buildScopedScenarioIdKey(scopeKey, nextSc.id);
+    const sig = buildScenarioOverlaySignature(nextSc, nextScenarios, scopeKey);
+    const matched =
+      nextMap[scopedNextId] ||
+      prevBySig.get(sig) ||
+      store.byId[scopedNextId] ||
+      store.bySignature[sig];
+    if (matched) {
+      const normalized = normalizeOverlayFlags(matched);
+      nextMap[scopedNextId] = normalized;
+      nextByIdUpdate[scopedNextId] = normalized;
+      nextBySigUpdate[sig] = normalized;
+    }
+  }
+
+  saveScenarioOverlayFlagsStore({
+    version: 2,
+    byId: nextByIdUpdate,
+    bySignature: nextBySigUpdate
+  });
+
+  return nextMap;
+}
+

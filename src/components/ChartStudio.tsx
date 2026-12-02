@@ -8,7 +8,17 @@
 
 import React, { useState, useRef, useMemo, useEffect, useLayoutEffect, useCallback } from 'react';
 import { scaleLinear, scaleLog } from 'd3-scale';
-import { Candle, WaveScenario, WaveVertex, PatternFamily, WaveRole, FibonacciExtensionLayer, RuleValidationItem } from '../types/elliott';
+import {
+  Candle,
+  WaveScenario,
+  WaveVertex,
+  PatternFamily,
+  WaveRole,
+  FibonacciExtensionLayer,
+  RuleValidationItem,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
+} from '../types/elliott';
 import { DEGREE_CONFIGS, FractalEngine, calculateProjection } from '../engine/fractalEngine';
 import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary } from '../engine/rulesEngine';
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
@@ -16,7 +26,6 @@ import { TrendStrengthIndicator, TrendSignalLevel } from '../engine/trendStrengt
 import { guardManualVertexEdit } from '../engine/waveToleranceLayer';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
 import { PatternValidator } from './PatternValidator';
-import { PatternPriorityIndicator } from './PatternPriorityIndicator';
 import { RuleViolationToast, ActiveViolationToast, ValidWaveSnapshot } from './RuleViolationToast';
 import {
   filterPatternsForRole
@@ -44,6 +53,13 @@ import {
   TradingViewCanvasBridge
 } from './TradingViewLightweightCanvas';
 import { TradingViewAdvancedWidget } from './TradingViewAdvancedWidget';
+import { ChartThemeManagerPopover } from './ChartThemeManagerPopover';
+import {
+  ChartStudioTheme,
+  hexToRgba,
+  loadChartTheme,
+  saveChartTheme
+} from '../engine/chartTheme';
 import {
   Lock,
   Unlock,
@@ -91,7 +107,8 @@ import {
   ArrowLeftRight,
   Globe,
   Scan,
-  Pin
+  Pin,
+  Palette
 } from 'lucide-react';
 
 export type ChartInteractionMode = 'EDIT' | 'ADD_VERTEX' | 'DRAW_SCRATCH' | 'PICK_BOTTOM';
@@ -134,6 +151,9 @@ interface ChartStudioProps {
   onToggleShowPRZ?: () => void;
   showTMV?: boolean;
   onToggleShowTMV?: () => void;
+  scenarioOverlayFlags?: ScenarioChartOverlayFlags;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
   hideZoneControls?: boolean;
   highlightedLegIndex?: number | null;
 }
@@ -171,6 +191,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   onToggleShowPRZ,
   showTMV: controlledShowTMV,
   onToggleShowTMV,
+  scenarioOverlayFlags: controlledScenarioOverlays,
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays,
   hideZoneControls = false,
   highlightedLegIndex = null
 }) => {
@@ -200,13 +223,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const [hoveredLeg, setHoveredLeg] = useState<number | null>(null);
   const [selectedVertexIndex, setSelectedVertexIndex] = useState<number | null>(null);
   const [customLabelInput, setCustomLabelInput] = useState<string>('');
-  const [showTargets, setShowTargets] = useState<boolean>(true);
-  const [showFibLayers, setShowFibLayers] = useState<boolean>(true);
   const [hoveredExtLayerId, setHoveredExtLayerId] = useState<string | null>(null);
   const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
-  const [internalShowPRZ, setInternalShowPRZ] = useState<boolean>(true);
-  const [internalShowTMV, setInternalShowTMV] = useState<boolean>(true);
-  const [showExpectedPath, setShowExpectedPath] = useState<boolean>(true);
+  // Per-scenario isolated analytical overlay layers (ALL default OFF so the chart stays clean until requested)
+  const [internalOverlaysByScenarioId, setInternalOverlaysByScenarioId] = useState<
+    Record<string, ScenarioChartOverlayFlags>
+  >({});
   const [tmvSpanMode, setTmvSpanMode] = useState<'COMPACT' | 'ANALYSIS' | 'FULL'>('ANALYSIS');
   const [tmvCustomRatio, setTmvCustomRatio] = useState<number | null>(null);
   const [draggingTmvEdge, setDraggingTmvEdge] = useState<boolean>(false);
@@ -214,7 +236,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const [invertScale, setInvertScale] = useState<boolean>(false);
   const [autoScale, setAutoScale] = useState<boolean>(true);
   const [showVolume, setShowVolume] = useState<boolean>(true);
-  const [showTrendStrength, setShowTrendStrength] = useState<boolean>(true);
+  const [showTrendStrength, setShowTrendStrength] = useState<boolean>(false);
+  const [showChartHud, setShowChartHud] = useState<boolean>(false);
   const [snapToCandleExtreme, setSnapToCandleExtreme] = useState<boolean>(true);
   const [ruleGuardEnabled, setRuleGuardEnabled] = useState<boolean>(true);
   const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
@@ -241,8 +264,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const [showRSI, setShowRSI] = useState<boolean>(false);
   const [showMACD, setShowMACD] = useState<boolean>(false);
   const [showIndicatorsMenu, setShowIndicatorsMenu] = useState<boolean>(false);
+  const [showThemeMenu, setShowThemeMenu] = useState<boolean>(false);
+  const [chartTheme, setChartTheme] = useState<ChartStudioTheme>(() => loadChartTheme());
   const [showMobileToolsBar, setShowMobileToolsBar] = useState<boolean>(false);
   const [showMobileDrawDock, setShowMobileDrawDock] = useState<boolean>(false);
+
+  const handleUpdateChartTheme = useCallback((next: ChartStudioTheme) => {
+    setChartTheme(next);
+    saveChartTheme(next);
+  }, []);
   const [drillNotice, setDrillNotice] = useState<string | null>(null);
   const [diagnosticOpenById, setDiagnosticOpenById] = useState<Record<string, boolean>>({});
   const [diagnosticSummaryById, setDiagnosticSummaryById] = useState<Record<string, ValidationSummary>>({});
@@ -262,16 +292,75 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   } | null>(null);
   const suppressNextViolationToastRef = useRef<boolean>(false);
 
-  const effectiveShowPRZ = !hideZoneControls && (controlledShowPRZ ?? internalShowPRZ);
-  const effectiveShowTMV = !hideZoneControls && (controlledShowTMV ?? internalShowTMV);
-  const effectiveShowFibLayers = !hideZoneControls && showFibLayers;
-  const togglePRZ = () => {
-    if (onToggleShowPRZ) onToggleShowPRZ();
-    else setInternalShowPRZ(p => !p);
+  const internalScenarioScopeKey = `${assetSymbol}::${timeframe}::${activeScenario.id}`;
+
+  useEffect(() => {
+    setHoveredZoneId(null);
+    setHoveredExtLayerId(null);
+    setSelectedVertexIndex(null);
+  }, [activeScenario.id]);
+
+  const activeOverlayFlags: ScenarioChartOverlayFlags = useMemo(() => {
+    const base = controlledScenarioOverlays
+      ? { ...DEFAULT_SCENARIO_OVERLAY_FLAGS, ...controlledScenarioOverlays }
+      : internalOverlaysByScenarioId[internalScenarioScopeKey] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+    return base;
+  }, [controlledScenarioOverlays, internalOverlaysByScenarioId, internalScenarioScopeKey]);
+
+  const effectiveShowPRZ = !hideZoneControls && (controlledShowPRZ ?? activeOverlayFlags.prz);
+  const effectiveShowTMV = !hideZoneControls && (controlledShowTMV ?? activeOverlayFlags.tmv);
+  const effectiveShowFibLayers = !hideZoneControls && activeOverlayFlags.fibLayers;
+  const effectiveShowTargets = !hideZoneControls && activeOverlayFlags.targets;
+  const effectiveShowExpectedPath = !hideZoneControls && activeOverlayFlags.expectedPath;
+  const effectiveShowPatternGuides = !hideZoneControls && activeOverlayFlags.patternGuides;
+  const hasAnyActiveOverlayLayer =
+    effectiveShowPRZ ||
+    effectiveShowTMV ||
+    effectiveShowFibLayers ||
+    effectiveShowTargets ||
+    effectiveShowExpectedPath ||
+    effectiveShowPatternGuides;
+
+  const toggleOverlayLayer = (layer: keyof ScenarioChartOverlayFlags) => {
+    if (onToggleScenarioOverlay) {
+      onToggleScenarioOverlay(layer, activeScenario.id);
+      return;
+    }
+    if (layer === 'prz' && onToggleShowPRZ) {
+      onToggleShowPRZ();
+      return;
+    }
+    if (layer === 'tmv' && onToggleShowTMV) {
+      onToggleShowTMV();
+      return;
+    }
+    setInternalOverlaysByScenarioId(prev => {
+      const curr = prev[internalScenarioScopeKey] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+      return {
+        ...prev,
+        [internalScenarioScopeKey]: {
+          ...curr,
+          [layer]: !curr[layer]
+        }
+      };
+    });
   };
-  const toggleTMV = () => {
-    if (onToggleShowTMV) onToggleShowTMV();
-    else setInternalShowTMV(p => !p);
+
+  const resetAllOverlaysForActiveScenario = () => {
+    if (onResetScenarioOverlays) {
+      onResetScenarioOverlays(activeScenario.id);
+      return;
+    }
+    if (onToggleScenarioOverlay) {
+      (['prz', 'tmv', 'fibLayers', 'targets', 'expectedPath', 'patternGuides'] as const).forEach(k => {
+        if (activeOverlayFlags[k]) onToggleScenarioOverlay(k, activeScenario.id);
+      });
+      return;
+    }
+    setInternalOverlaysByScenarioId(prev => ({
+      ...prev,
+      [internalScenarioScopeKey]: { ...DEFAULT_SCENARIO_OVERLAY_FLAGS }
+    }));
   };
 
   const diagnosticOpen = Boolean(diagnosticOpenById[activeScenario.id]);
@@ -392,6 +481,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         setPendingDrawPoints([]);
         setDrawingTool('SELECT');
         setShowIndicatorsMenu(false);
+        setShowThemeMenu(false);
         setEditingNoteDraft(null);
       }
     };
@@ -727,12 +817,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     vertexBadgeW,
     vertexBadgeH,
     vertexFontSize,
-    waveStrokeWidth,
+    waveStrokeWidth: baseWaveStrokeWidth,
     minPrzWidth,
     minBandWidth,
     minCorridorWidth,
     tooltipMaxWidth
   } = chartMetrics;
+  const waveStrokeWidth = Math.max(1.4, baseWaveStrokeWidth + chartTheme.elliottWaves.strokeWidthOffset);
 
   const displayCandles = useMemo(() => {
     return chartStyle === 'HEIKIN_ASHI' ? toHeikinAshi(candles) : candles;
@@ -814,7 +905,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         if (v.price > max) max = v.price;
       }
     });
-    if (showTargets && !hideZoneControls && !viewRange) {
+    if (effectiveShowTargets && !viewRange) {
       const targetPool = projectionReport?.targets.length ? projectionReport.targets : activeScenario.targets;
       targetPool.forEach(t => {
         if (t.price >= guardLow && t.price <= guardHigh) {
@@ -884,7 +975,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     visEnd,
     viewRange,
     activeScenario,
-    showTargets,
+    effectiveShowTargets,
     hideZoneControls,
     effectiveShowPRZ,
     effectiveShowTMV,
@@ -1464,7 +1555,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       composite.height = outH;
       const ctx = composite.getContext('2d');
       if (!ctx) return;
-      ctx.fillStyle = '#080d1a';
+      ctx.fillStyle = chartTheme.priceAction.backgroundColor || '#080d1a';
       ctx.fillRect(0, 0, outW, outH);
       if (baseCanvas) {
         ctx.drawImage(baseCanvas, 0, 0, outW, outH);
@@ -1516,7 +1607,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   };
 
   const degreeInfo = DEGREE_CONFIGS[activeScenario.degree];
-  const scenarioColor = activeScenario.color || degreeInfo.color;
+  const scenarioColor =
+    chartTheme.elliottWaves.colorMode === 'CUSTOM'
+      ? chartTheme.elliottWaves.motiveColor
+      : activeScenario.color || degreeInfo.color;
 
   const activeHoveredScenario = useMemo(() => {
     if (!hoveredScenario || hoveredScenario.timeframe !== timeframe || hoveredScenario.vertices.length < 2) {
@@ -1872,7 +1966,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
   // Curved Fractal Expected Path (Flow-Path Bezier curve with confidence-proportional opacity)
   const expectedPathData = useMemo(() => {
-    if (!showExpectedPath || hideZoneControls || activeScenario.vertices.length < 2 || candles.length === 0) {
+    if (!effectiveShowExpectedPath || activeScenario.vertices.length < 2 || candles.length === 0) {
       return null;
     }
     const plotTop = padding.top;
@@ -2012,9 +2106,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     const arrowPath = `M ${arrowLeftX.toFixed(1)} ${arrowLeftY.toFixed(1)} L ${tip.x.toFixed(1)} ${tip.y.toFixed(1)} L ${arrowRightX.toFixed(1)} ${arrowRightY.toFixed(1)}`;
 
     const confidencePct = Math.max(20, Math.min(98, Math.round(activeScenario.confidenceScore || 65)));
-    const coreOpacity = Math.round((0.26 + (confidencePct / 100) * 0.70) * 100) / 100;
-    const haloOpacity = Math.round((0.08 + (confidencePct / 100) * 0.28) * 100) / 100;
-    const strokeColor = nextDir === 'BULLISH' ? '#22d3ee' : '#f472b6';
+    const coreOpacity = Math.round((0.26 + (confidencePct / 100) * 0.70) * chartTheme.analyticalLayers.layerOpacity * 100) / 100;
+    const haloOpacity = Math.round((0.08 + (confidencePct / 100) * 0.28) * chartTheme.analyticalLayers.layerOpacity * 100) / 100;
+    const strokeColor =
+      nextDir === 'BULLISH'
+        ? chartTheme.analyticalLayers.expectedPathBullColor
+        : chartTheme.analyticalLayers.expectedPathBearColor;
 
     return {
       pathD,
@@ -2029,7 +2126,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       nextDir
     };
   }, [
-    showExpectedPath,
+    effectiveShowExpectedPath,
     hideZoneControls,
     activeScenario,
     projectionReport,
@@ -2276,7 +2373,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   return (
     <div
       ref={rootWrapperRef}
-      className="flex-1 flex flex-col h-full bg-[#080d1a] border border-slate-800 rounded-xl overflow-hidden relative select-none"
+      style={{ backgroundColor: chartTheme.priceAction.backgroundColor }}
+      className="flex-1 flex flex-col h-full border border-slate-800 rounded-xl overflow-hidden relative select-none"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={() => {
@@ -2296,127 +2394,30 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <span className="text-[11px] text-slate-400 font-mono tabular-nums hidden sm:inline">{candles.length} کندل</span>
             </div>
 
-            <div className="h-4 w-px bg-slate-800 hidden sm:block" />
-
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] text-slate-400 hidden sm:inline">الگو:</span>
-              <select
-                value={activeScenario.patternType}
-                onChange={e => onPatternChange(e.target.value as PatternFamily)}
-                disabled={activeScenario.isLocked}
-                className="bg-slate-900 border border-slate-700 text-[11px] sm:text-xs text-slate-200 font-medium rounded-lg px-1.5 sm:px-2 py-0.5 sm:py-1 focus:outline-none focus:border-indigo-500 cursor-pointer disabled:opacity-50 max-w-[140px] sm:max-w-[200px] md:max-w-none"
-              >
-                {(() => {
-                  const allowed = filterPatternsForRole(parentRole, true);
-                  const opts = allowed.includes(activeScenario.patternType)
-                    ? allowed
-                    : [activeScenario.patternType, ...allowed];
-                  return opts.map(pf => (
-                    <option key={pf} value={pf}>
-                      {PATTERN_LABELS_FA[pf]}
-                    </option>
-                  ));
-                })()}
-              </select>
-              <div className="hidden md:flex items-center gap-1.5">
-                {liveFlatFlag?.isFlaggedFlat && (
-                  <button
-                    type="button"
-                    onClick={evaluateCurrentCount}
-                    title={liveFlatFlag.reasonFa}
-                    data-testid="chart-flat-classification-badge"
-                    className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-bold transition-colors whitespace-nowrap font-mono tabular-nums ${
-                      liveFlatFlag.isRunningExcluded || liveFlatFlag.macroCategory === 'RUNNING'
-                        ? 'bg-rose-950/60 hover:bg-rose-900/60 border-rose-500/50 text-rose-200'
-                        : liveFlatFlag.macroCategory === 'IRREGULAR'
-                        ? 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/50 text-amber-200'
-                        : 'bg-emerald-950/55 hover:bg-emerald-900/55 border-emerald-500/50 text-emerald-200'
-                    }`}
-                  >
-                    <Layers className="w-3 h-3 shrink-0" />
-                    <span>
-                      فلت ۳-۳-۵ · {liveFlatFlag.subtypeLabelFa} · B={liveFlatFlag.bRetracePct}%
-                      {liveFlatFlag.isRunningExcluded ? ' · حذف جاری' : ''}
-                    </span>
-                  </button>
-                )}
-                {liveMarketTerminalFlag?.isFlatAtMarketEnd && (
-                  <button
-                    type="button"
-                    onClick={evaluateCurrentCount}
-                    title={`${liveMarketTerminalFlag.warningReasonFa} ${liveMarketTerminalFlag.countingPriorityNoteFa}`}
-                    data-testid="market-terminal-flat-warning"
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg border bg-rose-950/70 hover:bg-rose-900/70 border-rose-500/60 text-rose-200 text-[10.5px] font-bold transition-colors whitespace-nowrap"
-                  >
-                    <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
-                    <span className="hidden lg:inline">هشدار انتهای بازار: عدم استفاده از فلت در فاز پایانی</span>
-                    <span className="lg:hidden">هشدار فلت پایانی</span>
-                  </button>
-                )}
-                {liveNonIdealFlag?.isNonIdeal ? (
-                  <button
-                    type="button"
-                    onClick={evaluateCurrentCount}
-                    title={liveNonIdealFlag.reasonFa}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-bold transition-colors whitespace-nowrap ${
-                      liveNonIdealFlag.category === 'ANTI_DIAGONAL'
-                        ? 'bg-fuchsia-950/60 hover:bg-fuchsia-900/60 border-fuchsia-500/50 text-fuchsia-200'
-                        : liveNonIdealFlag.category === 'DIAGONAL'
-                        ? 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/50 text-amber-200'
-                        : 'bg-orange-950/55 hover:bg-orange-900/55 border-orange-500/45 text-orange-200'
-                    }`}
-                  >
-                    <AlertTriangle className="w-3 h-3 shrink-0" />
-                    <span>
-                      {liveNonIdealFlag.isDetected33333Diagonal && !activeScenario.patternType.includes('DIAGONAL')
-                        ? `هشدار ۳-۳-۳-۳-۳: ${liveNonIdealFlag.category === 'ANTI_DIAGONAL' ? 'آنتی‌قطر' : 'قطر'}`
-                        : liveNonIdealFlag.category === 'ANTI_DIAGONAL'
-                        ? 'غیرایده‌آل · آنتی‌قطر'
-                        : liveNonIdealFlag.category === 'DIAGONAL'
-                        ? 'غیرایده‌آل · قطر'
-                        : 'الگوی غیرایده‌آل'}
-                    </span>
-                  </button>
-                ) : liveUnified && activeScenario.vertices.length >= 3 ? (
-                  <button
-                    type="button"
-                    onClick={evaluateCurrentCount}
-                    title={`${liveUnified.primaryPatternLabelFa} — ${liveUnified.primarySubtypeLabelFa}${liveUnified.drawnCorrectiveTypeLabelFa ? ` | ${liveUnified.drawnCorrectiveTypeLabelFa}` : ''}`}
-                    className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
-                      !liveUnified.matchesSelectedPattern && liveUnified.selectedPatternStatus === 'INVALID'
-                        ? 'bg-amber-950/55 hover:bg-amber-900/55 border-amber-500/45 text-amber-200'
-                        : liveUnified.idealness === 'IDEAL'
-                        ? 'bg-emerald-950/45 hover:bg-emerald-900/45 border-emerald-500/40 text-emerald-200'
-                        : 'bg-amber-950/45 hover:bg-amber-900/45 border-amber-500/40 text-amber-200'
-                    }`}
-                  >
-                    <Sparkles className="w-3 h-3 shrink-0" />
-                    <span>
-                      خودکار: {liveUnified.primaryPatternLabelFa.split('(')[0].trim()} ·{' '}
-                      {liveUnified.idealness === 'IDEAL' ? 'ایده‌آل' : 'غیرایده‌آل'}
-                    </span>
-                  </button>
-                ) : null}
-              </div>
-
-              {/* 7-Tier Counting Priority Hierarchy Indicator Component */}
-              <div className="hidden sm:block">
-                <PatternPriorityIndicator
-                  activeScenario={activeScenario}
-                  candles={candles}
-                  parentRole={parentRole}
-                  parentWaveLabel={parentWaveLabel}
-                  onApplyPattern={onPatternChange}
-                />
-              </div>
-            </div>
+            {!hideZoneControls && (
+              <>
+                <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: activeScenario.color }}
+                  />
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-100 truncate max-w-[160px] sm:max-w-[260px]">
+                    {activeScenario.name}
+                  </span>
+                  <span className="hidden md:inline text-[10.5px] text-slate-400 whitespace-nowrap">
+                    · {PATTERN_LABELS_FA[activeScenario.patternType]?.split('(')[0].trim()}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
           {/* TradingView Engine Mode + Primary Audit / Lock / Fullscreen Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
             <div
               className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0"
-              title="انتخاب موتور چارت: بوم تعاملی موج‌شماری TradingView یا ویجت زنده کامل TradingView"
+              title="انتخاب موتور چارت: بوم تعاملی موج‌شماری یا ویجت زنده TradingView"
             >
               <button
                 type="button"
@@ -2428,7 +2429,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 }`}
               >
                 <CandlestickChart className="w-3 h-3 shrink-0" />
-                <span className="hidden sm:inline">بوم تعاملی TradingView</span>
+                <span className="hidden sm:inline">بوم تحلیلی</span>
                 <span className="sm:hidden">تعاملی</span>
               </button>
               <button
@@ -2441,7 +2442,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 }`}
               >
                 <Globe className="w-3 h-3 shrink-0" />
-                <span className="hidden sm:inline">چارت زنده TradingView</span>
+                <span className="hidden sm:inline">چارت زنده</span>
                 <span className="sm:hidden">زنده</span>
               </button>
             </div>
@@ -2671,10 +2672,25 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
               {!hideZoneControls && (
                 <>
-                  <div className="flex items-center flex-wrap sm:flex-nowrap bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0 max-w-full">
+                  <div
+                    className="flex items-center flex-wrap sm:flex-nowrap bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0 max-w-full"
+                    title={`لایه‌های تحلیلی اختصاصی سناریوی «${activeScenario.name}» (هر سناریو مستقل است و پیش‌فرض خاموش می‌باشد)`}
+                  >
+                    <span
+                      className="hidden xl:inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] text-slate-400 border-l border-slate-800 ml-0.5 max-w-[115px] truncate"
+                      title={`لایه‌های اختصاصی: ${activeScenario.name}`}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: activeScenario.color }}
+                      />
+                      <span className="truncate">{activeScenario.name.split('(')[0].trim()}</span>
+                    </span>
                     <button
-                      onClick={togglePRZ}
-                      title="نمایش یا مخفی کردن مستطیل افقی پتانسیل بازگشت قیمتی (PRZ)"
+                      type="button"
+                      data-testid="overlay-toggle-prz"
+                      onClick={() => toggleOverlayLayer('prz')}
+                      title="نمایش یا مخفی کردن ناحیه پتانسیل بازگشتی (PRZ) برای این سناریو"
                       className={`px-2 py-1 text-[10.5px] font-mono font-bold rounded-md whitespace-nowrap transition-colors ${
                         effectiveShowPRZ
                           ? 'bg-amber-500/20 text-amber-300'
@@ -2684,8 +2700,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       PRZ
                     </button>
                     <button
-                      onClick={toggleTMV}
-                      title="نمایش یا مخفی کردن نوارهای افقی اهداف (TMV)"
+                      type="button"
+                      data-testid="overlay-toggle-tmv"
+                      onClick={() => toggleOverlayLayer('tmv')}
+                      title="نمایش یا مخفی کردن محدوده هدف زمانی/قیمتی (TMV) برای این سناریو"
                       className={`px-2 py-1 text-[10.5px] font-mono font-bold rounded-md whitespace-nowrap transition-colors ${
                         effectiveShowTMV
                           ? 'bg-sky-500/20 text-sky-300'
@@ -2695,21 +2713,25 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       TMV
                     </button>
                     <button
-                      onClick={() => setShowFibLayers(prev => !prev)}
-                      title="نمایش یا مخفی کردن لایه‌های افقی اکستنشن فیبوناچی بر اساس آخرین ساختار تکمیل‌شده"
+                      type="button"
+                      data-testid="overlay-toggle-fib"
+                      onClick={() => toggleOverlayLayer('fibLayers')}
+                      title="نمایش یا مخفی کردن لایه‌های اکستنشن فیبوناچی برای این سناریو"
                       className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
                         effectiveShowFibLayers
                           ? 'bg-emerald-500/20 text-emerald-200 font-semibold'
                           : 'text-slate-500 hover:text-slate-300'
                       }`}
                     >
-                      لایه‌های فیبو
+                      فیبو
                     </button>
                     <button
-                      onClick={() => setShowTargets(!showTargets)}
-                      title="نمایش یا مخفی کردن خطوط تارگت و سطح ابطال"
+                      type="button"
+                      data-testid="overlay-toggle-targets"
+                      onClick={() => toggleOverlayLayer('targets')}
+                      title="نمایش یا مخفی کردن خطوط هدف و سطح ابطال برای این سناریو"
                       className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
-                        showTargets
+                        effectiveShowTargets
                           ? 'bg-indigo-500/25 text-indigo-200 font-semibold'
                           : 'text-slate-500 hover:text-slate-300'
                       }`}
@@ -2717,16 +2739,42 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       اهداف
                     </button>
                     <button
-                      onClick={() => setShowExpectedPath(prev => !prev)}
-                      title="نمایش یا مخفی کردن مسیر منحنی پیش‌بینی‌شده با انیمیشن جریان مسیر (Flow-Path)"
+                      type="button"
+                      data-testid="overlay-toggle-path"
+                      onClick={() => toggleOverlayLayer('expectedPath')}
+                      title="نمایش یا مخفی کردن مسیر پیش‌بینی برای این سناریو"
                       className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
-                        showExpectedPath
+                        effectiveShowExpectedPath
                           ? 'bg-cyan-500/25 text-cyan-200 font-semibold'
                           : 'text-slate-500 hover:text-slate-300'
                       }`}
                     >
                       مسیر پیش‌بینی
                     </button>
+                    <button
+                      type="button"
+                      data-testid="overlay-toggle-guides"
+                      onClick={() => toggleOverlayLayer('patternGuides')}
+                      title="نمایش یا مخفی کردن خطوط راهنمای الگوهای اصلاحی (مثلث، فلت، کانال زیگزاگ) برای این سناریو"
+                      className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
+                        effectiveShowPatternGuides
+                          ? 'bg-violet-500/25 text-violet-200 font-semibold'
+                          : 'text-slate-500 hover:text-slate-300'
+                      }`}
+                    >
+                      خطوط الگو
+                    </button>
+                    {hasAnyActiveOverlayLayer && (
+                      <button
+                        type="button"
+                        data-testid="overlay-reset-all"
+                        onClick={resetAllOverlaysForActiveScenario}
+                        title="خاموش کردن همه لایه‌های تحلیلی این سناریو"
+                        className="px-1.5 py-1 text-[10px] text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 rounded-md whitespace-nowrap transition-colors"
+                      >
+                        خاموش همه
+                      </button>
+                    )}
                   </div>
 
                   {effectiveShowTMV && (
@@ -2839,7 +2887,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <div className="sm:relative">
                 <button
                   type="button"
-                  onClick={() => setShowIndicatorsMenu(prev => !prev)}
+                  onClick={() => {
+                    setShowThemeMenu(false);
+                    setShowIndicatorsMenu(prev => !prev);
+                  }}
                   className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
                     showEMA20 || showEMA50 || showEMA200 || showSMA20 || showBB || showVWAP || showRSI || showMACD
                       ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200 font-semibold'
@@ -2883,6 +2934,33 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 )}
               </div>
 
+              <div className="sm:relative">
+                <button
+                  type="button"
+                  data-testid="chart-theme-manager-toggle"
+                  onClick={() => {
+                    setShowIndicatorsMenu(false);
+                    setShowThemeMenu(prev => !prev);
+                  }}
+                  className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
+                    showThemeMenu || chartTheme.presetId !== 'minimal-dark'
+                      ? 'bg-indigo-500/15 border-indigo-500/45 text-indigo-200 font-semibold'
+                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                  }`}
+                  title="مدیریت تم رنگی مجزا برای پرایس‌اکشن، امواج الیوت و لایه‌های تحلیلی"
+                >
+                  <Palette className="w-3 h-3" />
+                  <span>تم چارت</span>
+                </button>
+                {showThemeMenu && (
+                  <ChartThemeManagerPopover
+                    theme={chartTheme}
+                    onChangeTheme={handleUpdateChartTheme}
+                    onClose={() => setShowThemeMenu(false)}
+                  />
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowVolume(!showVolume)}
@@ -2907,6 +2985,19 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               >
                 <Activity className="w-3 h-3" />
                 <span>قدرت روند</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowChartHud(prev => !prev)}
+                title="نمایش یا مخفی کردن کادر اطلاعات روند و OHLC روی نمودار"
+                className={`hidden md:flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
+                  showChartHud
+                    ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200 font-medium'
+                    : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
+                }`}
+              >
+                <span>اطلاعات روند</span>
               </button>
 
               <div
@@ -3326,6 +3417,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               showVWAP={showVWAP}
               showRSI={showRSI}
               showMACD={showMACD}
+              theme={chartTheme}
               lockNavigation={drawingTool !== 'SELECT' || interactionMode !== 'EDIT' || draggingVertexIndex !== null || draggingBottom || draggingTmvEdge}
               onViewportChange={() => setTvSyncTick(t => t + 1)}
               onEngineAvailabilityChange={available => {
@@ -3429,8 +3521,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 fill="#38bdf8"
                 fillOpacity="0.06"
                 stroke="#38bdf8"
-                strokeOpacity="0.35"
-                strokeDasharray="4 4"
+                strokeOpacity="0.26"
+                strokeWidth="1"
               />
               <text
                 x={(getX(parentWindowBounds.startIdx) + getX(parentWindowBounds.endIdx)) / 2}
@@ -3445,7 +3537,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             </g>
           )}
 
-          {/* Absolute Bottom (Horizontal Price Floor) + Starting Candle (Vertical Anchor) */}
+          {/* Absolute Bottom Region Shading + Drag-Only Hairline Guide (zero static dashed lines on chart) */}
           {absoluteBottom && (
             <g>
               <rect
@@ -3454,18 +3546,30 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 width={Math.max(0, getX(absoluteBottom.candleIndex) - padding.left)}
                 height={Math.max(20, height - padding.top - bottomReserved)}
                 fill="#020617"
-                fillOpacity="0.44"
+                fillOpacity="0.34"
               />
-              <line
-                x1={padding.left}
-                y1={getY(absoluteBottom.price)}
-                x2={width - padding.right}
-                y2={getY(absoluteBottom.price)}
-                stroke="#f59e0b"
-                strokeWidth="1.75"
-                strokeDasharray="6 4"
-                opacity="0.92"
-              />
+              {(draggingBottom || interactionMode === 'PICK_BOTTOM') && (
+                <>
+                  <line
+                    x1={padding.left}
+                    y1={getY(absoluteBottom.price)}
+                    x2={width - padding.right}
+                    y2={getY(absoluteBottom.price)}
+                    stroke="#f59e0b"
+                    strokeWidth="1.2"
+                    opacity="0.55"
+                  />
+                  <line
+                    x1={getX(absoluteBottom.candleIndex)}
+                    y1={padding.top}
+                    x2={getX(absoluteBottom.candleIndex)}
+                    y2={height - padding.bottom}
+                    stroke="#f59e0b"
+                    strokeWidth="1"
+                    opacity="0.4"
+                  />
+                </>
+              )}
               <rect
                 x={width - padding.right + 2}
                 y={getY(absoluteBottom.price) - 9}
@@ -3486,44 +3590,35 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               >
                 {formatScalePrice(absoluteBottom.price, scaleMode, percentBaseline)}
               </text>
-              <line
-                x1={getX(absoluteBottom.candleIndex)}
-                y1={padding.top}
-                x2={getX(absoluteBottom.candleIndex)}
-                y2={height - padding.bottom}
-                stroke="#f59e0b"
-                strokeWidth="1.2"
-                strokeDasharray="3 4"
-                opacity="0.65"
-              />
             </g>
           )}
 
           {!tvEngineAvailable && (
             <>
               {/* Background Grid Lines & Prices */}
-              {gridLines.map((line, idx) => (
-                <g key={`grid-${idx}`}>
-                  <line
-                    x1={padding.left}
-                    y1={line.y}
-                    x2={width - padding.right}
-                    y2={line.y}
-                    stroke="#17223b"
-                    strokeDasharray="4 4"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={width - padding.right + 5}
-                    y={line.y + 3.5}
-                    fill="#64748b"
-                    fontSize={axisFontSize}
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    {line.label}
-                  </text>
-                </g>
-              ))}
+              {chartTheme.priceAction.gridOpacity > 0.02 &&
+                gridLines.map((line, idx) => (
+                  <g key={`grid-${idx}`}>
+                    <line
+                      x1={padding.left}
+                      y1={line.y}
+                      x2={width - padding.right}
+                      y2={line.y}
+                      stroke={chartTheme.priceAction.gridColor}
+                      strokeOpacity={chartTheme.priceAction.gridOpacity}
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={width - padding.right + 5}
+                      y={line.y + 3.5}
+                      fill="#64748b"
+                      fontSize={axisFontSize}
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      {line.label}
+                    </text>
+                  </g>
+                ))}
 
               {/* Volume separator & Bars */}
               {showVolume && (
@@ -3580,7 +3675,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         <polyline
                           points={pts.join(' ')}
                           fill="none"
-                          stroke="#22d3ee"
+                          stroke={chartTheme.priceAction.lineColor}
+                          strokeOpacity={chartTheme.priceAction.candleOpacity}
                           strokeWidth="2"
                           strokeLinejoin="round"
                           strokeLinecap="round"
@@ -3600,17 +3696,23 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     const highY = getY(candle.high);
                     const lowY = getY(candle.low);
                     const isUp = candle.close >= candle.open;
-                    const bodyColor = isUp ? '#10b981' : '#f43f5e';
+                    const bodyColor = isUp ? chartTheme.priceAction.bullCandleColor : chartTheme.priceAction.bearCandleColor;
+                    const wickColor =
+                      chartTheme.priceAction.wickMode === 'NEUTRAL'
+                        ? chartTheme.priceAction.neutralWickColor
+                        : bodyColor;
+                    const candleOpacity = chartTheme.priceAction.candleOpacity;
                     const bodyTop = Math.min(openY, closeY);
                     const bodyHeight = Math.max(1.5, Math.abs(openY - closeY));
                     const barWidth = Math.max(2.5, ((width - padding.left - padding.right) / Math.max(1, visSpan)) * 0.62);
                     const slotWidth = Math.max(6, (width - padding.left - padding.right) / Math.max(1, visSpan));
                     const isStartCandle = Boolean(absoluteBottom && absoluteBottom.candleIndex === i);
-                    const hollowFill = chartStyle === 'HOLLOW' && isUp ? '#080d1a' : bodyColor;
+                    const hollowFill = chartStyle === 'HOLLOW' && isUp ? chartTheme.priceAction.backgroundColor : bodyColor;
 
                     return (
                       <g
                         key={`candle-${i}`}
+                        opacity={candleOpacity}
                         onClick={
                           onUpdateAbsoluteBottom && drawingTool === 'SELECT'
                             ? e => {
@@ -3643,13 +3745,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         )}
                         {chartStyle === 'BARS' ? (
                           <>
-                            <line x1={x} y1={highY} x2={x} y2={lowY} stroke={bodyColor} strokeWidth="1.5" />
+                            <line x1={x} y1={highY} x2={x} y2={lowY} stroke={wickColor} strokeWidth="1.5" />
                             <line x1={x - barWidth * 0.5} y1={openY} x2={x} y2={openY} stroke={bodyColor} strokeWidth="1.5" />
                             <line x1={x} y1={closeY} x2={x + barWidth * 0.5} y2={closeY} stroke={bodyColor} strokeWidth="1.5" />
                           </>
                         ) : (
                           <>
-                            <line x1={x} y1={highY} x2={x} y2={lowY} stroke={bodyColor} strokeWidth="1.15" />
+                            <line x1={x} y1={highY} x2={x} y2={lowY} stroke={wickColor} strokeWidth="1.15" />
                             <rect
                               x={x - barWidth / 2}
                               y={bodyTop}
@@ -3725,20 +3827,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   })()}
               </g>
 
-              {/* Current Price Line */}
+              {/* Current Price Axis Badge (clean chart without full-width horizontal dashed line) */}
               {lastPriceY >= padding.top && lastPriceY <= height - bottomReserved && (
                 <g>
-                  <line
-                    x1={padding.left}
-                    y1={lastPriceY}
-                    x2={width - padding.right}
-                    y2={lastPriceY}
-                    stroke="#10b981"
-                    strokeWidth="1"
-                    strokeDasharray="2 2"
-                    opacity="0.7"
-                  />
-                  <rect x={width - padding.right + 2} y={lastPriceY - 9} width={axisTagW} height="18" rx="4" fill="#10b981" />
+                  <rect x={width - padding.right + 2} y={lastPriceY - 9} width={axisTagW} height="18" rx="4" fill={chartTheme.priceAction.bullCandleColor} />
                   <text
                     x={width - padding.right + 5}
                     y={lastPriceY + 3.5}
@@ -3831,7 +3923,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     const { prz, hiPrice, loPrice, yTop, yBot, yMid, bandH, xStart, xEnd, bandW, anchorVertX, anchorVertY } = box;
                     const isBullZone = prz.direction === 'BULLISH';
                     const isHovered = hoveredZoneId === prz.id;
-                    const strokeCol = prz.isPrimary ? (isBullZone ? '#fbbf24' : '#fb923c') : '#d97706';
+                    const strokeCol = prz.isPrimary
+                      ? isBullZone
+                        ? chartTheme.analyticalLayers.przColor
+                        : hexToRgba(chartTheme.analyticalLayers.przColor, 0.85)
+                      : hexToRgba(chartTheme.analyticalLayers.przColor, 0.72);
                     const axisY = prz.isPrimary ? resolveAxisY(yMid, 20) : null;
                     const przHeaderY = bandH >= 36 ? yTop + 4 : yTop - 26 >= plotTop ? yTop - 24 : yBot + 4;
                     usedInlineBadgeRects.push({
@@ -3950,8 +4046,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     const { tmv, showBand, yTop, yBot, bandH, idealY, xStart, xEnd, bandW } = box;
                     const isBullZone = tmv.direction === 'BULLISH';
                     const isHovered = hoveredZoneId === tmv.id || draggingTmvEdge;
-                    const strokeCol = isBullZone ? '#38bdf8' : '#c084fc';
-                    const accentCol = isBullZone ? '#22d3ee' : '#e879f9';
+                    const strokeCol = isBullZone
+                      ? chartTheme.analyticalLayers.tmvColor
+                      : chartTheme.elliottWaves.xWaveColor;
+                    const accentCol = isBullZone
+                      ? chartTheme.analyticalLayers.tmvColor
+                      : chartTheme.elliottWaves.xWaveColor;
                     const fillUrl = isBullZone ? 'url(#tmvBullZoneGrad)' : 'url(#tmvBearZoneGrad)';
                     const cornerSize = Math.min(10, bandH * 0.34, bandW * 0.12);
 
@@ -4491,15 +4591,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
                     const tierStyle = (tier: FibonacciExtensionLayer['tier']) => {
                       if (tier === 'PRIMARY') {
-                        return { stroke: '#10b981', fill: 'url(#fibLayerPrimary)', badgeBg: '#064e3b', badgeText: '#6ee7b7', dash: '8 3' };
+                        return { stroke: chartTheme.analyticalLayers.fibColor, fill: 'url(#fibLayerPrimary)', badgeBg: '#064e3b', badgeText: '#6ee7b7', dash: '8 3' };
                       }
                       if (tier === 'TMV') {
-                        return { stroke: '#f59e0b', fill: 'url(#fibLayerTmv)', badgeBg: '#451a03', badgeText: '#fde68a', dash: '6 3' };
+                        return { stroke: chartTheme.analyticalLayers.tmvColor, fill: 'url(#fibLayerTmv)', badgeBg: '#451a03', badgeText: '#fde68a', dash: '6 3' };
                       }
                       if (tier === 'EXTREME') {
-                        return { stroke: '#c084fc', fill: 'url(#fibLayerExtreme)', badgeBg: '#3b0764', badgeText: '#e9d5ff', dash: '3 4' };
+                        return { stroke: chartTheme.elliottWaves.xWaveColor, fill: 'url(#fibLayerExtreme)', badgeBg: '#3b0764', badgeText: '#e9d5ff', dash: '3 4' };
                       }
-                      return { stroke: '#38bdf8', fill: 'url(#fibLayerSecondary)', badgeBg: '#0c4a6e', badgeText: '#bae6fd', dash: '5 4' };
+                      return { stroke: chartTheme.analyticalLayers.fibColor, fill: 'url(#fibLayerSecondary)', badgeBg: '#0c4a6e', badgeText: '#bae6fd', dash: '5 4' };
                     };
 
                     return (
@@ -4678,7 +4778,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   })()}
 
                 {/* 4. Targets & Invalidation (Deduplicated against TMV Target Lines + Shared Axis Collision Solver) */}
-                {showTargets &&
+                {effectiveShowTargets &&
                   targetPool.map(target => {
                     const isInv = Boolean(target.isInvalidation);
                     if (
@@ -4690,7 +4790,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     }
                     const targetY = getY(target.price);
                     if (targetY < plotTop || targetY > plotBottom) return null;
-                    const color = isInv ? '#f43f5e' : target.type === 'TMV' ? '#f59e0b' : '#38bdf8';
+                    const color = isInv
+                      ? chartTheme.analyticalLayers.invalidationColor
+                      : target.type === 'TMV'
+                      ? chartTheme.analyticalLayers.tmvColor
+                      : chartTheme.analyticalLayers.targetColor;
                     const axisY = resolveAxisY(targetY, 19);
 
                     return (
@@ -4703,7 +4807,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           stroke={color}
                           strokeWidth="1.15"
                           strokeDasharray={isInv ? '5 4' : '3 3'}
-                          opacity="0.65"
+                          opacity={0.72 * chartTheme.analyticalLayers.layerOpacity}
                         />
                         {axisY !== null && (
                           <>
@@ -4748,15 +4852,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               return (
                 <g
                   key={`overlay-${sc.id}`}
-                  opacity={isSelfHovered ? 0.95 : isDimmedByHover ? 0.22 : 0.72}
+                  opacity={isSelfHovered ? 0.85 : isDimmedByHover ? 0.18 : 0.45}
                   style={{ transition: 'opacity 180ms ease' }}
                 >
                   <polyline
                     points={pts}
                     fill="none"
                     stroke={sc.color}
-                    strokeWidth="2"
-                    strokeDasharray="6 4"
+                    strokeWidth="1.6"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -4776,9 +4879,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         y1={getY(ovStart.price)}
                         x2={getX(ovEnd.candleIndex)}
                         y2={getY(ovEnd.price)}
-                        stroke="#c084fc"
-                        strokeWidth="2.4"
-                        strokeDasharray="7 3 2 3"
+                        stroke={chartTheme.elliottWaves.xWaveColor}
+                        strokeWidth="1.8"
                         strokeLinecap="round"
                       />
                     );
@@ -4832,21 +4934,22 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 width={rw}
                 height={Math.max(0, height - padding.top - bottomReserved)}
                 fill={scenarioColor}
-                fillOpacity="0.09"
+                fillOpacity="0.08"
                 stroke={scenarioColor}
-                strokeOpacity="0.45"
-                strokeWidth="1.2"
-                strokeDasharray="3 3"
+                strokeOpacity="0.32"
+                strokeWidth="1"
                 pointerEvents="none"
               />
             );
           })()}
 
-          {/* Corrective Wave Geometry Guides (Triangle Wedges, Flat 0/A Thresholds, Zigzag Parallel Channel) */}
-          {(() => {
+          {/* Corrective Wave Geometry Guides (Triangle Wedges, Flat 0/A Thresholds, Zigzag Parallel Channel) — OFF by default, toggled per scenario */}
+          {effectiveShowPatternGuides && (() => {
             const verts = activeScenario.vertices;
             const pType = activeScenario.patternType;
             if (verts.length < 3) return null;
+            const guideColor = chartTheme.analyticalLayers.patternGuideColor || scenarioColor;
+            const guideOpacity = Math.max(0.25, Math.min(1, chartTheme.analyticalLayers.layerOpacity));
 
             // 1. Triangle Converging / Expanding Boundary Lines (A-C-E and B-D)
             if ((pType === 'TRIANGLE_CONVERGING' || pType === 'TRIANGLE_EXPANDING') && verts.length >= 5) {
@@ -4873,26 +4976,24 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               const polyPts = `${xA},${yA} ${endIdxX},${yAC_atEnd} ${endIdxX},${yBD_atEnd} ${xB},${yB}`;
               return (
                 <g pointerEvents="none" data-testid="chart-triangle-geometry">
-                  <polygon points={polyPts} fill={scenarioColor} fillOpacity="0.06" />
+                  <polygon points={polyPts} fill={guideColor} fillOpacity={0.07 * guideOpacity} />
                   <line
                     x1={xA}
                     y1={yA}
                     x2={endIdxX}
                     y2={yAC_atEnd}
-                    stroke={scenarioColor}
-                    strokeWidth="1.4"
-                    strokeDasharray="6 4"
-                    strokeOpacity="0.72"
+                    stroke={guideColor}
+                    strokeWidth="1.3"
+                    strokeOpacity={0.68 * guideOpacity}
                   />
                   <line
                     x1={xB}
                     y1={yB}
                     x2={endIdxX}
                     y2={yBD_atEnd}
-                    stroke={scenarioColor}
-                    strokeWidth="1.4"
-                    strokeDasharray="6 4"
-                    strokeOpacity="0.72"
+                    stroke={guideColor}
+                    strokeWidth="1.3"
+                    strokeOpacity={0.68 * guideOpacity}
                   />
                 </g>
               );
@@ -4919,30 +5020,28 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     y1={y0}
                     x2={xEnd}
                     y2={y0}
-                    stroke="#f59e0b"
+                    stroke={guideColor}
                     strokeWidth="1.1"
-                    strokeDasharray="4 4"
-                    strokeOpacity="0.6"
+                    strokeOpacity={0.58 * guideOpacity}
                   />
                   <line
                     x1={xA}
                     y1={yA}
                     x2={xEnd}
                     y2={yA}
-                    stroke="#38bdf8"
+                    stroke={chartTheme.analyticalLayers.tmvColor || guideColor}
                     strokeWidth="1.1"
-                    strokeDasharray="4 4"
-                    strokeOpacity="0.55"
+                    strokeOpacity={0.52 * guideOpacity}
                   />
                   {!isCompactChart && (
                     <text
                       x={xEnd - 4}
                       y={y0 - 4}
                       textAnchor="end"
-                      fill="#fbbf24"
+                      fill={guideColor}
                       fontSize="9"
                       fontFamily="JetBrains Mono, monospace"
-                      opacity="0.85"
+                      opacity={0.85 * guideOpacity}
                     >
                       100% Ref · B={bRetPct}%
                     </text>
@@ -4979,20 +5078,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       y1={y0}
                       x2={xEnd}
                       y2={yBaseEnd}
-                      stroke={scenarioColor}
+                      stroke={guideColor}
                       strokeWidth="1.1"
-                      strokeDasharray="5 4"
-                      strokeOpacity="0.45"
+                      strokeOpacity={0.48 * guideOpacity}
                     />
                     <line
                       x1={x0}
                       y1={yParStart}
                       x2={xEnd}
                       y2={yParEnd}
-                      stroke={scenarioColor}
+                      stroke={guideColor}
                       strokeWidth="1.1"
-                      strokeDasharray="5 4"
-                      strokeOpacity="0.45"
+                      strokeOpacity={0.48 * guideOpacity}
                     />
                   </g>
                 );
@@ -5016,6 +5113,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               const candleSpan = Math.abs(vEnd.candleIndex - vStart.candleIndex) + 1;
               const endLbl = (vEnd.label || '').trim().toUpperCase();
               const startLbl = (vStart.label || '').trim().toUpperCase();
+              const cleanEndLbl = endLbl.replace(/[()VW\[\]\s]/g, '');
               const isXWaveLeg =
                 endLbl === 'X' ||
                 endLbl === 'XX' ||
@@ -5024,12 +5122,21 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 (activeScenario.patternType === 'COMPLEX_COMBINATION' &&
                   legIdx === 1 &&
                   startLbl === 'W');
-              const legStrokeColor = isXWaveLeg ? '#c084fc' : scenarioColor;
+              const isSeqCorrectiveLeg =
+                !isXWaveLeg &&
+                Boolean(activeScenario.metadata?.sequenceKind) &&
+                ['A', 'B', 'C', 'D', 'E', 'W', 'Y', 'Z'].includes(cleanEndLbl);
+              const legStrokeColor = isXWaveLeg
+                ? chartTheme.elliottWaves.xWaveColor
+                : isSeqCorrectiveLeg
+                ? chartTheme.elliottWaves.correctiveColor
+                : scenarioColor;
 
               return (
                 <g
                   key={`leg-${legIdx}`}
                   data-xwave-leg={isXWaveLeg ? 'true' : undefined}
+                  data-corrective-leg={isSeqCorrectiveLeg ? 'true' : undefined}
                   data-testid={isXWaveLeg ? `chart-xwave-leg-${legIdx}` : undefined}
                   onMouseEnter={() => setHoveredLeg(legIdx)}
                   onMouseLeave={() => setHoveredLeg(null)}
@@ -5058,7 +5165,6 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       stroke={legStrokeColor}
                       strokeWidth="8.5"
                       strokeOpacity="0.35"
-                      strokeDasharray={isXWaveLeg ? '7 4 2 4' : undefined}
                       strokeLinecap="round"
                       filter="url(#elliott-wave-glow)"
                       pointerEvents="none"
@@ -5070,15 +5176,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       y1={y1}
                       x2={x2}
                       y2={y2}
-                      stroke="#a855f7"
-                      strokeWidth="6.5"
-                      strokeOpacity="0.22"
-                      strokeDasharray="7 4 2 4"
+                      stroke={chartTheme.elliottWaves.xWaveColor}
+                      strokeWidth="5.5"
+                      strokeOpacity="0.18"
                       strokeLinecap="round"
                       pointerEvents="none"
                     />
                   )}
-                  {/* Visible Wave Segment (X-Wave legs use distinct dash-dot pattern & subtle violet highlight) */}
+                  {/* Visible Wave Segment (clean solid line colored by wave role & ChartStudioTheme) */}
                   <line
                     x1={x1}
                     y1={y1}
@@ -5086,12 +5191,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     y2={y2}
                     stroke={legStrokeColor}
                     strokeWidth={isLegHovered ? waveStrokeWidth + 1.8 : isXWaveLeg ? waveStrokeWidth + 0.3 : waveStrokeWidth}
-                    strokeDasharray={isXWaveLeg ? '7 4 2 4' : undefined}
                     strokeLinecap="round"
                     opacity={hoveredTraceData && hoveredTraceData.scenario.id !== activeScenario.id ? 0.32 : 1}
                     style={{ transition: 'opacity 180ms ease' }}
                   />
-                  {isXWaveLeg && hoveredLeg !== legIdx && (
+                  {effectiveShowPatternGuides && isXWaveLeg && hoveredLeg !== legIdx && (
                     <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 11})`} pointerEvents="none">
                       <rect
                         x="-26"
@@ -5101,7 +5205,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         rx="4"
                         fill="#1e1b4b"
                         fillOpacity="0.9"
-                        stroke="#c084fc"
+                        stroke={chartTheme.elliottWaves.xWaveColor}
                         strokeOpacity="0.75"
                         strokeWidth="0.9"
                       />
@@ -5296,39 +5400,50 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   }
                 }}
               >
-                <circle
-                  cx={vx}
-                  cy={vy}
-                  r={isDragging ? vertexRadius + 3 : isHovered || isSelected ? vertexRadius + 1.8 : vertexRadius}
-                  fill={scenarioColor}
-                  stroke="#ffffff"
-                  strokeWidth={isSelected || isDragging ? '2.5' : '1.5'}
-                />
+                {(() => {
+                  const cleanVTok = (vertex.label || '').replace(/[()VW\[\]\s]/g, '').toUpperCase();
+                  const isSeqCorrVertex =
+                    Boolean(activeScenario.metadata?.sequenceKind) &&
+                    ['A', 'B', 'C', 'D', 'E', 'W', 'X', 'XX', 'Y', 'Z'].includes(cleanVTok);
+                  const vertexColor = isSeqCorrVertex ? chartTheme.elliottWaves.correctiveColor : scenarioColor;
+                  return (
+                    <>
+                      <circle
+                        cx={vx}
+                        cy={vy}
+                        r={isDragging ? vertexRadius + 3 : isHovered || isSelected ? vertexRadius + 1.8 : vertexRadius}
+                        fill={vertexColor}
+                        stroke="#ffffff"
+                        strokeWidth={isSelected || isDragging ? '2.5' : '1.5'}
+                      />
 
-                {/* Label Badge */}
-                <g transform={`translate(${badgeX}, ${badgeY})`}>
-                  <rect
-                    x={-badgeW / 2}
-                    y={-badgeH / 2 - 1}
-                    width={badgeW}
-                    height={badgeH}
-                    rx="5"
-                    fill={isSelected ? scenarioColor : '#080e1c'}
-                    stroke={scenarioColor}
-                    strokeWidth={isCompactChart ? '1.3' : '1.6'}
-                  />
-                  <text
-                    x="0"
-                    y={isCompactChart ? '2.3' : '3'}
-                    textAnchor="middle"
-                    fill={isSelected ? '#020617' : '#ffffff'}
-                    fontSize={vertexFontSize}
-                    fontWeight="800"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    {vertex.label}
-                  </text>
-                </g>
+                      {/* Label Badge */}
+                      <g transform={`translate(${badgeX}, ${badgeY})`}>
+                        <rect
+                          x={-badgeW / 2}
+                          y={-badgeH / 2 - 1}
+                          width={badgeW}
+                          height={badgeH}
+                          rx="5"
+                          fill={isSelected ? vertexColor : chartTheme.elliottWaves.vertexBgColor}
+                          stroke={vertexColor}
+                          strokeWidth={isCompactChart ? '1.3' : '1.6'}
+                        />
+                        <text
+                          x="0"
+                          y={isCompactChart ? '2.3' : '3'}
+                          textAnchor="middle"
+                          fill={isSelected ? '#020617' : chartTheme.elliottWaves.vertexTextColor}
+                          fontSize={vertexFontSize}
+                          fontWeight="800"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          {vertex.label}
+                        </text>
+                      </g>
+                    </>
+                  );
+                })()}
 
                 {/* Color-Coded Trend Strength Signal Icon (Shown by default on desktop/tablet, or on active focus in compact view) */}
                 {showTrendStrength && vStrength && sStyle && (!isCompactChart || isHovered || isSelected) && (
@@ -6056,11 +6171,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             const labelInside = bandH >= (isCompactChart ? 28 : 36);
             const showAbove = !labelInside && yTop - 26 >= padding.top;
 
-            const neonHex = isBullZone ? '#fbbf24' : '#fb923c';
-            const accentHex = isBullZone ? '#f59e0b' : '#f97316';
+            const neonHex = chartTheme.analyticalLayers.przColor;
+            const accentHex = chartTheme.analyticalLayers.przColor;
             const gradientBg = isBullZone
-              ? 'linear-gradient(105deg, rgba(245, 158, 11, 0.22) 0%, rgba(251, 191, 36, 0.08) 45%, rgba(16, 185, 129, 0.14) 100%)'
-              : 'linear-gradient(105deg, rgba(251, 146, 60, 0.22) 0%, rgba(249, 115, 22, 0.08) 45%, rgba(244, 63, 94, 0.15) 100%)';
+              ? `linear-gradient(105deg, ${hexToRgba(neonHex, 0.2)} 0%, ${hexToRgba(neonHex, 0.08)} 45%, ${hexToRgba(chartTheme.priceAction.bullCandleColor, 0.14)} 100%)`
+              : `linear-gradient(105deg, ${hexToRgba(neonHex, 0.2)} 0%, ${hexToRgba(neonHex, 0.08)} 45%, ${hexToRgba(chartTheme.priceAction.bearCandleColor, 0.14)} 100%)`;
 
             return (
               <div
@@ -6072,7 +6187,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   top: `${(yTop / Math.max(1, height)) * 100}%`,
                   width: `${(bandW / Math.max(1, width)) * 100}%`,
                   height: `${(bandH / Math.max(1, height)) * 100}%`,
-                  opacity: isDimmed ? 0.5 : prz.isPrimary ? 1 : 0.72,
+                  opacity: (isDimmed ? 0.5 : prz.isPrimary ? 1 : 0.72) * chartTheme.analyticalLayers.layerOpacity,
                   zIndex: isHovered ? 6 : 3
                 }}
               >
@@ -6422,8 +6537,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
-        {/* Floating Wave Metrics, Market Trend Regime & Live OHLCV HUD */}
-        {(hudInfo || candles.length >= 6) && (() => {
+        {/* Floating Wave Metrics, Market Trend Regime & Live OHLCV HUD (toggled off by default) */}
+        {showChartHud && (hudInfo || candles.length >= 6) && (() => {
           const hoverIdx =
             tvEngineAvailable && tvCrosshairInfo.candleIndex !== null
               ? tvCrosshairInfo.candleIndex
@@ -6580,15 +6695,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
-        {/* Active Mode Instruction Strip (Shown on desktop/tablet; on mobile only when actively editing/drawing/picking) */}
+        {/* Active Mode Instruction Strip (Shown ONLY during active drawing, point-adding, bottom-picking, or post-edit validation to keep canvas uncluttered) */}
         {(() => {
           const isActiveEditAction =
             interactionMode !== 'EDIT' || drawingTool !== 'SELECT' || (!hideToolbarLockAndReset && isUserModifiedCount);
+          if (!isActiveEditAction) return null;
           return (
         <div
-          className={`${
-            isActiveEditAction ? 'flex' : 'hidden md:flex'
-          } absolute bottom-7 md:bottom-3 right-2.5 sm:right-[72px] max-w-[calc(100%-1.25rem)] sm:max-w-[calc(100%-5.25rem)] z-10 flex-wrap items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-slate-800 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] text-slate-300 shadow-lg`}
+          className="flex absolute bottom-7 md:bottom-3 right-2.5 sm:right-[72px] max-w-[calc(100%-1.25rem)] sm:max-w-[calc(100%-5.25rem)] z-10 flex-wrap items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-slate-800 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] text-slate-300 shadow-lg"
         >
           {interactionMode === 'PICK_BOTTOM' ? (
             <>

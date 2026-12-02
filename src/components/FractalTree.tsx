@@ -50,6 +50,7 @@ export interface LiveStudioTreeContext {
   onApplyPattern?: (pattern: PatternFamily, scenarioId: string) => void;
   onApplyVertices?: (vertices: WaveVertex[], scenarioId: string) => void;
   onValidateScenario?: (scenarioId: string, summary: ValidationSummary) => void;
+  onOpenConfirmationReport?: (scenarioId: string) => void;
 }
 
 interface FractalTreeProps {
@@ -62,6 +63,7 @@ interface FractalTreeProps {
   onPromoteDegree?: (scenarioId?: string) => void;
   liveTreeContext?: LiveStudioTreeContext;
   assetLabel?: string;
+  onOpenConfirmationReport?: (scenarioId: string) => void;
 }
 
 export const FractalTree: React.FC<FractalTreeProps> = ({
@@ -73,7 +75,8 @@ export const FractalTree: React.FC<FractalTreeProps> = ({
   marketType = 'CRYPTO',
   onPromoteDegree,
   liveTreeContext,
-  assetLabel
+  assetLabel,
+  onOpenConfirmationReport
 }) => {
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
 
@@ -270,6 +273,13 @@ export const FractalTree: React.FC<FractalTreeProps> = ({
         onHoverScenario={liveTreeContext?.onHoverScenario}
         onHoverLeg={legIdx => liveTreeContext?.onHoverLeg?.(legIdx)}
         onValidateScenario={handleValidateNode}
+        onOpenConfirmationReport={
+          onOpenConfirmationReport || liveTreeContext?.onOpenConfirmationReport
+            ? node => {
+                (onOpenConfirmationReport || liveTreeContext?.onOpenConfirmationReport)?.(node.scenarioId);
+              }
+            : undefined
+        }
         validationReportsById={validationReportsById}
         onCloseValidation={scId =>
           setValidationReportsById(prev => {
