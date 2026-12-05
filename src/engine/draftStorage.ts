@@ -19,6 +19,50 @@ import {
 
 export const DRAFT_STORAGE_KEY = 'fei_studio_autosave_draft_v1';
 export const OVERLAY_FLAGS_STORAGE_KEY = 'fei_scenario_overlay_flags_v1';
+export const CUSTOM_ASSETS_STORAGE_KEY = 'fei_custom_market_assets_v1';
+
+export interface StoredMarketAssetConfig {
+  id: string;
+  name: string;
+  symbol: string;
+  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
+  maxAllowedDegree: number;
+  descriptionFa: string;
+  timeframes: string[];
+}
+
+export function loadSavedCustomAssets(): StoredMarketAssetConfig[] {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_ASSETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is StoredMarketAssetConfig =>
+        Boolean(item) &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string' &&
+        typeof item.symbol === 'string' &&
+        (item.marketType === 'CRYPTO' ||
+          item.marketType === 'TSE_IRAN' ||
+          item.marketType === 'COMMODITY' ||
+          item.marketType === 'FOREX') &&
+        Array.isArray(item.timeframes)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomAssetsList(assets: StoredMarketAssetConfig[]): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(CUSTOM_ASSETS_STORAGE_KEY, JSON.stringify(assets.slice(0, 16)));
+  } catch {
+    // Ignore storage access errors
+  }
+}
 
 export type DraftAppMode = 'WIZARD' | 'STUDIO' | 'SDD';
 

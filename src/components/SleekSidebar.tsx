@@ -108,7 +108,7 @@ interface SleekSidebarProps {
   onExitDrill?: () => void;
   candles?: Candle[];
   candlesByTf?: Record<string, Candle[]>;
-  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
   onPromoteDegree?: (scenarioId?: string) => void;
   liveTreeContext?: {
     rootScenarios: WaveScenario[];

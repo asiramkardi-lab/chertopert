@@ -759,8 +759,10 @@ export interface MultiTfRefinementSummary {
   relabelingSuggestions: string[];
 }
 
+export type MarketType = 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
+
 export interface TopDownPipelineReport {
-  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType: MarketType;
   startTf: string;
   finalTf: string;
   maxAllowedDegree: number;

@@ -207,7 +207,7 @@ export class FractalEngine {
    */
   public static getMaxDegreesForTimeframe(
     timeframe: string,
-    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' = 'CRYPTO',
+    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX' = 'CRYPTO',
     rawSpecMode: boolean = false
   ): number {
     const key = (timeframe || '1D').toUpperCase();
@@ -224,7 +224,7 @@ export class FractalEngine {
    */
   public static getSpecMaxDegrees(
     timeframe: string,
-    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' = 'CRYPTO'
+    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX' = 'CRYPTO'
   ): number {
     const key = (timeframe || '1D').toUpperCase();
     const entry = MAX_DEGREES_BY_TF[key] ?? { stock: 4, forex: 10 };
@@ -240,7 +240,7 @@ export class FractalEngine {
   public static assignDegrees(
     nestingDepth: number,
     timeframe: string,
-    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' = 'CRYPTO',
+    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX' = 'CRYPTO',
     candleCount?: number
   ): DegreeAssignmentResult {
     const tfAllowed = this.getMaxDegreesForTimeframe(timeframe, marketType);
@@ -286,7 +286,7 @@ export class FractalEngine {
   public static validateDegreeColorScheme(params: {
     degreeCount: number;
     timeframe?: string;
-    marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+    marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
     useColors?: boolean;
   }): {
     isValid: boolean;
@@ -405,7 +405,7 @@ export class FractalEngine {
    */
   public static promoteScenarioDegrees(
     scenario: WaveScenario,
-    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' = 'CRYPTO',
+    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX' = 'CRYPTO',
     timeframe?: string
   ): {
     promoted: boolean;
@@ -460,7 +460,7 @@ export class FractalEngine {
     candlesByTf: Record<string, Candle[]>,
     scenarios: WaveScenario[],
     startTf: string,
-    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' = 'CRYPTO'
+    marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX' = 'CRYPTO'
   ): {
     refinedScenarios: WaveScenario[];
     summary: MultiTfRefinementSummary;
@@ -871,7 +871,7 @@ export class FractalEngine {
    * - Highest Valid TF: maximum timeframe with >= 18 bars to establish macro wave context & Absolute Bottom.
    */
   public static evaluateTimeframeBoundaries(
-    assetMarketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY',
+    assetMarketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX',
     availableTimeframes: string[],
     dataByTf: Record<string, Candle[]>
   ): TimeframeBoundaryReport {

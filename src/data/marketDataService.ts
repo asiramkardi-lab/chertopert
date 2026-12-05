@@ -8,7 +8,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import type { Candle } from '../types/elliott';
+import type { Candle, MarketType } from '../types/elliott';
 import {
   MarketAssetConfig,
   generateAllTimeframesForAsset,
@@ -48,7 +48,8 @@ export function normalizeElliottCandles(
   if (!Array.isArray(rawCandles) || rawCandles.length === 0) return [];
   const tf = options?.timeframe || '1D';
   const assetHint =
-    options?.assetSymbol || (options?.marketType === 'TSE_IRAN' ? 'TSE' : undefined);
+    options?.assetSymbol ||
+    (options?.marketType === 'TSE_IRAN' ? 'TSE' : options?.marketType === 'FOREX' ? 'FOREX' : undefined);
 
   // 1. Filter corrupt/non-finite/non-positive rows & normalize timestamp units to ms
   const validRows: Candle[] = [];
@@ -464,7 +465,7 @@ export async function searchRemoteMarketAssets(query: string): Promise<MarketAss
         id: string;
         name: string;
         symbol: string;
-        marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+        marketType: MarketType;
         maxAllowedDegree: number;
         descriptionFa: string;
       }>;

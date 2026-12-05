@@ -133,13 +133,24 @@ export function mapAssetToTradingViewSymbol(assetId: string, fallbackSymbol?: st
       };
     default: {
       const clean = (fallbackSymbol || assetId || 'BINANCE:BTCUSDT').replace(/\s+/g, '').toUpperCase();
-      if (clean.includes('TSE') || clean.startsWith('TSE_INS_')) {
+      if (clean.includes('TSE') || clean.startsWith('TSE_INS_') || clean.startsWith('TSE_IDX_')) {
         return {
           tvSymbol: 'BINANCE:BTCUSDT',
           isNativeOnTradingView: false,
           displayNameFa: fallbackSymbol || assetId,
           exchangeLabel: 'TSE'
         };
+      }
+      if (clean.endsWith('=X') || clean.startsWith('YAHOO_')) {
+        const stripped = clean.replace(/^YAHOO_/, '').replace(/=X$/, '').replace('/', '');
+        if (/^[A-Z]{6}$/.test(stripped)) {
+          return {
+            tvSymbol: `FX:${stripped}`,
+            isNativeOnTradingView: true,
+            displayNameFa: fallbackSymbol || stripped,
+            exchangeLabel: 'FX'
+          };
+        }
       }
       if (clean.endsWith('USDT') && !clean.includes(':')) {
         const pair = clean.replace('BINANCE_', '').replace('/', '');
@@ -164,12 +175,22 @@ export function getPriceFormatForCandles(
   candles: Candle[],
   assetSymbol?: string
 ): { precision: number; minMove: number } {
-  const isTse = Boolean(assetSymbol && (assetSymbol.includes('TSE') || assetSymbol.includes('بورس')));
+  const symUpper = (assetSymbol || '').toUpperCase();
+  const isTse = Boolean(assetSymbol && (symUpper.includes('TSE') || assetSymbol.includes('بورس') || assetSymbol.includes('شاخص')));
+  const isFx = Boolean(
+    symUpper.endsWith('=X') ||
+      symUpper.includes('FOREX') ||
+      /^[A-Z]{3}\/[A-Z]{3}$/.test(symUpper) ||
+      /^(EUR|GBP|USD|AUD|NZD|CAD|CHF|JPY){2}$/.test(symUpper.replace(/[^A-Z]/g, ''))
+  );
   const sample = candles.length > 0 ? candles[candles.length - 1].close : 100;
   const abs = Math.abs(sample);
 
   if (isTse && abs >= 50) {
     return { precision: 0, minMove: 1 };
+  }
+  if (isFx && symUpper.includes('JPY') && abs >= 20) {
+    return { precision: 3, minMove: 0.001 };
   }
   if (abs >= 10000) {
     return { precision: 1, minMove: 0.1 };

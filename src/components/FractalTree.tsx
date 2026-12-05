@@ -59,7 +59,7 @@ interface FractalTreeProps {
   activeScenario: WaveScenario;
   onBranchScenario: (branchName: string, degree: WaveDegree) => void;
   candles?: Candle[];
-  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
   onPromoteDegree?: (scenarioId?: string) => void;
   liveTreeContext?: LiveStudioTreeContext;
   assetLabel?: string;

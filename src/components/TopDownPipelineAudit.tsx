@@ -28,7 +28,7 @@ interface TopDownPipelineAuditProps {
   candlesByTf?: Record<string, Candle[]>;
   scenario: WaveScenario;
   scenarios?: WaveScenario[];
-  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
   timeframe?: string;
   parentRole?: WaveRole;
   parentWaveLabel?: string;

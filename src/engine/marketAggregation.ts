@@ -242,3 +242,242 @@ export function sliceWindowWithPadding(
   const sliced = candles.slice(from, to);
   return sliced.length >= 2 ? sliced : candles.slice(Math.max(0, candles.length - 30));
 }
+
+export interface TseClosingInfo {
+  dEven?: number;
+  pClosing?: number;
+  pDrCotVal?: number;
+  priceFirst?: number;
+  priceMin?: number;
+  priceMax?: number;
+  priceYesterday?: number;
+  qTotTran5J?: number;
+}
+
+/**
+ * Merges live/latest session bar from TSETMC `ClosingPrice/GetClosingPriceInfo`
+ * into historical `GetClosingPriceDailyList` rows so the active trading session
+ * is present even before end-of-day batch settlement.
+ */
+export function mergeTseDailyWithClosingInfo(
+  dailyRows: TseDailyRow[],
+  info?: TseClosingInfo | null
+): TseDailyRow[] {
+  const base = Array.isArray(dailyRows) ? [...dailyRows] : [];
+  if (!info) return base;
+
+  const dEven = Number(info.dEven);
+  const closeVal = Number(info.pClosing || info.pDrCotVal || 0);
+  if (!Number.isFinite(dEven) || dEven <= 19900101 || !Number.isFinite(closeVal) || closeVal <= 0) {
+    return base;
+  }
+
+  const openVal = Number(info.priceFirst && info.priceFirst > 0 ? info.priceFirst : info.pDrCotVal || closeVal);
+  const maxRaw = Number(info.priceMax && info.priceMax > 0 ? info.priceMax : Math.max(openVal, closeVal));
+  const minRaw = Number(info.priceMin && info.priceMin > 0 ? info.priceMin : Math.min(openVal, closeVal));
+  const liveRow: TseDailyRow = {
+    dEven,
+    priceFirst: openVal,
+    priceMax: Math.max(openVal, closeVal, maxRaw),
+    priceMin: Math.min(openVal, closeVal, minRaw),
+    pClosing: closeVal,
+    pDrCotVal: Number(info.pDrCotVal || closeVal),
+    priceYesterday: Number(info.priceYesterday || 0),
+    qTotTran5J: Math.max(0, Number(info.qTotTran5J || 0))
+  };
+
+  const existingIdx = base.findIndex(r => Number(r.dEven) === dEven);
+  if (existingIdx >= 0) {
+    base[existingIdx] = liveRow;
+  } else {
+    base.push(liveRow);
+  }
+  return base;
+}
+
+export interface TseIndexRow {
+  insCode?: number | string;
+  dEven: number;
+  xNivInuClMresIbs: number;
+  xNivInuPbMresIbs?: number;
+  xNivInuPhMresIbs?: number;
+}
+
+/**
+ * Converts TSETMC `Index/GetIndexB2History/:InsCode` rows (e.g., TEDPIX شاخص کل)
+ * into clean chronological OHLC candles.
+ */
+export function convertTseIndexHistoryToCandles(rows: TseIndexRow[]): Candle[] {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+
+  const byDate = new Map<number, TseIndexRow>();
+  for (const r of rows) {
+    const dEven = Number(r?.dEven);
+    const closeVal = Number(r?.xNivInuClMresIbs);
+    if (!Number.isFinite(dEven) || dEven <= 19900101 || !Number.isFinite(closeVal) || closeVal <= 0) {
+      continue;
+    }
+    byDate.set(dEven, r);
+  }
+
+  const sorted = Array.from(byDate.values()).sort((a, b) => Number(a.dEven) - Number(b.dEven));
+  const candles: Candle[] = [];
+
+  for (let i = 0; i < sorted.length; i++) {
+    const row = sorted[i];
+    const close = roundPriceByMagnitude(Number(row.xNivInuClMresIbs));
+    const prevClose = i > 0 ? candles[i - 1].close : close;
+    const rawLow = Number(row.xNivInuPbMresIbs || 0);
+    const rawHigh = Number(row.xNivInuPhMresIbs || 0);
+    const open = roundPriceByMagnitude(prevClose > 0 ? prevClose : close);
+    const low = roundPriceByMagnitude(
+      rawLow > 0 ? Math.min(open, close, rawLow) : Math.min(open, close)
+    );
+    const high = roundPriceByMagnitude(
+      rawHigh > 0 ? Math.max(open, close, rawHigh) : Math.max(open, close)
+    );
+    const ts = parseTseDateEvenToUtcMs(Number(row.dEven));
+    if (!ts) continue;
+
+    candles.push({
+      time: formatCandleLabel(ts, '1D'),
+      timestamp: ts,
+      open,
+      high,
+      low,
+      close,
+      volume: 0
+    });
+  }
+
+  return candles;
+}
+
+const ISO_FX_CURRENCIES = new Set([
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'CHF',
+  'AUD',
+  'CAD',
+  'NZD',
+  'TRY',
+  'AED',
+  'CNY',
+  'CNH',
+  'SEK',
+  'NOK',
+  'DKK',
+  'SGD',
+  'HKD',
+  'MXN',
+  'ZAR',
+  'INR',
+  'KRW',
+  'BRL',
+  'PLN',
+  'SAR'
+]);
+
+const FX_NAME_FA: Record<string, string> = {
+  USD: 'دلار آمریکا',
+  EUR: 'یورو',
+  GBP: 'پوند انگلیس',
+  JPY: 'ین ژاپن',
+  CHF: 'فرانک سوئیس',
+  AUD: 'دلار استرالیا',
+  CAD: 'دلار کانادا',
+  NZD: 'دلار نیوزیلند',
+  TRY: 'لیر ترکیه',
+  AED: 'درهم امارات',
+  CNY: 'یوان چین'
+};
+
+export interface NormalizedForexAsset {
+  assetId: string;
+  yahooSymbol: string;
+  pairSymbol: string;
+  name: string;
+  marketType: 'FOREX' | 'COMMODITY';
+  descriptionFa: string;
+}
+
+/**
+ * Normalizes Forex & Commodity pair queries such as:
+ * "EURUSD", "EUR/USD", "gbp usd", "USDJPY=X", "XAU/USD", "XAUUSD", "DXY".
+ */
+export function normalizeForexOrGlobalQuery(rawQuery: string): NormalizedForexAsset | null {
+  const trimmed = rawQuery.trim().toUpperCase();
+  if (!trimmed) return null;
+
+  const stripped = trimmed.replace(/=X$/i, '').replace(/[^A-Z]/g, '');
+  if (stripped === 'XAUUSD' || stripped === 'GOLD') {
+    return {
+      assetId: 'XAUUSD',
+      yahooSymbol: 'GC=F',
+      pairSymbol: 'XAU/USD',
+      name: 'طلا جهانی (COMEX Gold)',
+      marketType: 'COMMODITY',
+      descriptionFa: 'انس جهانی طلا — Yahoo Finance (GC=F)'
+    };
+  }
+  if (stripped === 'XAGUSD' || stripped === 'SILVER') {
+    return {
+      assetId: 'YAHOO_SI=F',
+      yahooSymbol: 'SI=F',
+      pairSymbol: 'XAG/USD',
+      name: 'نقره جهانی (COMEX Silver)',
+      marketType: 'COMMODITY',
+      descriptionFa: 'انس جهانی نقره — Yahoo Finance (SI=F)'
+    };
+  }
+  if (stripped === 'DXY' || stripped === 'USDX') {
+    return {
+      assetId: 'YAHOO_DX-Y.NYB',
+      yahooSymbol: 'DX-Y.NYB',
+      pairSymbol: 'DXY',
+      name: 'شاخص دلار آمریکا (DXY)',
+      marketType: 'FOREX',
+      descriptionFa: 'شاخص دلار آمریکا — Yahoo Finance (yf)'
+    };
+  }
+
+  if (stripped.length === 6) {
+    const base = stripped.slice(0, 3);
+    const quote = stripped.slice(3, 6);
+    if (base !== quote && ISO_FX_CURRENCIES.has(base) && ISO_FX_CURRENCIES.has(quote)) {
+      const yahooSymbol = `${base}${quote}=X`;
+      const pairSymbol = `${base}/${quote}`;
+      const baseFa = FX_NAME_FA[base] || base;
+      const quoteFa = FX_NAME_FA[quote] || quote;
+      const assetId = yahooSymbol === 'EURUSD=X' ? 'EURUSD' : `YAHOO_${yahooSymbol}`;
+      return {
+        assetId,
+        yahooSymbol,
+        pairSymbol,
+        name: `${baseFa} / ${quoteFa} (${pairSymbol})`,
+        marketType: 'FOREX',
+        descriptionFa: `جفت‌ارز فارکس ${pairSymbol} — داده زنده Yahoo Finance (yf)`
+      };
+    }
+  }
+
+  return null;
+}
+
+export function isForexSymbolOrPair(raw?: string): boolean {
+  if (!raw) return false;
+  const upper = raw.trim().toUpperCase();
+  if (upper.endsWith('=X') || upper === 'EURUSD' || upper === 'EUR/USD' || upper.includes('FOREX')) {
+    return true;
+  }
+  const letters = upper.replace(/[^A-Z]/g, '');
+  if (letters.length === 6) {
+    const base = letters.slice(0, 3);
+    const quote = letters.slice(3, 6);
+    return base !== quote && ISO_FX_CURRENCIES.has(base) && ISO_FX_CURRENCIES.has(quote);
+  }
+  return false;
+}
+

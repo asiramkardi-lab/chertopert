@@ -6,13 +6,14 @@
  * from a higher timeframe wave [startTs, endTs] reveals exact nested subwaves.
  */
 
-import { Candle } from '../types/elliott';
+import { Candle, MarketType } from '../types/elliott';
+import { roundPriceByMagnitude } from '../engine/marketAggregation';
 
 export interface MarketAssetConfig {
   id: string;
   name: string;
   symbol: string;
-  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType: MarketType;
   maxAllowedDegree: number;
   descriptionFa: string;
   timeframes: string[];
@@ -44,6 +45,24 @@ export const SUPPORTED_ASSETS: MarketAssetConfig[] = [
     marketType: 'COMMODITY',
     maxAllowedDegree: 6,
     descriptionFa: 'انس جهانی طلا — ساختار منظم، مناسب برای تحلیل از هفتگی تا یک‌ساعته',
+    timeframes: ['1M', '1W', '1D', '4H', '1H', '15M']
+  },
+  {
+    id: 'EURUSD',
+    name: 'یورو / دلار (EUR/USD)',
+    symbol: 'EUR/USD',
+    marketType: 'FOREX',
+    maxAllowedDegree: 8,
+    descriptionFa: 'بازار فارکس (Yahoo Finance · yf) — جفت‌ارز مرجع EUR/USD از ماهانه تا ۱۵ دقیقه',
+    timeframes: ['1M', '1W', '1D', '4H', '1H', '15M']
+  },
+  {
+    id: 'TSE_TEDPIX',
+    name: 'شاخص کل بورس تهران (TEDPIX)',
+    symbol: 'شاخص کل (TSE)',
+    marketType: 'TSE_IRAN',
+    maxAllowedDegree: 4,
+    descriptionFa: 'شاخص کل بورس اوراق بهادار تهران (TSETMC Index API) — تا درجه ۴ مجاز',
     timeframes: ['1M', '1W', '1D', '4H', '1H', '15M']
   },
   {
@@ -207,25 +226,34 @@ const ANCHOR_START_TS = ANCHOR_END_TS - TOTAL_SPAN_MS;
 
 function evaluatePriceAtTimestamp(assetId: string, ts: number, depth: number): number {
   const waypoints = ASSET_WAYPOINTS[assetId] || ASSET_WAYPOINTS.BTCUSDT;
+  const isFxLike = assetId === 'EURUSD' || assetId.endsWith('=X');
   const base =
     assetId === 'BTCUSDT'
       ? 42000
       : assetId === 'TSE_SHAPNA'
       ? 3100
+      : assetId === 'TSE_TEDPIX'
+      ? 2100000
       : assetId === 'TSE_ZOB'
       ? 2400
       : assetId === 'TSE_FARS'
       ? 5200
+      : isFxLike
+      ? 1.035
       : 1920;
   const scale =
     assetId === 'BTCUSDT'
       ? 46000
       : assetId === 'TSE_SHAPNA'
       ? 3900
+      : assetId === 'TSE_TEDPIX'
+      ? 1450000
       : assetId === 'TSE_ZOB'
       ? 2800
       : assetId === 'TSE_FARS'
       ? 4400
+      : isFxLike
+      ? 0.085
       : 880;
 
   const u = Math.max(0, Math.min(1, (ts - ANCHOR_START_TS) / TOTAL_SPAN_MS));
@@ -239,7 +267,7 @@ function evaluatePriceAtTimestamp(assetId: string, ts: number, depth: number): n
       const normP = w0.p + (w1.p - w0.p) * frac;
       // Add subtle deterministic micro-jitter
       const jitter = Math.sin(ts / 3.7e7) * 0.004 + Math.cos(ts / 1.9e7) * 0.003;
-      return Math.round((base + (normP + jitter) * scale) * 10) / 10;
+      return roundPriceByMagnitude(base + (normP + jitter) * scale);
     }
   }
   return base;
@@ -313,10 +341,14 @@ export function generateRealisticCandles(
       ? 46000
       : assetId === 'TSE_SHAPNA'
       ? 3900
+      : assetId === 'TSE_TEDPIX'
+      ? 1450000
       : assetId === 'TSE_ZOB'
       ? 2800
       : assetId === 'TSE_FARS'
       ? 4400
+      : assetId === 'EURUSD' || assetId.endsWith('=X')
+      ? 0.085
       : 880;
   const noiseAmp = timeframe === '15M' ? 0.008 : timeframe === '1H' ? 0.005 : 0.003;
 
@@ -334,8 +366,8 @@ export function generateRealisticCandles(
     const wickUp = Math.abs(Math.sin(i * 2.1 + tOpen * 1e-6)) * baseScale * noiseAmp;
     const wickDown = Math.abs(Math.cos(i * 1.7 + tClose * 1e-6)) * baseScale * noiseAmp;
 
-    const high = Math.round((Math.max(pOpen, pClose, pMid1, pMid2) + wickUp) * 10) / 10;
-    const low = Math.round((Math.min(pOpen, pClose, pMid1, pMid2) - wickDown) * 10) / 10;
+    const high = roundPriceByMagnitude(Math.max(pOpen, pClose, pMid1, pMid2) + wickUp);
+    const low = roundPriceByMagnitude(Math.min(pOpen, pClose, pMid1, pMid2) - wickDown);
     const move = Math.abs(pClose - pOpen);
     const volume = Math.round(1200 + (move / baseScale) * 90000 + Math.abs(Math.sin(i * 1.3)) * 1500);
 

@@ -2,29 +2,55 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * Full-Stack Real Market Data Proxy & Vite Server (Port 3000)
- * Fetches verified live OHLCV from Binance, Yahoo Finance (COMEX/FX/Indices),
- * and TSETMC (Tehran Stock Exchange with backward split/dividend adjustment).
+ * Fetches verified live OHLCV from:
+ * - Binance Spot API (Crypto)
+ * - Yahoo Finance via `yahoo-finance2` (`yf`) + Chart fallback (Forex, Commodities, Global Indices/Equities)
+ * - TSETMC API (`https://cdn.tsetmc.com/api` & `https://api.tsetmc.com/api` per api.tsetmc.com/docs)
+ *   for Tehran Stock Exchange adjusted daily prices, live closing info, instrument search & indices.
  */
 
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Candle } from './src/types/elliott.ts';
+import YahooFinance from 'yahoo-finance2';
+import type { Candle, MarketType } from './src/types/elliott.ts';
 import {
   adjustTseDividendSplits,
   aggregateDailyToMonthly,
   aggregateDailyToWeekly,
   aggregateHourlyTo4H,
+  convertTseIndexHistoryToCandles,
   formatCandleLabel,
+  isForexSymbolOrPair,
+  mergeTseDailyWithClosingInfo,
+  normalizeForexOrGlobalQuery,
   roundPriceByMagnitude,
   sliceWindowWithPadding
 } from './src/engine/marketAggregation.ts';
-import type { TseDailyRow } from './src/engine/marketAggregation.ts';
+import type { TseClosingInfo, TseDailyRow, TseIndexRow } from './src/engine/marketAggregation.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-type MarketType = 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+const yf = new YahooFinance({
+  suppressNotices: ['yahooSurvey', 'ripHistorical']
+});
+
+// Fixed allowlisted upstream hosts (no arbitrary URL forwarding / SSRF)
+const TSETMC_API_HOSTS = [
+  'https://cdn.tsetmc.com/api',
+  'https://api.tsetmc.com/api'
+] as const;
+
+const YAHOO_CHART_HOSTS = [
+  'https://query1.finance.yahoo.com/v8/finance/chart',
+  'https://query2.finance.yahoo.com/v8/finance/chart'
+] as const;
+
+const BINANCE_KLINE_HOSTS = [
+  'https://data-api.binance.vision/api/v3/klines',
+  'https://api.binance.com/api/v3/klines'
+] as const;
 
 interface PresetAssetRoute {
   assetId: string;
@@ -32,6 +58,7 @@ interface PresetAssetRoute {
   binanceSymbol?: string;
   yahooSymbol?: string;
   tseInsCode?: string;
+  tseIsIndex?: boolean;
   name: string;
   symbol: string;
 }
@@ -67,10 +94,18 @@ const PRESET_ASSETS: Record<string, PresetAssetRoute> = {
   },
   EURUSD: {
     assetId: 'EURUSD',
-    marketType: 'COMMODITY',
+    marketType: 'FOREX',
     yahooSymbol: 'EURUSD=X',
     name: 'یورو / دلار (EUR/USD)',
     symbol: 'EUR/USD'
+  },
+  TSE_TEDPIX: {
+    assetId: 'TSE_TEDPIX',
+    marketType: 'TSE_IRAN',
+    tseInsCode: '32097828799138957',
+    tseIsIndex: true,
+    name: 'شاخص کل بورس تهران (TEDPIX)',
+    symbol: 'شاخص کل (TSE)'
   },
   TSE_SHAPNA: {
     assetId: 'TSE_SHAPNA',
@@ -110,6 +145,7 @@ interface CacheEntry<T> {
   data: T;
 }
 
+const MAX_CACHE_ENTRIES = 600;
 const cacheStore = new Map<string, CacheEntry<unknown>>();
 
 function getCached<T>(key: string): T | null {
@@ -123,6 +159,12 @@ function getCached<T>(key: string): T | null {
 }
 
 function setCached<T>(key: string, data: T, ttlMs: number): T {
+  if (cacheStore.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = cacheStore.keys().next().value;
+    if (oldestKey !== undefined) {
+      cacheStore.delete(oldestKey);
+    }
+  }
   cacheStore.set(key, { expiresAt: Date.now() + ttlMs, data });
   return data;
 }
@@ -133,7 +175,7 @@ function ttlForTimeframe(tf: string): number {
   return 300_000;
 }
 
-async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 11_000): Promise<T> {
+async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 11_000, extraHeaders?: Record<string, string>): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -141,7 +183,8 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 11_000): Promise
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'FEI-Elliott-Studio/1.0'
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        ...(extraHeaders || {})
       }
     });
     if (!res.ok) {
@@ -151,6 +194,24 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 11_000): Promise
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function fetchTsetmcJson<T>(apiRelativePath: string, timeoutMs = 12_000): Promise<T> {
+  const normalizedPath = apiRelativePath.startsWith('/') ? apiRelativePath : `/${apiRelativePath}`;
+  let lastErr: Error | null = null;
+  for (const host of TSETMC_API_HOSTS) {
+    try {
+      const data = await fetchJsonWithTimeout<T>(`${host}${normalizedPath}`, timeoutMs, {
+        Referer: 'https://cdn.tsetmc.com/'
+      });
+      if (data && typeof data === 'object') {
+        return data;
+      }
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error('TSETMC fetch failed');
+    }
+  }
+  throw lastErr || new Error('TSETMC request failed across all hosts');
 }
 
 function sanitizeAsciiSymbol(raw: string, allowYahooPunct = false): string {
@@ -164,9 +225,32 @@ function sanitizeTseInsCode(raw: string): string {
   return /^\d{10,22}$/.test(cleaned) ? cleaned : '';
 }
 
+function sanitizeMarketTypeHint(hint?: string): MarketType | undefined {
+  if (hint === 'CRYPTO' || hint === 'TSE_IRAN' || hint === 'COMMODITY' || hint === 'FOREX') {
+    return hint;
+  }
+  return undefined;
+}
+
 function resolveRoute(assetIdRaw: string, marketTypeHint?: string, symbolHint?: string): PresetAssetRoute | null {
-  const assetId = assetIdRaw.trim();
+  const assetId = assetIdRaw.trim().slice(0, 64);
+  if (!assetId) return null;
   if (PRESET_ASSETS[assetId]) return PRESET_ASSETS[assetId];
+
+  const validHint = sanitizeMarketTypeHint(marketTypeHint);
+
+  if (assetId.startsWith('TSE_IDX_')) {
+    const insCode = sanitizeTseInsCode(assetId.slice('TSE_IDX_'.length));
+    if (!insCode) return null;
+    return {
+      assetId,
+      marketType: 'TSE_IRAN',
+      tseInsCode: insCode,
+      tseIsIndex: true,
+      name: symbolHint || `شاخص بورس (${insCode})`,
+      symbol: symbolHint || insCode
+    };
+  }
 
   if (assetId.startsWith('TSE_INS_')) {
     const insCode = sanitizeTseInsCode(assetId.slice('TSE_INS_'.length));
@@ -195,25 +279,44 @@ function resolveRoute(assetIdRaw: string, marketTypeHint?: string, symbolHint?: 
   if (assetId.startsWith('YAHOO_')) {
     const sym = sanitizeAsciiSymbol(assetId.slice('YAHOO_'.length), true);
     if (!sym) return null;
+    const inferredFx = validHint === 'FOREX' || isForexSymbolOrPair(sym) || sym === 'DX-Y.NYB';
     return {
       assetId,
-      marketType: 'COMMODITY',
+      marketType: inferredFx ? 'FOREX' : 'COMMODITY',
       yahooSymbol: sym,
       name: symbolHint || sym,
-      symbol: symbolHint || sym
+      symbol: symbolHint || (sym.endsWith('=X') && sym.length === 8 ? `${sym.slice(0, 3)}/${sym.slice(3, 6)}` : sym)
     };
   }
 
-  if (marketTypeHint === 'CRYPTO') {
+  // Direct Forex pair resolution (e.g. GBPUSD, EUR/USD, USDJPY=X)
+  const fxNormalized = normalizeForexOrGlobalQuery(assetId);
+  if (fxNormalized) {
+    return {
+      assetId: fxNormalized.assetId,
+      marketType: fxNormalized.marketType,
+      yahooSymbol: fxNormalized.yahooSymbol,
+      name: symbolHint || fxNormalized.name,
+      symbol: symbolHint || fxNormalized.pairSymbol
+    };
+  }
+
+  if (validHint === 'CRYPTO') {
     const sym = sanitizeAsciiSymbol(assetId, false);
     if (sym) {
       return { assetId: sym, marketType: 'CRYPTO', binanceSymbol: sym, name: sym, symbol: sym };
     }
   }
-  if (marketTypeHint === 'COMMODITY') {
+  if (validHint === 'FOREX' || validHint === 'COMMODITY') {
     const sym = sanitizeAsciiSymbol(assetId, true);
     if (sym) {
-      return { assetId: sym, marketType: 'COMMODITY', yahooSymbol: sym, name: sym, symbol: sym };
+      return {
+        assetId: sym,
+        marketType: validHint === 'FOREX' || isForexSymbolOrPair(sym) ? 'FOREX' : 'COMMODITY',
+        yahooSymbol: sym,
+        name: symbolHint || sym,
+        symbol: symbolHint || sym
+      };
     }
   }
   return null;
@@ -229,14 +332,17 @@ async function fetchBinanceCandles(
   startTs?: number,
   endTs?: number
 ): Promise<Candle[]> {
+  const safeSym = sanitizeAsciiSymbol(symbol, false);
+  if (!safeSym) throw new Error('Invalid Binance symbol');
+
   const interval = BINANCE_INTERVAL_MAP[timeframe] || '1d';
-  const safeLimit = Math.max(20, Math.min(1000, limit));
-  const cacheKey = `binance:${symbol}:${timeframe}:${safeLimit}:${startTs || 0}:${endTs || 0}`;
+  const safeLimit = Math.max(20, Math.min(1000, Math.round(limit)));
+  const cacheKey = `binance:${safeSym}:${timeframe}:${safeLimit}:${startTs || 0}:${endTs || 0}`;
   const cached = getCached<Candle[]>(cacheKey);
   if (cached) return cached;
 
   const qs = new URLSearchParams({
-    symbol: sanitizeAsciiSymbol(symbol),
+    symbol: safeSym,
     interval,
     limit: String(safeLimit)
   });
@@ -251,11 +357,10 @@ async function fetchBinanceCandles(
     qs.set('limit', '500');
   }
 
-  const hosts = ['https://data-api.binance.vision/api/v3/klines', 'https://api.binance.com/api/v3/klines'];
   let raw: unknown[] | null = null;
   let lastErr: Error | null = null;
 
-  for (const base of hosts) {
+  for (const base of BINANCE_KLINE_HOSTS) {
     try {
       raw = await fetchJsonWithTimeout<unknown[]>(`${base}?${qs.toString()}`);
       if (Array.isArray(raw) && raw.length > 0) break;
@@ -295,8 +400,11 @@ async function fetchBinanceCandles(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Yahoo Finance Chart API (Gold COMEX GC=F, Forex, Global Equities/Indices)
+// 2. Yahoo Finance (`yahoo-finance2` / `yf` + v8 Chart Host Failover)
+//    Used for Forex (EURUSD=X, GBPUSD=X, USDJPY=X...), Commodities (GC=F), & Global Symbols
 // ---------------------------------------------------------------------------
+type YahooInterval = '1mo' | '1wk' | '1d' | '1h' | '15m';
+
 interface YahooChartResponse {
   chart?: {
     result?: Array<{
@@ -314,13 +422,94 @@ interface YahooChartResponse {
   };
 }
 
-async function fetchYahooRawSeries(yahooSymbol: string, interval: string, range: string, period1Sec?: number, period2Sec?: number): Promise<Candle[]> {
+function rangeDaysForYahooInterval(range: string): number {
+  switch (range) {
+    case '10y':
+      return 3650;
+    case '5y':
+      return 1825;
+    case '6mo':
+      return 175;
+    case '60d':
+      return 58;
+    default:
+      return 365;
+  }
+}
+
+async function fetchYahooRawSeries(
+  yahooSymbol: string,
+  interval: YahooInterval,
+  range: string,
+  period1Sec?: number,
+  period2Sec?: number
+): Promise<Candle[]> {
   const safeSym = sanitizeAsciiSymbol(yahooSymbol, true);
   if (!safeSym) throw new Error('Invalid Yahoo symbol');
-  const cacheKey = `yahoo:${safeSym}:${interval}:${range}:${period1Sec || 0}:${period2Sec || 0}`;
+
+  const cacheKey = `yf:${safeSym}:${interval}:${range}:${period1Sec || 0}:${period2Sec || 0}`;
   const cached = getCached<Candle[]>(cacheKey);
   if (cached) return cached;
 
+  const tfHint =
+    interval === '1mo' ? '1M' : interval === '1wk' ? '1W' : interval === '1d' ? '1D' : interval === '15m' ? '15M' : '1H';
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const p1 = period1Sec && period2Sec ? Math.floor(period1Sec) : nowSec - rangeDaysForYahooInterval(range) * 86400;
+  const p2 = period1Sec && period2Sec ? Math.ceil(period2Sec) : nowSec;
+
+  // Primary: official `yahoo-finance2` (`yf.chart`) with cookie/crumb handling
+  try {
+    const yfRes = await yf.chart(safeSym, {
+      period1: p1,
+      period2: p2,
+      interval,
+      includePrePost: false
+    });
+
+    const quotes = yfRes?.quotes || [];
+    const candles: Candle[] = [];
+    for (const q of quotes) {
+      const tsMs = q.date instanceof Date ? q.date.getTime() : Number(q.date) * 1000;
+      const o = q.open;
+      const h = q.high;
+      const l = q.low;
+      const c = q.close;
+      if (
+        !Number.isFinite(tsMs) ||
+        o == null ||
+        h == null ||
+        l == null ||
+        c == null ||
+        !Number.isFinite(c) ||
+        c <= 0
+      ) {
+        continue;
+      }
+      const openR = roundPriceByMagnitude(o);
+      const closeR = roundPriceByMagnitude(c);
+      const highR = roundPriceByMagnitude(Math.max(o, h, c));
+      const lowR = roundPriceByMagnitude(Math.min(o, l, c));
+      candles.push({
+        time: formatCandleLabel(tsMs, tfHint),
+        timestamp: tsMs,
+        open: openR,
+        high: highR,
+        low: lowR,
+        close: closeR,
+        volume: Math.max(0, Math.round(q.volume || 0))
+      });
+    }
+
+    if (candles.length > 0) {
+      candles.sort((a, b) => a.timestamp - b.timestamp);
+      return setCached(cacheKey, candles, ttlForTimeframe(tfHint));
+    }
+  } catch (err) {
+    console.warn(`[yf.chart fallback -> HTTP v8] ${safeSym} ${interval}:`, err instanceof Error ? err.message : err);
+  }
+
+  // Fallback: direct Yahoo v8 Chart hosts
   const qs = new URLSearchParams({ interval, includePrePost: 'false' });
   if (period1Sec && period2Sec) {
     qs.set('period1', String(Math.floor(period1Sec)));
@@ -329,17 +518,25 @@ async function fetchYahooRawSeries(yahooSymbol: string, interval: string, range:
     qs.set('range', range);
   }
 
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(safeSym)}?${qs.toString()}`;
-  const json = await fetchJsonWithTimeout<YahooChartResponse>(url);
-  const result = json.chart?.result?.[0];
+  let json: YahooChartResponse | null = null;
+  let lastErr: Error | null = null;
+  for (const host of YAHOO_CHART_HOSTS) {
+    try {
+      json = await fetchJsonWithTimeout<YahooChartResponse>(
+        `${host}/${encodeURIComponent(safeSym)}?${qs.toString()}`
+      );
+      if (json.chart?.result?.[0]?.timestamp?.length) break;
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error('Yahoo v8 fetch failed');
+    }
+  }
+
+  const result = json?.chart?.result?.[0];
   const timestamps = result?.timestamp || [];
   const quote = result?.indicators?.quote?.[0];
   if (!quote || timestamps.length === 0) {
-    throw new Error('Empty Yahoo Finance series');
+    throw lastErr || new Error('Empty Yahoo Finance series');
   }
-
-  const tfHint =
-    interval === '1mo' ? '1M' : interval === '1wk' ? '1W' : interval === '1d' ? '1D' : interval === '15m' ? '15M' : '1H';
 
   const candles: Candle[] = [];
   for (let i = 0; i < timestamps.length; i++) {
@@ -359,6 +556,9 @@ async function fetchYahooRawSeries(yahooSymbol: string, interval: string, range:
       volume: Math.max(0, Math.round(quote.volume?.[i] || 0))
     });
   }
+  if (candles.length === 0) {
+    throw new Error('Empty Yahoo Finance OHLCV candles');
+  }
   candles.sort((a, b) => a.timestamp - b.timestamp);
   return setCached(cacheKey, candles, ttlForTimeframe(tfHint));
 }
@@ -371,7 +571,6 @@ async function fetchYahooCandles(
   endTs?: number
 ): Promise<Candle[]> {
   let fullSeries: Candle[];
-
   const hasWindow = Boolean(startTs && endTs && Number.isFinite(startTs) && Number.isFinite(endTs));
 
   if (timeframe === '1M') {
@@ -413,7 +612,7 @@ async function fetchYahooCandles(
   }
 
   if (hasWindow && startTs && endTs) {
-    // If requested historical window sits outside short intraday retention (e.g. >60d ago for 15M), fallback cleanly to hourly/daily for that historical range
+    // If requested historical window sits outside short intraday retention (e.g. >60d ago for 15M), fallback cleanly to daily for that range
     const earliest = fullSeries[0]?.timestamp ?? Infinity;
     if (Math.min(startTs, endTs) < earliest - 7 * 86400_000 && (timeframe === '15M' || timeframe === '1H' || timeframe === '4H')) {
       const dailyFallback = await fetchYahooRawSeries(yahooSymbol, '1d', '5y');
@@ -422,12 +621,16 @@ async function fetchYahooCandles(
     return sliceWindowWithPadding(fullSeries, startTs, endTs, 3, 3);
   }
 
-  const safeLimit = Math.max(20, Math.min(500, limit));
+  const safeLimit = Math.max(20, Math.min(500, Math.round(limit)));
   return fullSeries.slice(-safeLimit);
 }
 
 // ---------------------------------------------------------------------------
-// 3. TSETMC Tehran Stock Exchange (Split/Dividend Adjusted Real Daily/Weekly/Monthly)
+// 3. TSETMC Tehran Stock Exchange (api.tsetmc.com/docs REST APIs)
+//    - /ClosingPrice/GetClosingPriceDailyList/:InsCode/:Top
+//    - /ClosingPrice/GetClosingPriceInfo/:InsCode (live active session bar)
+//    - /Index/GetIndexB2History/:InsCode (TEDPIX شاخص کل & market indices)
+//    - /Instrument/GetInstrumentSearch/:query & /Instrument/GetInstrumentInfo/:InsCode
 // ---------------------------------------------------------------------------
 async function fetchTseAdjustedDaily(insCode: string): Promise<Candle[]> {
   const safeCode = sanitizeTseInsCode(insCode);
@@ -436,28 +639,68 @@ async function fetchTseAdjustedDaily(insCode: string): Promise<Candle[]> {
   const cached = getCached<Candle[]>(cacheKey);
   if (cached) return cached;
 
-  const url = `https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList/${encodeURIComponent(safeCode)}/1500`;
-  const json = await fetchJsonWithTimeout<{ closingPriceDaily?: TseDailyRow[] }>(url, 13_000);
-  const rows = json.closingPriceDaily || [];
-  if (!Array.isArray(rows) || rows.length === 0) {
+  const [dailyJson, infoJson] = await Promise.all([
+    fetchTsetmcJson<{ closingPriceDaily?: TseDailyRow[] }>(
+      `/ClosingPrice/GetClosingPriceDailyList/${encodeURIComponent(safeCode)}/2000`,
+      13_000
+    ).catch(() =>
+      fetchTsetmcJson<{ closingPriceDaily?: TseDailyRow[] }>(
+        `/ClosingPrice/GetClosingPriceDailyList/${encodeURIComponent(safeCode)}/0`,
+        13_000
+      )
+    ),
+    fetchTsetmcJson<{ closingPriceInfo?: TseClosingInfo }>(
+      `/ClosingPrice/GetClosingPriceInfo/${encodeURIComponent(safeCode)}`,
+      8_000
+    ).catch(() => null)
+  ]);
+
+  const rawRows = dailyJson.closingPriceDaily || [];
+  if (!Array.isArray(rawRows) || rawRows.length === 0) {
     throw new Error('No TSETMC closing prices returned');
   }
 
-  const adjusted = adjustTseDividendSplits(rows);
+  const mergedRows = mergeTseDailyWithClosingInfo(rawRows, infoJson?.closingPriceInfo);
+  const adjusted = adjustTseDividendSplits(mergedRows);
   if (adjusted.length === 0) throw new Error('TSETMC adjustment produced empty series');
-  return setCached(cacheKey, adjusted, 180_000);
+  return setCached(cacheKey, adjusted, 120_000);
+}
+
+async function fetchTseIndexDaily(indexCode: string): Promise<Candle[]> {
+  const safeCode = sanitizeTseInsCode(indexCode);
+  if (!safeCode) throw new Error('Invalid TSE index code');
+  const cacheKey = `tse:index:${safeCode}`;
+  const cached = getCached<Candle[]>(cacheKey);
+  if (cached) return cached;
+
+  const json = await fetchTsetmcJson<{ indexB2?: TseIndexRow[] }>(
+    `/Index/GetIndexB2History/${encodeURIComponent(safeCode)}`,
+    13_000
+  );
+  const rows = json.indexB2 || [];
+  const candles = convertTseIndexHistoryToCandles(rows);
+  if (candles.length === 0) {
+    throw new Error('No TSETMC index history returned');
+  }
+  return setCached(cacheKey, candles, 180_000);
 }
 
 async function fetchTseCandles(
-  insCode: string,
+  route: PresetAssetRoute,
   timeframe: string,
   limit: number,
   startTs?: number,
   endTs?: number
 ): Promise<{ candles: Candle[]; note: string }> {
-  const daily = await fetchTseAdjustedDaily(insCode);
+  const insCode = route.tseInsCode || '';
+  const daily = route.tseIsIndex
+    ? await fetchTseIndexDaily(insCode)
+    : await fetchTseAdjustedDaily(insCode);
+
   let series: Candle[];
-  let note = 'داده واقعی بورس تهران (TSETMC · تعدیل‌شده)';
+  let note = route.tseIsIndex
+    ? 'شاخص بورس تهران (TSETMC Index API)'
+    : 'داده واقعی بورس تهران (TSETMC · تعدیل‌شده)';
 
   if (timeframe === '1M') {
     series = aggregateDailyToMonthly(daily, true);
@@ -466,7 +709,9 @@ async function fetchTseCandles(
   } else {
     series = daily;
     if (timeframe === '4H' || timeframe === '1H' || timeframe === '15M') {
-      note = 'بورس تهران (TSETMC · سشن تک‌نوبته تعدیل‌شده)';
+      note = route.tseIsIndex
+        ? 'شاخص بورس تهران (TSETMC · نمای روزانه)'
+        : 'بورس تهران (TSETMC · سشن تک‌نوبته تعدیل‌شده)';
     }
   }
 
@@ -474,7 +719,7 @@ async function fetchTseCandles(
     return { candles: sliceWindowWithPadding(series, startTs, endTs, 3, 3), note };
   }
 
-  const safeLimit = Math.max(20, Math.min(500, limit));
+  const safeLimit = Math.max(20, Math.min(500, Math.round(limit)));
   return { candles: series.slice(-safeLimit), note };
 }
 
@@ -500,12 +745,18 @@ async function loadCandlesForRoute(
     const candles = await fetchBinanceCandles(route.binanceSymbol, timeframe, limit, startTs, endTs);
     return { candles, sourceLabel: 'Binance Live' };
   }
-  if (route.marketType === 'COMMODITY' && route.yahooSymbol) {
+  if ((route.marketType === 'COMMODITY' || route.marketType === 'FOREX') && route.yahooSymbol) {
     const candles = await fetchYahooCandles(route.yahooSymbol, timeframe, limit, startTs, endTs);
-    return { candles, sourceLabel: route.yahooSymbol === 'GC=F' ? 'COMEX Live' : 'Global Live' };
+    const sourceLabel =
+      route.marketType === 'FOREX'
+        ? 'Yahoo Finance (yf · Forex Live)'
+        : route.yahooSymbol === 'GC=F'
+        ? 'Yahoo Finance (yf · COMEX Live)'
+        : 'Yahoo Finance (yf · Global Live)';
+    return { candles, sourceLabel };
   }
   if (route.marketType === 'TSE_IRAN' && route.tseInsCode) {
-    const { candles, note } = await fetchTseCandles(route.tseInsCode, timeframe, limit, startTs, endTs);
+    const { candles, note } = await fetchTseCandles(route, timeframe, limit, startTs, endTs);
     return { candles, sourceLabel: note };
   }
   throw new Error('Unsupported asset route');
@@ -521,10 +772,10 @@ async function startServer() {
 
   app.get('/api/market/candles', async (req, res) => {
     try {
-      const assetId = String(req.query.assetId || '').trim();
+      const assetId = String(req.query.assetId || '').trim().slice(0, 64);
       const tf = String(req.query.timeframe || '1D').trim().toUpperCase();
       const marketHint = typeof req.query.marketType === 'string' ? req.query.marketType : undefined;
-      const symbolHint = typeof req.query.symbol === 'string' ? req.query.symbol : undefined;
+      const symbolHint = typeof req.query.symbol === 'string' ? req.query.symbol.slice(0, 48) : undefined;
       const limit = req.query.limit ? Number(req.query.limit) : undefined;
       const startTs = req.query.startTs ? Number(req.query.startTs) : undefined;
       const endTs = req.query.endTs ? Number(req.query.endTs) : undefined;
@@ -557,10 +808,10 @@ async function startServer() {
 
   app.get('/api/market/multi-tf', async (req, res) => {
     try {
-      const assetId = String(req.query.assetId || '').trim();
+      const assetId = String(req.query.assetId || '').trim().slice(0, 64);
       const marketHint = typeof req.query.marketType === 'string' ? req.query.marketType : undefined;
-      const symbolHint = typeof req.query.symbol === 'string' ? req.query.symbol : undefined;
-      const tfParam = String(req.query.timeframes || '1M,1W,1D,4H,1H,15M');
+      const symbolHint = typeof req.query.symbol === 'string' ? req.query.symbol.slice(0, 48) : undefined;
+      const tfParam = String(req.query.timeframes || '1M,1W,1D,4H,1H,15M').slice(0, 64);
       const timeframes = tfParam
         .split(',')
         .map(t => t.trim().toUpperCase())
@@ -577,7 +828,6 @@ async function startServer() {
         return;
       }
 
-      // Deduplicate TSE sub-daily fetches cleanly since they share the same adjusted daily source
       const dataByTf: Record<string, Candle[]> = {};
       let sourceLabel = '';
       if (route.marketType === 'TSE_IRAN') {
@@ -632,7 +882,7 @@ async function startServer() {
         return;
       }
 
-      const cacheKey = `search:${q.toLowerCase()}`;
+      const cacheKey = `search:v2:${q.toLowerCase()}`;
       const cached = getCached<unknown[]>(cacheKey);
       if (cached) {
         res.json({ ok: true, results: cached });
@@ -649,50 +899,111 @@ async function startServer() {
       }
 
       const results: SearchResultItem[] = [];
+      const seenIds = new Set<string>();
+      const pushUnique = (item: SearchResultItem) => {
+        if (seenIds.has(item.id)) return;
+        seenIds.add(item.id);
+        results.push(item);
+      };
+
       const hasPersianChars = /[\u0600-\u06FF]/.test(q);
+      const qLower = q.toLowerCase();
+      const fxDirect = !hasPersianChars ? normalizeForexOrGlobalQuery(q) : null;
+      const numericIns = sanitizeTseInsCode(q);
 
-      // 1. Search TSETMC Tehran Stock Exchange (when Persian or always in parallel)
-      const tsePromise = fetchJsonWithTimeout<{
-        instrumentSearch?: Array<{
-          insCode?: string;
-          lVal18AFC?: string;
-          lVal30?: string;
-          cSecVal?: string;
-          last?: number;
-        }>;
-      }>(`https://cdn.tsetmc.com/api/Instrument/GetInstrumentSearch/${encodeURIComponent(q)}`, 8000).catch(() => null);
+      // Quick match for Tehran Overall Index (شاخص کل)
+      if (
+        qLower.includes('شاخص') ||
+        qLower.includes('tedpix') ||
+        qLower === 'بورس' ||
+        q === '32097828799138957'
+      ) {
+        pushUnique({
+          id: 'TSE_TEDPIX',
+          name: 'شاخص کل بورس تهران (TEDPIX)',
+          symbol: 'شاخص کل (TSE)',
+          marketType: 'TSE_IRAN',
+          maxAllowedDegree: 4,
+          descriptionFa: 'شاخص کل بورس اوراق بهادار تهران — TSETMC Index API'
+        });
+      }
 
-      // 2. Search Yahoo Finance global symbols if ASCII query
-      const yahooPromise = !hasPersianChars
-        ? fetchJsonWithTimeout<{
-            quotes?: Array<{
-              symbol?: string;
-              shortname?: string;
-              longname?: string;
-              quoteType?: string;
-              exchange?: string;
+      // Direct Forex / Global pair normalization (e.g. EURUSD, GBP/USD, USDJPY, DXY)
+      if (fxDirect) {
+        pushUnique({
+          id: fxDirect.assetId,
+          name: fxDirect.name,
+          symbol: fxDirect.pairSymbol,
+          marketType: fxDirect.marketType,
+          maxAllowedDegree: fxDirect.marketType === 'FOREX' ? 8 : 6,
+          descriptionFa: fxDirect.descriptionFa
+        });
+      }
+
+      // 1. TSETMC Instrument Search (+ exact InsCode lookup if numeric)
+      const tsePromise = numericIns
+        ? fetchTsetmcJson<{
+            instrumentInfo?: { insCode?: string; lVal18AFC?: string; lVal30?: string };
+          }>(`/Instrument/GetInstrumentInfo/${encodeURIComponent(numericIns)}`, 8_000)
+            .then(info => ({
+              instrumentSearch: info.instrumentInfo?.lVal18AFC
+                ? [
+                    {
+                      insCode: info.instrumentInfo.insCode || numericIns,
+                      lVal18AFC: info.instrumentInfo.lVal18AFC,
+                      lVal30: info.instrumentInfo.lVal30
+                    }
+                  ]
+                : []
+            }))
+            .catch(() => null)
+        : fetchTsetmcJson<{
+            instrumentSearch?: Array<{
+              insCode?: string;
+              lVal18AFC?: string;
+              lVal30?: string;
+              cSecVal?: string;
+              last?: number;
             }>;
-          }>(
-            `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=6&newsCount=0`,
-            8000
-          ).catch(() => null)
+          }>(`/Instrument/GetInstrumentSearch/${encodeURIComponent(q)}`, 8_000).catch(() => null);
+
+      // 2. Yahoo Finance (`yf.search`) for Forex & global equities/indices/commodities
+      const yahooQueryTerm = fxDirect ? fxDirect.yahooSymbol : q;
+      const yahooPromise = !hasPersianChars
+        ? yf
+            .search(yahooQueryTerm, { quotesCount: 8, newsCount: 0 })
+            .then(r => ({ quotes: r.quotes }))
+            .catch(() =>
+              fetchJsonWithTimeout<{
+                quotes?: Array<{
+                  symbol?: string;
+                  shortname?: string;
+                  longname?: string;
+                  quoteType?: string;
+                  exchange?: string;
+                }>;
+              }>(
+                `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(yahooQueryTerm)}&quotesCount=8&newsCount=0`,
+                8_000
+              ).catch(() => null)
+            )
         : Promise.resolve(null);
 
-      // 3. Quick Crypto USDT match if ASCII query (verify ticker existence on Binance)
+      // 3. Quick Crypto USDT match if ASCII query (skip when query is a direct Forex pair like EURUSD)
       const upperAscii = q.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       const candidatePair = upperAscii.endsWith('USDT') ? upperAscii : `${upperAscii}USDT`;
       const binancePromise =
-        !hasPersianChars && /^[A-Z0-9]{4,18}$/.test(candidatePair)
+        !hasPersianChars && !fxDirect && /^[A-Z0-9]{4,18}$/.test(candidatePair)
           ? fetchJsonWithTimeout<{ symbol?: string; price?: string }>(
               `https://data-api.binance.vision/api/v3/ticker/price?symbol=${encodeURIComponent(candidatePair)}`,
-              5000
+              5_000
             ).catch(() => null)
           : Promise.resolve(null);
 
       const [tseData, yahooData, binanceData] = await Promise.all([tsePromise, yahooPromise, binancePromise]);
 
       if (binanceData?.symbol) {
-        results.push({
+        pushUnique({
           id: `BINANCE_${binanceData.symbol}`,
           name: `${binanceData.symbol.replace(/USDT$/, '')} / Tether`,
           symbol: `${binanceData.symbol.replace(/USDT$/, '')}/USDT`,
@@ -703,41 +1014,54 @@ async function startServer() {
       }
 
       if (tseData?.instrumentSearch) {
-        const seenIns = new Set<string>();
+        let tseAdded = 0;
         for (const item of tseData.instrumentSearch) {
-          const ins = String(item.insCode || '').trim();
+          const ins = sanitizeTseInsCode(String(item.insCode || ''));
           const ticker = String(item.lVal18AFC || '').trim();
           const title = String(item.lVal30 || ticker).trim();
-          if (!ins || !ticker || seenIns.has(ins)) continue;
-          // Skip numbered bond/rights derivatives where ticker ends with digits unless exact match
+          if (!ins || !ticker) continue;
+          // Skip numbered bond/rights derivatives where ticker ends with digits unless query has digits
           if (/\d+$/.test(ticker) && !/\d+$/.test(q)) continue;
-          seenIns.add(ins);
-          results.push({
+          pushUnique({
             id: `TSE_INS_${ins}`,
             name: title,
             symbol: `${ticker} (TSE)`,
             marketType: 'TSE_IRAN',
             maxAllowedDegree: 4,
-            descriptionFa: `بورس تهران — ${title} (تعدیل‌شده)`
+            descriptionFa: `بورس تهران (TSETMC) — ${title} (تعدیل‌شده)`
           });
-          if (results.length >= 6) break;
+          tseAdded++;
+          if (tseAdded >= 6) break;
         }
       }
 
       if (yahooData?.quotes) {
-        for (const qt of yahooData.quotes) {
+        for (const qtRaw of yahooData.quotes) {
+          const qt = qtRaw as {
+            symbol?: string;
+            shortname?: string;
+            longname?: string;
+            quoteType?: string;
+            exchange?: string;
+          };
           const sym = String(qt.symbol || '').trim();
           if (!sym || !sanitizeAsciiSymbol(sym, true)) continue;
-          const label = String(qt.shortname || qt.longname || sym).trim();
-          results.push({
-            id: `YAHOO_${sym}`,
+          const isFx = qt.quoteType === 'CURRENCY' || isForexSymbolOrPair(sym) || sym === 'DX-Y.NYB';
+          const mappedId = sym === 'EURUSD=X' ? 'EURUSD' : sym === 'GC=F' ? 'XAUUSD' : `YAHOO_${sym}`;
+          const prettySym =
+            sym.endsWith('=X') && sym.length === 8 ? `${sym.slice(0, 3)}/${sym.slice(3, 6)}` : sym;
+          const label = String(qt.shortname || qt.longname || prettySym).trim();
+          pushUnique({
+            id: mappedId,
             name: label,
-            symbol: sym,
-            marketType: 'COMMODITY',
-            maxAllowedDegree: 6,
-            descriptionFa: `بازار جهانی (${qt.exchange || qt.quoteType || 'Yahoo Finance'})`
+            symbol: prettySym,
+            marketType: isFx ? 'FOREX' : 'COMMODITY',
+            maxAllowedDegree: isFx ? 8 : 6,
+            descriptionFa: isFx
+              ? `فارکس (${qt.exchange || 'Yahoo Finance · yf'})`
+              : `بازار جهانی (${qt.exchange || qt.quoteType || 'Yahoo Finance · yf'})`
           });
-          if (results.length >= 10) break;
+          if (results.length >= 12) break;
         }
       }
 

@@ -41,7 +41,7 @@ interface WizardStep1TimeframesProps {
   timeframesConfirmed: boolean;
   onChangePhase: (phase: Step1Phase) => void;
   onConfirmTimeframesPhase: () => void;
-  assetMarketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  assetMarketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
   maxAllowedDegree: number;
   boundaryReport: TimeframeBoundaryReport;
   confirmedHighestTF: string;

@@ -103,7 +103,7 @@ export function selectStartTimeframe(
  */
 export function getMaxDegree(
   timeframe: string,
-  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' = 'CRYPTO'
+  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX' = 'CRYPTO'
 ): number {
   return FractalEngine.getSpecMaxDegrees(timeframe, marketType);
 }
@@ -550,7 +550,7 @@ export interface TopDownPipelineParams {
   candlesByTf?: Record<string, Candle[]>;
   scenario: WaveScenario;
   scenarios?: WaveScenario[];
-  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
   timeframe?: string;
   availableTimeframes?: string[];
   parentRole?: WaveRole;
@@ -566,7 +566,7 @@ export class TopDownPipelineEngine {
    */
   public static executeFullPipeline(params: {
     candlesByTf: Record<string, Candle[]>;
-    marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+    marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
     timeframe?: string;
     direction?: WaveDirection;
   }): TopDownPipelineReport {

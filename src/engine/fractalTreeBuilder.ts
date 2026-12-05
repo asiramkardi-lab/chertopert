@@ -157,7 +157,7 @@ export interface BuildElliottTreeInput {
   fractalTreeNodes?: FractalNode[];
   drillStack?: TreeDrillEntryLike[];
   activeSubScenarioId?: string;
-  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
   confirmedLowestTF?: string;
   maxAllowedDegree?: number;
   candles?: Candle[];
@@ -378,7 +378,7 @@ export function getExpectedLegElliottRule(
 function getTargetTimeframeAndStopRule(
   currentTf: string,
   currentDegree: WaveDegree,
-  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY',
+  marketType: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX',
   confirmedLowestTF?: string,
   maxAllowedDegreeProp?: number,
   candlesByTf?: Record<string, Candle[]>

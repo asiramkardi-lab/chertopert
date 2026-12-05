@@ -38,12 +38,12 @@ import {
   DEGREE_CONFIGS
 } from './engine/fractalEngine';
 import { SUPPORTED_ASSETS, MarketAssetConfig } from './data/sampleMarketData';
+import { roundPriceByMagnitude } from './engine/marketAggregation';
 import {
   useLiveMultiTfAsset,
   useLiveWindowCandles,
   getRealOrFallbackCandles,
   fetchLiveWindowCandles,
-  searchRemoteMarketAssets,
   registerCustomMarketAsset
 } from './data/marketDataService';
 import {
@@ -59,6 +59,8 @@ import {
   normalizeOverlayFlags,
   buildScopedScenarioIdKey,
   resolveScenarioOverlayFlags,
+  loadSavedCustomAssets,
+  saveCustomAssetsList,
   FeiAutoSaveDraft,
   StudioDraftPayload,
   WizardAssetDraftPayload
@@ -67,6 +69,7 @@ import { ChartStudio, ChartInteractionMode } from './components/ChartStudio';
 import { SleekSidebar } from './components/SleekSidebar';
 import { WizardWorkspace } from './components/WizardWorkspace';
 import { SddAndCodeViewer } from './components/SddAndCodeViewer';
+import { MarketSymbolSelector, CURATED_MARKET_CATALOG } from './components/MarketSymbolSelector';
 import {
   BrainCircuit,
   Compass,
@@ -74,9 +77,7 @@ import {
   FileCode2,
   RotateCcw,
   ArchiveRestore,
-  X,
-  Search,
-  RefreshCw
+  X
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'STUDIO' | 'SDD';
@@ -100,8 +101,16 @@ interface StudioDrillEntry {
 
 export default function App() {
   const initialSavedDraft = useMemo(() => loadDraft(), []);
+  const initialSavedCustomAssets = useMemo(() => {
+    const loaded = loadSavedCustomAssets();
+    for (const a of loaded) registerCustomMarketAsset(a);
+    return loaded;
+  }, []);
   const validInitialAsset =
-    initialSavedDraft && SUPPORTED_ASSETS.some(a => a.id === initialSavedDraft.selectedAssetId)
+    initialSavedDraft &&
+    (SUPPORTED_ASSETS.some(a => a.id === initialSavedDraft.selectedAssetId) ||
+      CURATED_MARKET_CATALOG.some(a => a.id === initialSavedDraft.selectedAssetId) ||
+      initialSavedCustomAssets.some(a => a.id === initialSavedDraft.selectedAssetId))
       ? initialSavedDraft.selectedAssetId
       : 'BTCUSDT';
   const validInitialTF = initialSavedDraft?.selectedTimeframe || '1D';
@@ -127,15 +136,18 @@ export default function App() {
   const [studioHoveredLegIndex, setStudioHoveredLegIndex] = useState<number | null>(null);
   const [studioMobileView, setStudioMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('SPLIT');
 
-  const [customAssets, setCustomAssets] = useState<MarketAssetConfig[]>([]);
-  const [symbolSearchOpen, setSymbolSearchOpen] = useState<boolean>(false);
-  const [symbolSearchQuery, setSymbolSearchQuery] = useState<string>('');
-  const [symbolSearchResults, setSymbolSearchResults] = useState<MarketAssetConfig[]>([]);
-  const [symbolSearchLoading, setSymbolSearchLoading] = useState<boolean>(false);
+  const [customAssets, setCustomAssets] = useState<MarketAssetConfig[]>(() => initialSavedCustomAssets);
+
+  useEffect(() => {
+    saveCustomAssetsList(customAssets);
+  }, [customAssets]);
 
   const allAvailableAssets = useMemo(() => {
     const map = new Map<string, MarketAssetConfig>();
     for (const a of SUPPORTED_ASSETS) map.set(a.id, a);
+    for (const a of CURATED_MARKET_CATALOG) {
+      if (!map.has(a.id)) map.set(a.id, a);
+    }
     for (const a of customAssets) map.set(a.id, a);
     return Array.from(map.values());
   }, [customAssets]);
@@ -164,30 +176,6 @@ export default function App() {
     );
   }, [currentAsset, multiTfData]);
 
-  useEffect(() => {
-    if (!symbolSearchOpen) return;
-    const trimmed = symbolSearchQuery.trim();
-    if (!trimmed) {
-      setSymbolSearchResults([]);
-      return;
-    }
-    let cancelled = false;
-    setSymbolSearchLoading(true);
-    const timer = window.setTimeout(() => {
-      void searchRemoteMarketAssets(trimmed)
-        .then(res => {
-          if (!cancelled) setSymbolSearchResults(res);
-        })
-        .finally(() => {
-          if (!cancelled) setSymbolSearchLoading(false);
-        });
-    }, 280);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [symbolSearchOpen, symbolSearchQuery]);
-
   // Free Studio scenarios generated dynamically when asset or TF changes
   const buildStudioScenarios = useCallback((assetCandles: Candle[], tf: string): WaveScenario[] => {
     const deg = getDegreeForTimeframe(tf);
@@ -195,12 +183,12 @@ export default function App() {
     if (candidates.length > 0) return candidates;
     const baseP = assetCandles[0]?.open || 50000;
     const verts: WaveVertex[] = [
-      { label: '0', price: Math.round(baseP * 0.98), timestamp: Date.now() - 60 * 86400000, candleIndex: 4, isConfirmed: true },
-      { label: '1', price: Math.round(baseP * 1.07), timestamp: Date.now() - 48 * 86400000, candleIndex: 18, isConfirmed: true },
-      { label: '2', price: Math.round(baseP * 1.02), timestamp: Date.now() - 36 * 86400000, candleIndex: 28, isConfirmed: true },
-      { label: '3', price: Math.round(baseP * 1.21), timestamp: Date.now() - 20 * 86400000, candleIndex: 48, isConfirmed: true },
-      { label: '4', price: Math.round(baseP * 1.13), timestamp: Date.now() - 10 * 86400000, candleIndex: 60, isConfirmed: true },
-      { label: '5', price: Math.round(baseP * 1.26), timestamp: Date.now() - 2 * 86400000, candleIndex: 72, isConfirmed: false }
+      { label: '0', price: roundPriceByMagnitude(baseP * 0.98), timestamp: Date.now() - 60 * 86400000, candleIndex: 4, isConfirmed: true },
+      { label: '1', price: roundPriceByMagnitude(baseP * 1.07), timestamp: Date.now() - 48 * 86400000, candleIndex: 18, isConfirmed: true },
+      { label: '2', price: roundPriceByMagnitude(baseP * 1.02), timestamp: Date.now() - 36 * 86400000, candleIndex: 28, isConfirmed: true },
+      { label: '3', price: roundPriceByMagnitude(baseP * 1.21), timestamp: Date.now() - 20 * 86400000, candleIndex: 48, isConfirmed: true },
+      { label: '4', price: roundPriceByMagnitude(baseP * 1.13), timestamp: Date.now() - 10 * 86400000, candleIndex: 60, isConfirmed: true },
+      { label: '5', price: roundPriceByMagnitude(baseP * 1.26), timestamp: Date.now() - 2 * 86400000, candleIndex: 72, isConfirmed: false }
     ];
     const val = RulesEngine.validateStructure('IDEAL_CYCLE', verts, 'BULLISH');
     return [
@@ -1371,139 +1359,52 @@ export default function App() {
         </button>
       </header>
 
-      {/* Secondary Workspace Context Bar (Asset, Live Search & Timeframe Controls) */}
+      {/* Market-First Context Bar & Symbol Explorer */}
       {appMode !== 'SDD' && (
-        <div className="bg-[#090e1a] border-b border-slate-800/80 px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5 shrink-0 relative z-30">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 max-w-full flex-1 sm:flex-initial">
-            <span className="text-xs text-slate-400 hidden lg:inline shrink-0">نماد تحلیلی:</span>
-            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none min-w-0 max-w-full">
-              {allAvailableAssets.map(asset => (
-                <button
-                  key={asset.id}
-                  onClick={() => setSelectedAssetId(asset.id)}
-                  className={`px-2 sm:px-2.5 py-0.5 sm:py-1 text-[11px] sm:text-xs rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    selectedAssetId === asset.id
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {asset.symbol}
-                </button>
-              ))}
-            </div>
-
-            {/* Search Any Live Market Symbol (Binance, Global FX/Gold, TSE Tehran) */}
-            <div className="sm:relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setSymbolSearchOpen(o => !o)}
-                title="جستجو و افزودن هر نماد واقعی بورس تهران، ارز دیجیتال یا طلا/فارکس"
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  symbolSearchOpen
-                    ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                    : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
-                }`}
-              >
-                <Search className="w-3 h-3" />
-                <span className="hidden sm:inline">جستجوی نماد</span>
-              </button>
-
-              {symbolSearchOpen && (
-                <div className="absolute inset-x-2.5 sm:inset-x-auto sm:right-0 top-full mt-1.5 sm:w-80 max-w-[calc(100vw-1.25rem)] bg-[#0b1326] border border-slate-700 rounded-xl p-2.5 shadow-2xl z-50 space-y-2">
-                  <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5">
-                    <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <input
-                      type="text"
-                      autoFocus
-                      value={symbolSearchQuery}
-                      onChange={e => setSymbolSearchQuery(e.target.value)}
-                      placeholder="نام نماد: شپنا، خودرو، ETH، AAPL، EURUSD..."
-                      className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
-                    />
-                    {symbolSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setSymbolSearchQuery('')}
-                        className="text-slate-500 hover:text-slate-300"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-52 overflow-y-auto space-y-1">
-                    {symbolSearchLoading && (
-                      <div className="text-[11px] text-slate-400 py-2 text-center">در حال جستجوی زنده بازار...</div>
-                    )}
-                    {!symbolSearchLoading && symbolSearchQuery.trim() && symbolSearchResults.length === 0 && (
-                      <div className="text-[11px] text-slate-500 py-2 text-center">نمادی یافت نشد.</div>
-                    )}
-                    {symbolSearchResults.map(res => (
-                      <button
-                        key={res.id}
-                        type="button"
-                        onClick={() => {
-                          registerCustomMarketAsset(res);
-                          setCustomAssets(prev => (prev.some(a => a.id === res.id) ? prev : [...prev, res]));
-                          setSelectedAssetId(res.id);
-                          setStudioDrillStack([]);
-                          setSymbolSearchOpen(false);
-                        }}
-                        className="w-full text-right px-2.5 py-1.5 rounded-lg bg-slate-900/70 hover:bg-indigo-600/25 border border-slate-800 hover:border-indigo-500/40 transition-colors flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-100 truncate">{res.symbol}</div>
-                          <div className="text-[10.5px] text-slate-400 truncate">{res.name}</div>
-                        </div>
-                        <span className="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-950 text-cyan-300 border border-slate-800 shrink-0">
-                          {res.marketType === 'TSE_IRAN' ? 'TSE' : res.marketType === 'CRYPTO' ? 'CRYPTO' : 'GLOBAL'}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {liveSourceLabel && (
-              <span className="hidden md:inline text-[10.5px] text-cyan-300/80 font-medium whitespace-nowrap">
-                {liveSourceLabel}
-              </span>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void refreshMarketData()}
-              disabled={isMarketLoading}
-              title="به‌روزرسانی داده‌های واقعی کندل‌ها"
-              className="p-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-cyan-300 disabled:opacity-50 transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isMarketLoading ? 'animate-spin text-cyan-400' : ''}`} />
-            </button>
-
-            <span className="text-[11px] text-slate-500 hidden xl:inline">{currentAsset.descriptionFa}</span>
-          </div>
-
-          {appMode === 'STUDIO' && (
-            <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 font-mono text-xs overflow-x-auto scrollbar-none max-w-full">
-              {currentAsset.timeframes.map(tf => (
-                <button
-                  key={tf}
-                  onClick={() => {
-                    setStudioDrillStack([]);
-                    setSelectedTimeframe(tf);
-                  }}
-                  className={`px-2.5 py-1 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors ${
-                    effectiveTimeframe === tf
-                      ? 'bg-cyan-500 text-slate-950'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {tf}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <MarketSymbolSelector
+          currentAsset={currentAsset}
+          allAssets={allAvailableAssets}
+          customAssets={customAssets}
+          isMarketLoading={isMarketLoading}
+          liveSourceLabel={liveSourceLabel}
+          onRefreshMarketData={() => void refreshMarketData()}
+          onSelectAsset={asset => {
+            registerCustomMarketAsset(asset);
+            const isBuiltInCurated =
+              SUPPORTED_ASSETS.some(a => a.id === asset.id) ||
+              CURATED_MARKET_CATALOG.some(a => a.id === asset.id);
+            if (!isBuiltInCurated) {
+              setCustomAssets(prev => [asset, ...prev.filter(a => a.id !== asset.id)].slice(0, 12));
+            }
+            setSelectedAssetId(asset.id);
+            if (asset.marketType === 'TSE_IRAN' && (selectedTimeframe === '1H' || selectedTimeframe === '15M')) {
+              setSelectedTimeframe('1D');
+            }
+            setStudioDrillStack([]);
+          }}
+          rightSlot={
+            appMode === 'STUDIO' ? (
+              <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 font-mono text-xs overflow-x-auto scrollbar-none max-w-full">
+                {currentAsset.timeframes.map(tf => (
+                  <button
+                    key={tf}
+                    onClick={() => {
+                      setStudioDrillStack([]);
+                      setSelectedTimeframe(tf);
+                    }}
+                    className={`px-2.5 py-1 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      effectiveTimeframe === tf
+                        ? 'bg-cyan-500 text-slate-950'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {tf}
+                  </button>
+                ))}
+              </div>
+            ) : undefined
+          }
+        />
       )}
 
       {/* Restored Local Draft Recovery Notice (shown only when resuming saved work on reload) */}

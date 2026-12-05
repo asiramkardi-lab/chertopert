@@ -105,7 +105,7 @@ interface WizardStep3DrillDownProps {
   onHoverLeg?: (legIndex: number | null) => void;
   candles?: Candle[];
   candlesByTf?: Record<string, Candle[]>;
-  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY';
+  marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
   scenarioOverlayFlags?: ScenarioChartOverlayFlags;
   overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
   onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
