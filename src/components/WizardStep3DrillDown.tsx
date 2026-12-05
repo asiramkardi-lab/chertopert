@@ -705,15 +705,26 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-w-0 overflow-hidden">
+    <div className="flex flex-col h-full min-w-0 overflow-hidden bg-[#0b1120]">
       {/* Breadcrumb, PRZ/TMV Bar & Navigation */}
-      <div className="p-3 sm:p-4 pb-2.5 sm:pb-3 border-b border-slate-800 space-y-2.5 shrink-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <GitBranch className="w-4 h-4 text-indigo-400 shrink-0" />
-            <span>مرحله ۳: درخت متناظر، تارگت و PRZ/TMV</span>
-          </h2>
-          <span className="text-[11px] font-mono text-slate-400 shrink-0">سقف: {confirmedLowestTF}</span>
+      <div className="px-4 pt-3.5 pb-3 border-b border-slate-800/90 space-y-2.5 shrink-0 bg-[#090f1d]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-7 h-7 rounded-lg bg-indigo-500/15 border border-indigo-500/35 flex items-center justify-center shrink-0">
+              <GitBranch className="w-4 h-4 text-indigo-400" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-bold text-white truncate">
+                مرحله ۴: درخت فرکتالی، تارگت و PRZ/TMV
+              </h2>
+              <p className="text-[10.5px] text-slate-400 truncate">
+                ریزشماری چندتایم‌فریمی و پیش‌بینی اهداف · سقف مجاز {confirmedLowestTF}
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono text-indigo-300 shrink-0 tabular-nums font-semibold">
+            سقف: {confirmedLowestTF}
+          </span>
         </div>
 
         {/* Interactive Breadcrumb Trail */}

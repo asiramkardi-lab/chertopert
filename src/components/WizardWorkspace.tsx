@@ -49,7 +49,7 @@ import {
   isPatternAllowedForRole
 } from '../engine/fractalSyncEngine';
 import { ChartStudio, ChartInteractionMode } from './ChartStudio';
-import { WizardStep1Timeframes } from './WizardStep1Timeframes';
+import { WizardStep1Timeframes, Step1Phase } from './WizardStep1Timeframes';
 import { WizardStep2Scenarios } from './WizardStep2Scenarios';
 import { WizardStep3DrillDown } from './WizardStep3DrillDown';
 import { ElliottTreeLegBranch, ElliottTreeScenarioNode } from '../engine/fractalTreeBuilder';
@@ -63,7 +63,7 @@ import {
   buildScopedScenarioIdKey,
   resolveScenarioOverlayFlags
 } from '../engine/draftStorage';
-import { Check, Compass, Layers, GitBranch } from 'lucide-react';
+import { Check, Compass, Anchor, Layers, GitBranch, Lock } from 'lucide-react';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
 
@@ -112,6 +112,16 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   }, [asset.marketType, asset.timeframes, dataByTf]);
 
   const [step, setStep] = useState<1 | 2 | 3>(() => initialDraft?.step || 1);
+  const [step1Phase, setStep1Phase] = useState<Step1Phase>(() =>
+    initialDraft?.step1Phase || (initialDraft && initialDraft.step > 1 ? 'BOTTOM' : 'TIMEFRAMES')
+  );
+  const [step1TimeframesConfirmed, setStep1TimeframesConfirmed] = useState<boolean>(() =>
+    Boolean(
+      initialDraft?.step1TimeframesConfirmed ||
+        initialDraft?.step1Phase === 'BOTTOM' ||
+        (initialDraft && initialDraft.step > 1)
+    )
+  );
   const [confirmedHighestTF, setConfirmedHighestTF] = useState<string>(
     () => initialDraft?.confirmedHighestTF || boundaryReport.highestValidTF
   );
@@ -212,6 +222,10 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     if (nextDraft) {
       userCustomBottomRef.current = true;
       setStep(nextDraft.step);
+      setStep1Phase(nextDraft.step1Phase || (nextDraft.step > 1 ? 'BOTTOM' : 'TIMEFRAMES'));
+      setStep1TimeframesConfirmed(
+        Boolean(nextDraft.step1TimeframesConfirmed || nextDraft.step1Phase === 'BOTTOM' || nextDraft.step > 1)
+      );
       setConfirmedHighestTF(nextDraft.confirmedHighestTF);
       setConfirmedLowestTF(nextDraft.confirmedLowestTF);
       setPreviewTF(nextDraft.previewTF);
@@ -245,6 +259,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     const lowTF = boundaryReport.lowestValidTF;
     const initialHighCandles = dataByTf[highTF] || [];
     setStep(1);
+    setStep1Phase('TIMEFRAMES');
+    setStep1TimeframesConfirmed(false);
     setConfirmedHighestTF(highTF);
     setConfirmedLowestTF(lowTF);
     setPreviewTF(highTF);
@@ -271,6 +287,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     onDraftChangeRef.current?.({
       assetId: asset.id,
       step,
+      step1Phase,
+      step1TimeframesConfirmed,
       confirmedHighestTF,
       confirmedLowestTF,
       previewTF,
@@ -289,6 +307,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   }, [
     asset.id,
     step,
+    step1Phase,
+    step1TimeframesConfirmed,
     confirmedHighestTF,
     confirmedLowestTF,
     previewTF,
@@ -310,9 +330,38 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setConfirmedHighestTF(newHighTF);
     setPreviewTF(newHighTF);
     setIsInspectingLowerWindow(false);
+    userCustomBottomRef.current = false;
     const candles = dataByTf[newHighTF] || [];
     setAbsoluteBottom(findAutoAbsoluteBottom(candles));
   };
+
+  const handleChangeStep1Phase = useCallback(
+    (nextPhase: Step1Phase) => {
+      if (nextPhase === 'BOTTOM' && !step1TimeframesConfirmed) return;
+      setInteractionMode('EDIT');
+      setIsInspectingLowerWindow(false);
+      if (nextPhase === 'BOTTOM') {
+        setPreviewTF(confirmedHighestTF);
+      }
+      setStep1Phase(nextPhase);
+    },
+    [step1TimeframesConfirmed, confirmedHighestTF]
+  );
+
+  const handleConfirmTimeframesPhase = useCallback(() => {
+    const highIdx = TF_ORDER.indexOf(confirmedHighestTF);
+    const lowIdx = TF_ORDER.indexOf(confirmedLowestTF);
+    if (highIdx === -1 || lowIdx === -1 || highIdx > lowIdx) return;
+
+    setStep1TimeframesConfirmed(true);
+    setPreviewTF(confirmedHighestTF);
+    setIsInspectingLowerWindow(false);
+    setInteractionMode('EDIT');
+    if (!userCustomBottomRef.current) {
+      setAbsoluteBottom(findAutoAbsoluteBottom(highestTfCandles));
+    }
+    setStep1Phase('BOTTOM');
+  }, [confirmedHighestTF, confirmedLowestTF, highestTfCandles]);
 
   // Lower TF corresponding candles for Step 1 inspection (fetches real historical lower-TF bars on demand)
   const lowerTfForStep1 = getLowerTimeframe(confirmedHighestTF);
@@ -764,9 +813,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const step1DummyScenario: WaveScenario = useMemo(() => {
     const tf = isInspectingLowerWindow && lowerTfForStep1 ? lowerTfForStep1 : previewTF;
     return {
-      id: 'step1_anchor',
-      name: 'بازبینی کف مطلق و تایم‌فریم',
-      color: '#f59e0b',
+      id: `step1_${step1Phase.toLowerCase()}`,
+      name: step1Phase === 'TIMEFRAMES' ? 'تعیین مرزهای تایم‌فریم' : 'انتخاب کف مطلق و کندل شروع',
+      color: step1Phase === 'TIMEFRAMES' ? '#22d3ee' : '#f59e0b',
       isPrimary: true,
       isLocked: false,
       isSelectedForTree: true,
@@ -774,7 +823,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       degree: getDegreeForTimeframe(tf),
       direction: 'BULLISH',
       vertices: [],
-      currentWave: 'مرحله ۱',
+      currentWave: step1Phase === 'TIMEFRAMES' ? 'فاز ۱: تایم‌فریم' : 'فاز ۲: کف مطلق',
       completionPercentage: 0,
       validityScore: 100,
       idealnessScore: 100,
@@ -785,7 +834,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       source: 'AI',
       timeframe: tf
     };
-  }, [isInspectingLowerWindow, lowerTfForStep1, previewTF, absoluteBottom.price]);
+  }, [isInspectingLowerWindow, lowerTfForStep1, previewTF, step1Phase, absoluteBottom.price]);
 
   const activeDrillWindowRange = useMemo(
     () =>
@@ -1365,9 +1414,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setOverlayIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
 
-  // Map Absolute Bottom marker onto previewTF chart in Step 1
+  // Map Absolute Bottom marker onto previewTF chart ONLY in Step 1 Phase 2 (BOTTOM)
   const absoluteBottomForChart = useMemo(() => {
-    if (step !== 1) return null;
+    if (step !== 1 || step1Phase !== 'BOTTOM') return null;
     if (isInspectingLowerWindow) {
       const idx = activeChartCandles.findIndex(c => c.timestamp >= absoluteBottom.timestamp);
       return {
@@ -1390,10 +1439,10 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       ...absoluteBottom,
       candleIndex: bestIdx
     };
-  }, [step, isInspectingLowerWindow, activeChartCandles, absoluteBottom, previewTF, confirmedHighestTF]);
+  }, [step, step1Phase, isInspectingLowerWindow, activeChartCandles, absoluteBottom, previewTF, confirmedHighestTF]);
 
   const parentWindowHighlight = useMemo(() => {
-    if (step === 1 && isInspectingLowerWindow && lowerTfForStep1) {
+    if (step === 1 && step1Phase === 'BOTTOM' && isInspectingLowerWindow && lowerTfForStep1) {
       return {
         startTs: absoluteBottom.timestamp,
         endTs: highestTfCandles[highestTfCandles.length - 1]?.timestamp || Date.now(),
@@ -1408,63 +1457,130 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       };
     }
     return null;
-  }, [step, isInspectingLowerWindow, lowerTfForStep1, absoluteBottom.timestamp, highestTfCandles, confirmedHighestTF, currentDrill]);
+  }, [step, step1Phase, isInspectingLowerWindow, lowerTfForStep1, absoluteBottom.timestamp, highestTfCandles, confirmedHighestTF, currentDrill]);
 
-  const wizardSteps = [
-    { num: 1 as const, label: 'مرز تایم‌فریم و کف مطلق', icon: Compass },
-    { num: 2 as const, label: 'سناریوهای کلان و ویرایش', icon: Layers },
-    { num: 3 as const, label: 'درخت فرکتالی و ریزشماری', icon: GitBranch }
+  const wizardMilestones = [
+    {
+      id: 'TIMEFRAMES' as const,
+      num: 1,
+      label: '۱. مرز تایم‌فریم',
+      shortLabel: 'تایم‌فریم',
+      icon: Compass,
+      isCurrent: step === 1 && step1Phase === 'TIMEFRAMES',
+      isCompleted: step > 1 || (step === 1 && step1Phase === 'BOTTOM' && step1TimeframesConfirmed),
+      isAccessible: true,
+      onClick: () => {
+        setStep(1);
+        setStep1Phase('TIMEFRAMES');
+        setIsInspectingLowerWindow(false);
+        setInteractionMode('EDIT');
+      }
+    },
+    {
+      id: 'BOTTOM' as const,
+      num: 2,
+      label: '۲. کف مطلق و شروع',
+      shortLabel: 'کف مطلق',
+      icon: Anchor,
+      isCurrent: step === 1 && step1Phase === 'BOTTOM',
+      isCompleted: step > 1,
+      isAccessible: step1TimeframesConfirmed || step > 1,
+      onClick: () => {
+        if (!step1TimeframesConfirmed && step === 1) return;
+        setStep(1);
+        setStep1Phase('BOTTOM');
+        setPreviewTF(confirmedHighestTF);
+        setIsInspectingLowerWindow(false);
+        setInteractionMode('EDIT');
+      }
+    },
+    {
+      id: 'SCENARIOS' as const,
+      num: 3,
+      label: '۳. سناریوهای کلان',
+      shortLabel: 'سناریوها',
+      icon: Layers,
+      isCurrent: step === 2,
+      isCompleted: step > 2,
+      isAccessible: macroScenarios.length > 0,
+      onClick: () => {
+        if (macroScenarios.length > 0) {
+          setStep(2);
+          setInteractionMode('EDIT');
+        }
+      }
+    },
+    {
+      id: 'TREE' as const,
+      num: 4,
+      label: '۴. درخت فرکتالی',
+      shortLabel: 'درخت',
+      icon: GitBranch,
+      isCurrent: step === 3,
+      isCompleted: false,
+      isAccessible: fractalTreeNodes.length > 0,
+      onClick: () => {
+        if (fractalTreeNodes.length > 0) {
+          setStep(3);
+          setInteractionMode('EDIT');
+        }
+      }
+    }
   ];
+
+  const activeMobilePanelLabel =
+    step === 1 ? (step1Phase === 'TIMEFRAMES' ? 'تایم‌فریم' : 'کف مطلق') : `گام ${step + 1}`;
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 md:overflow-hidden">
-      {/* Sleek 3-Step Horizontal Stepper Strip */}
-      <div className="bg-[#0b1120] border border-slate-800 rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
-        <div className="grid grid-cols-3 sm:flex items-center gap-1 sm:gap-3 w-full sm:w-auto min-w-0">
-          {wizardSteps.map((ws, idx) => {
-            const Icon = ws.icon;
-            const isCurrent = step === ws.num;
-            const isCompleted = step > ws.num;
-            const isAccessible = ws.num === 1 || (ws.num === 2 && macroScenarios.length > 0) || (ws.num === 3 && fractalTreeNodes.length > 0);
-            const shortLabels: Record<1 | 2 | 3, string> = {
-              1: 'تایم‌فریم و کف',
-              2: 'سناریو و ویرایش',
-              3: 'درخت فرکتالی'
-            };
-
+      {/* Sleek 4-Milestone Sequential Journey Ribbon */}
+      <div className="bg-[#090f1d] border border-slate-800/90 rounded-xl px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+        <div className="grid grid-cols-4 sm:flex items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
+          {wizardMilestones.map((ms, idx) => {
+            const Icon = ms.icon;
             return (
-              <React.Fragment key={ws.num}>
+              <React.Fragment key={ms.id}>
                 <button
-                  onClick={() => {
-                    if (isAccessible) setStep(ws.num);
-                  }}
-                  disabled={!isAccessible}
-                  className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 py-1 px-1.5 sm:px-2 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
-                    isCurrent
-                      ? 'text-white font-bold bg-slate-900/70 sm:bg-transparent'
-                      : isCompleted
-                      ? 'text-emerald-400 hover:text-emerald-300 font-medium'
-                      : isAccessible
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 cursor-not-allowed'
+                  type="button"
+                  data-testid={`wizard-milestone-${ms.id.toLowerCase()}`}
+                  onClick={ms.onClick}
+                  disabled={!ms.isAccessible}
+                  className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 py-1.5 px-1.5 sm:px-2.5 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
+                    ms.isCurrent
+                      ? 'bg-slate-800/90 text-white font-bold border border-cyan-500/45'
+                      : ms.isCompleted
+                      ? 'text-emerald-300 hover:bg-slate-900 font-semibold border border-transparent'
+                      : ms.isAccessible
+                      ? 'text-slate-300 hover:text-white hover:bg-slate-900 border border-transparent'
+                      : 'text-slate-600 cursor-not-allowed border border-transparent'
                   }`}
                 >
                   <span
-                    className={`w-4 h-4 sm:w-5 sm:h-5 rounded-md flex items-center justify-center text-[10px] sm:text-[11px] font-mono font-bold shrink-0 ${
-                      isCurrent
-                        ? 'bg-indigo-600 text-white'
-                        : isCompleted
-                        ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/40'
+                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10.5px] font-mono font-bold shrink-0 ${
+                      ms.isCurrent
+                        ? ms.id === 'BOTTOM'
+                          ? 'bg-amber-600 text-white'
+                          : 'bg-cyan-600 text-white'
+                        : ms.isCompleted
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/35'
                         : 'bg-slate-900 text-slate-500 border border-slate-800'
                     }`}
                   >
-                    {isCompleted ? <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> : ws.num}
+                    {ms.isCompleted ? (
+                      <Check className="w-3 h-3" />
+                    ) : !ms.isAccessible ? (
+                      <Lock className="w-2.5 h-2.5" />
+                    ) : (
+                      ms.num
+                    )}
                   </span>
-                  <Icon className="w-3.5 h-3.5 hidden lg:block shrink-0" />
-                  <span className="truncate sm:hidden">{shortLabels[ws.num]}</span>
-                  <span className="hidden sm:inline truncate">{ws.label}</span>
+                  <Icon className="w-3.5 h-3.5 hidden lg:block shrink-0 opacity-80" />
+                  <span className="truncate sm:hidden">{ms.shortLabel}</span>
+                  <span className="hidden sm:inline truncate">{ms.label}</span>
                 </button>
-                {idx < wizardSteps.length - 1 && <div className="hidden sm:block h-4 w-px bg-slate-800 shrink-0" />}
+                {idx < wizardMilestones.length - 1 && (
+                  <div className="hidden sm:block h-4 w-px bg-slate-800/90 shrink-0" />
+                )}
               </React.Fragment>
             );
           })}
@@ -1472,13 +1588,17 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
 
         <div className="hidden lg:flex items-center gap-3 text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
           <span>
-            محدوده: <strong className="text-cyan-400">{confirmedHighestTF}</strong> ←{' '}
-            <strong className="text-indigo-400">{confirmedLowestTF}</strong>
+            محدوده: <strong className="text-cyan-300">{confirmedHighestTF}</strong> ←{' '}
+            <strong className="text-indigo-300">{confirmedLowestTF}</strong>
           </span>
-          <span className="text-slate-700">|</span>
-          <span>
-            کف مطلق: <strong className="text-amber-400">{absoluteBottom.price.toLocaleString()}</strong>
-          </span>
+          {(step > 1 || step1Phase === 'BOTTOM') && (
+            <>
+              <span className="text-slate-700">·</span>
+              <span>
+                کف مطلق: <strong className="text-amber-300">{absoluteBottom.price.toLocaleString()}</strong>
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -1509,7 +1629,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             wizardMobileView === 'PANEL' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          فقط پنل گام {step}
+          پنل {activeMobilePanelLabel}
         </button>
       </div>
 
@@ -1539,7 +1659,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               }
             }}
             onResetToAI={() => {
-              if (step === 1) {
+              if (step === 1 && step1Phase === 'BOTTOM') {
+                userCustomBottomRef.current = false;
                 setAbsoluteBottom(findAutoAbsoluteBottom(highestTfCandles));
               } else if (step === 2) {
                 handleProceedToStep2();
@@ -1551,7 +1672,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             onChangeInteractionMode={setInteractionMode}
             absoluteBottom={absoluteBottomForChart}
             onUpdateAbsoluteBottom={
-              step === 1
+              step === 1 && step1Phase === 'BOTTOM'
                 ? v => {
                     userCustomBottomRef.current = true;
                     setAbsoluteBottom(v);
@@ -1603,12 +1724,16 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
 
         {/* LEFT: Step-Specific Sleek Sidebar */}
         <aside
-          className={`w-full md:w-[325px] lg:w-[385px] xl:w-[440px] 2xl:w-[480px] md:h-full min-h-0 flex-col bg-[#0b1120] border border-slate-800 rounded-xl overflow-hidden shrink-0 ${
+          className={`w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] md:h-full min-h-0 flex-col bg-[#0b1120] border border-slate-800/90 rounded-xl overflow-hidden shrink-0 ${
             wizardMobileView === 'CHART' ? 'hidden md:flex' : 'flex'
           }`}
         >
           {step === 1 && (
             <WizardStep1Timeframes
+              phase={step1Phase}
+              timeframesConfirmed={step1TimeframesConfirmed}
+              onChangePhase={handleChangeStep1Phase}
+              onConfirmTimeframesPhase={handleConfirmTimeframesPhase}
               assetMarketType={asset.marketType}
               maxAllowedDegree={asset.maxAllowedDegree}
               boundaryReport={boundaryReport}

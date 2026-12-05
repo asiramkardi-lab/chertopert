@@ -51,6 +51,8 @@ export interface StudioDraftPayload {
 export interface WizardAssetDraftPayload {
   assetId: string;
   step: 1 | 2 | 3;
+  step1Phase?: 'TIMEFRAMES' | 'BOTTOM';
+  step1TimeframesConfirmed?: boolean;
   confirmedHighestTF: string;
   confirmedLowestTF: string;
   previewTF: string;
@@ -140,6 +142,10 @@ export function loadDraft(): FeiAutoSaveDraft | null {
         if (!w || typeof w !== 'object') continue;
         cleanWizard[key] = {
           ...w,
+          step1Phase: w.step1Phase === 'BOTTOM' || w.step > 1 ? 'BOTTOM' : 'TIMEFRAMES',
+          step1TimeframesConfirmed: Boolean(
+            w.step1TimeframesConfirmed || w.step1Phase === 'BOTTOM' || w.step > 1
+          ),
           macroScenarios: sanitizeScenarioList(w.macroScenarios),
           subScenariosByKey: sanitizeScenarioMap(w.subScenariosByKey),
           fractalTreeNodes: Array.isArray(w.fractalTreeNodes)
