@@ -38,6 +38,10 @@ import { FlatPatternInspector } from './FlatSidebarVisualizer';
 import { TrianglePatternInspector } from './TrianglePatternInspector';
 import { ComplexPatternInspector } from './ComplexPatternInspector';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
+import { ScenarioQuickToolsBar } from './ScenarioQuickToolsBar';
+import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
+import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
+import { CollapsibleSection } from './CollapsibleSection';
 import { 
   Cpu, 
   GitBranch, 
@@ -57,21 +61,26 @@ import {
   Download,
   Copy,
   Check,
-  X
+  X,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 
 const FLAT_MARKET_PHASE_TOOLTIP =
   'الگوی فلت عمدتاً برای گره‌گشایی ساختارهای گذشته بازار کاربرد دارد و نباید بدون احتیاط شدید در فاز پایانی فعلی استفاده شود.';
 
 export type SidebarTab =
+  | 'DASHBOARD'
+  | 'SCENARIOS'
+  | 'FRACTAL_TREE'
+  | 'CONFIRMATION_REPORT'
   | 'COPILOT'
   | 'PATTERN_INSPECTOR'
   | 'FLAT_ANALYSIS'
   | 'TRIANGLE_ANALYSIS'
   | 'COMPLEX_ANALYSIS'
   | 'ANGLE_TARGETS'
-  | 'FRACTAL_TREE'
-  | 'SCENARIOS'
   | 'TF_BOUNDARY'
   | 'SDD_CODE';
 
@@ -82,9 +91,15 @@ interface SleekSidebarProps {
   onSelectScenario: (id: string) => void;
   onDuplicateScenario: (id: string) => void;
   onToggleLock: (id: string) => void;
+  onTogglePin?: (id: string) => void;
+  onRenameScenario?: (id: string, newName: string) => void;
+  onSetPrimaryScenario?: (id: string) => void;
   onDeleteScenario: (id: string) => void;
   onNewScenario: () => void;
+  onStartScratchDraw?: () => void;
+  onCreateCustomScenario?: (pattern: PatternFamily, customName?: string) => void;
   onPatternChange: (newPattern: PatternFamily, targetScenarioId?: string) => void;
+  onDirectionChange?: (direction: import('../types/elliott').WaveDirection) => void;
   currentDegree: WaveDegree;
   onSelectDegree: (degree: WaveDegree) => void;
   onBranchScenario: (branchName: string, degree: WaveDegree) => void;
@@ -149,9 +164,15 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   onSelectScenario,
   onDuplicateScenario,
   onToggleLock,
+  onTogglePin,
+  onRenameScenario,
+  onSetPrimaryScenario,
   onDeleteScenario,
   onNewScenario,
+  onStartScratchDraw,
+  onCreateCustomScenario,
   onPatternChange,
+  onDirectionChange,
   currentDegree,
   onSelectDegree,
   onBranchScenario,
@@ -178,7 +199,8 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   onToggleScenarioOverlay,
   onResetScenarioOverlays
 }) => {
-  const [activeTab, setActiveTab] = useState<SidebarTab>('COPILOT');
+  const [activeTab, setActiveTab] = useState<SidebarTab>('DASHBOARD');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [inspectorKind, setInspectorKind] = useState<'FLAT' | 'TRIANGLE' | 'COMPLEX'>('FLAT');
   const [targetsSubView, setTargetsSubView] = useState<'PRZ' | 'SESSION_18_19' | 'RADAR' | 'CONFLUENCE'>('PRZ');
   const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
@@ -351,17 +373,18 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     [scenarios, candles, drillContext?.role, drillContext?.waveLabel]
   );
 
+  const pinnedCount = useMemo(
+    () => scenarios.filter(sc => Boolean(sc.isPinned)).length,
+    [scenarios]
+  );
+
   const tabs = [
-    { id: 'COPILOT' as SidebarTab, label: 'دستیار و قوانین', icon: Cpu, badge: `${activeScenario.validityScore}%` },
     {
-      id: 'PATTERN_INSPECTOR' as SidebarTab,
-      label: 'بازرس الگو',
-      icon: isTriangleIdentified ? Triangle : isComplexIdentified ? GitMerge : Layers,
-      badge: isTriangleIdentified ? 'A-E' : isComplexIdentified ? 'W-X-Y' : is335Identified ? '۳-۳-۵' : undefined,
-      hasWarning: activeInvalidTriangle
+      id: 'DASHBOARD' as SidebarTab,
+      label: 'داشبورد',
+      icon: LayoutDashboard,
+      badge: pinnedCount > 0 ? `${pinnedCount}★` : `${scenarios.length}`
     },
-    { id: 'ANGLE_TARGETS' as SidebarTab, label: 'تارگت و پلن', icon: Crosshair, badge: `${activeScenario.confidenceScore}%` },
-    { id: 'FRACTAL_TREE' as SidebarTab, label: 'درخت فرکتالی', icon: GitBranch },
     {
       id: 'SCENARIOS' as SidebarTab,
       label: 'سناریوها',
@@ -369,7 +392,23 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
       badge: `${scenarios.length}`,
       hasWarning: anyMarketPhaseWarning || anyInvalidTriangle
     },
-    { id: 'TF_BOUNDARY' as SidebarTab, label: 'تایم‌فریم‌ها', icon: Compass }
+    { id: 'FRACTAL_TREE' as SidebarTab, label: 'درخت', icon: GitBranch },
+    {
+      id: 'CONFIRMATION_REPORT' as SidebarTab,
+      label: 'تأییدیه',
+      icon: ClipboardCheck,
+      badge: `${quickConfirmationReport.confirmationScore}%`
+    },
+    { id: 'COPILOT' as SidebarTab, label: 'قوانین', icon: Cpu, badge: `${activeScenario.validityScore}%` },
+    {
+      id: 'PATTERN_INSPECTOR' as SidebarTab,
+      label: 'بازرس الگو',
+      icon: isTriangleIdentified ? Triangle : isComplexIdentified ? GitMerge : Layers,
+      badge: isTriangleIdentified ? 'A-E' : isComplexIdentified ? 'W-X-Y' : is335Identified ? '۳-۳-۵' : undefined,
+      hasWarning: activeInvalidTriangle
+    },
+    { id: 'ANGLE_TARGETS' as SidebarTab, label: 'تارگت', icon: Crosshair, badge: `${activeScenario.confidenceScore}%` },
+    { id: 'TF_BOUNDARY' as SidebarTab, label: 'تایم‌فریم', icon: Compass }
   ];
 
   const isPatternInspectorTab =
@@ -378,10 +417,81 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     activeTab === 'TRIANGLE_ANALYSIS' ||
     activeTab === 'COMPLEX_ANALYSIS';
 
+  if (isSidebarCollapsed) {
+    return (
+      <aside
+        data-testid="sleek-sidebar-collapsed"
+        className="hidden md:flex md:w-12 md:h-full flex-col items-center py-2.5 gap-2 bg-[#0b1120] border border-slate-800/90 rounded-2xl shadow-2xl shrink-0"
+      >
+        <button
+          type="button"
+          data-testid="expand-sidebar-btn"
+          onClick={() => setIsSidebarCollapsed(false)}
+          title="باز کردن پنل تحلیل"
+          className="p-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-cyan-300 transition-colors"
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
+
+        <div className="w-6 h-px bg-slate-800" />
+
+        {tabs.map(tab => {
+          const Icon = tab.icon;
+          const isActive =
+            tab.id === 'PATTERN_INSPECTOR' ? isPatternInspectorTab : activeTab === tab.id;
+          return (
+            <button
+              key={`rail-${tab.id}`}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab.id);
+                setIsSidebarCollapsed(false);
+              }}
+              title={tab.label}
+              className={`p-2 rounded-xl border transition-colors ${
+                isActive
+                  ? 'bg-indigo-600 border-indigo-500 text-white'
+                  : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+            </button>
+          );
+        })}
+      </aside>
+    );
+  }
+
   return (
-    <aside className="w-full md:w-[325px] lg:w-[385px] xl:w-[440px] 2xl:w-[480px] md:h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
-      {/* Sleek 6-Tab Navigation Header */}
-      <div className="bg-[#0f172a]/95 border-b border-slate-800 p-2 flex items-center gap-1 overflow-x-auto scrollbar-none">
+    <aside className="w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] md:h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
+      {/* Compact Header Strip: Active Scenario Summary + Chart Focus Collapse */}
+      <div className="bg-[#090f1d] border-b border-slate-800/90 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
+          <span
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ backgroundColor: activeScenario.color }}
+          />
+          <span className="font-bold text-slate-100 truncate">
+            {activeScenario.name.split('(')[0].trim()}
+          </span>
+          <span aria-hidden="true" className="text-slate-600">·</span>
+          <span className="font-mono tabular-nums text-cyan-300 shrink-0">{activeScenario.timeframe || activeTimeframe}</span>
+        </div>
+
+        <button
+          type="button"
+          data-testid="collapse-sidebar-btn"
+          onClick={() => setIsSidebarCollapsed(true)}
+          title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
+          className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+        >
+          <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
+          <span>تمرکز چارت</span>
+        </button>
+      </div>
+
+      {/* Smart 2-Row Segmented Tab Grid (All 8 sections visible at once, zero horizontal scroll) */}
+      <div className="bg-[#0f172a]/95 border-b border-slate-800 p-1.5 grid grid-cols-4 gap-1 shrink-0">
         {tabs.map(tab => {
           const Icon = tab.icon;
           const isActive =
@@ -391,11 +501,13 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
           return (
             <button
               key={tab.id}
+              type="button"
+              data-testid={`sidebar-tab-${tab.id.toLowerCase()}`}
               onClick={() => {
                 setActiveTab(tab.id);
-                if (tab.id !== 'SCENARIOS') onHoverScenario?.(null);
+                if (tab.id !== 'SCENARIOS' && tab.id !== 'DASHBOARD') onHoverScenario?.(null);
               }}
-              className={`flex items-center gap-1.5 py-2 px-2.5 rounded-xl text-[11.5px] font-semibold whitespace-nowrap shrink-0 transition-all duration-200 ${
+              className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[10.5px] font-semibold whitespace-nowrap min-w-0 transition-colors ${
                 isActive
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : isPatternAlert
@@ -403,8 +515,8 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : isPatternAlert ? 'text-amber-300' : 'text-slate-400'}`} />
-              <span>{tab.label}</span>
+              <Icon className={`w-3 h-3 shrink-0 ${isActive ? 'text-white' : isPatternAlert ? 'text-amber-300' : 'text-slate-400'}`} />
+              <span className="truncate">{tab.label}</span>
               {'hasWarning' in tab && tab.hasWarning && (
                 <span
                   data-testid={
@@ -422,14 +534,14 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                       ? `${FLAT_MARKET_PHASE_TOOLTIP} | هشدار مثلث نامعتبر در لیست`
                       : FLAT_MARKET_PHASE_TOOLTIP
                   }
-                  className="inline-flex items-center text-rose-300"
+                  className="inline-flex items-center text-rose-300 shrink-0"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
                 </span>
               )}
               {tab.badge && (
-                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono tabular-nums ${
-                  isActive ? 'bg-indigo-900/60 text-white' : 'bg-slate-800 text-slate-400'
+                <span className={`text-[9.5px] font-mono tabular-nums shrink-0 ${
+                  isActive ? 'text-indigo-100' : 'text-slate-400'
                 }`}>
                   {tab.badge}
                 </span>
@@ -439,104 +551,22 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         })}
       </div>
 
-      {/* Tab Body Content Area */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-4 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
-        {/* Wave Confirmation Report Quick Action Strip */}
-        <div className="rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200 truncate">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: activeScenario.color }}
-                />
-                <span className="truncate">تأییدیه «{activeScenario.name.split('(')[0].trim()}»</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-[10.5px] font-mono tabular-nums text-slate-400">
-                <span
-                  className={
-                    quickConfirmationReport.confirmationStatus === 'CONFIRMED'
-                      ? 'text-emerald-300'
-                      : quickConfirmationReport.confirmationStatus === 'CONDITIONAL'
-                      ? 'text-amber-300'
-                      : 'text-rose-300'
-                  }
-                >
-                  {quickConfirmationReport.confirmationScore}٪
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{quickConfirmationReport.strengths.length} قوت</span>
-                <span aria-hidden="true">/</span>
-                <span>{quickConfirmationReport.weaknesses.length} ضعف</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              data-testid="open-wave-confirmation-report-btn"
-              onClick={() => setReportScenarioId(activeScenario.id)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
-            >
-              <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>گزارش تأییدیه</span>
-            </button>
-          </div>
-
-          {onToggleScenarioOverlay && (
-            <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-                <span className="truncate">لایه‌های تحلیلی این سناریو (مجزا و پیش‌فرض خاموش)</span>
-                {Object.values(scenarioOverlayFlags).some(Boolean) && onResetScenarioOverlays && (
-                  <button
-                    type="button"
-                    onClick={() => onResetScenarioOverlays(activeScenario.id)}
-                    className="text-rose-300 hover:text-rose-200 font-semibold whitespace-nowrap shrink-0"
-                  >
-                    خاموش همه
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-3 gap-1">
-                {(
-                  [
-                    { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
-                    { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
-                    { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
-                    { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
-                    { key: 'expectedPath', label: 'مسیر پیش‌بینی', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
-                    { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
-                  ] as const
-                ).map(item => {
-                  const isOn = Boolean(scenarioOverlayFlags[item.key]);
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => onToggleScenarioOverlay(item.key, activeScenario.id)}
-                      className={`flex items-center justify-center px-1.5 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
-                        isOn
-                          ? item.activeCls
-                          : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Real-Time Bahari Smart Rule & Invalidation Alert Widget */}
-        <SmartRuleAlertWidget
+      {/* Slim Collapsible Strip: Per-Scenario Analytical Layers & Confirmation Report */}
+      <div className="px-3 py-1.5 border-b border-slate-800/80 bg-[#0a1020] shrink-0">
+        <ScenarioQuickToolsBar
           scenario={activeScenario}
-          candles={candles}
-          parentRole={drillContext?.role || 'ROOT'}
-          parentWaveLabel={drillContext?.waveLabel || ''}
-          onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
+          overlayFlags={scenarioOverlayFlags}
+          onToggleScenarioOverlay={onToggleScenarioOverlay}
+          onResetScenarioOverlays={onResetScenarioOverlays}
+          confirmationScore={quickConfirmationReport.confirmationScore}
+          confirmationStatus={quickConfirmationReport.confirmationStatus}
+          onOpenConfirmationReport={id => setReportScenarioId(id)}
+          reportButtonTestId="open-wave-confirmation-report-btn"
         />
+      </div>
 
+      {/* Tab Body Content Area */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-3 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
         {/* Session 14 Invalid Triangle Notification Banner */}
         {activeInvalidTriangle && (
           <div
@@ -625,10 +655,41 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
           </div>
         )}
 
+        {activeTab === 'DASHBOARD' && (
+          <ScenarioDashboardPanel
+            scenarios={scenarios}
+            activeScenarioId={activeScenarioId}
+            onSelectScenario={onSelectScenario}
+            onTogglePin={onTogglePin}
+            overlayScenarioIds={overlayScenarioIds}
+            onToggleOverlay={onToggleOverlay}
+            onHoverScenario={onHoverScenario}
+            onOpenConfirmationReport={id => setReportScenarioId(id)}
+            candles={candles}
+            parentRole={drillContext?.role || 'ROOT'}
+            parentWaveLabel={drillContext?.waveLabel || ''}
+            timeframe={activeTimeframe}
+          />
+        )}
+
+        {activeTab === 'CONFIRMATION_REPORT' && (
+          <InlineConfirmationReportPanel
+            scenario={activeScenario}
+            scenarios={scenarios}
+            onSelectScenario={onSelectScenario}
+            onOpenFullModal={id => setReportScenarioId(id)}
+            onApplyPattern={onPatternChange}
+            candles={candles}
+            parentRole={drillContext?.role || 'ROOT'}
+            parentWaveLabel={drillContext?.waveLabel || ''}
+            timeframe={activeTimeframe}
+          />
+        )}
+
         {activeTab === 'COPILOT' && (
-          <div className="space-y-4">
-            {/* Live Visual RulesEngine Radar & Progress Bar Compliance Card */}
-            <RulesEngineComplianceCard
+          <div className="space-y-2.5">
+            {/* Real-Time Bahari Smart Rule & Invalidation Alert Widget */}
+            <SmartRuleAlertWidget
               scenario={activeScenario}
               candles={candles}
               parentRole={drillContext?.role || 'ROOT'}
@@ -636,13 +697,55 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
             />
 
-            {/* Session 16 Credibility Cost Score (1..100) & Analyst Statistics Tooltip */}
-            <AnalysisConfidenceWidget
-              activeScenario={activeScenario}
-              scenarios={scenarios}
-            />
+            {/* Quick Jump Buttons */}
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTargetsSubView('SESSION_18_19');
+                  setActiveTab('ANGLE_TARGETS');
+                }}
+                className="p-2 rounded-xl bg-emerald-950/25 hover:bg-emerald-950/40 border border-emerald-500/35 flex items-center justify-between gap-1.5 text-right transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-white truncate">پلن ورود ۱۸–۱۹</div>
+                  <div className="text-[9.5px] text-slate-400 truncate">TMV و مدیریت ریسک</div>
+                </div>
+                <ArrowUpLeft className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              </button>
 
-            {/* Contextual Single-Line Jump Card to Pattern Inspector (zero duplication) */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('CONFIRMATION_REPORT')}
+                className="p-2 rounded-xl bg-cyan-950/25 hover:bg-cyan-950/40 border border-cyan-500/35 flex items-center justify-between gap-1.5 text-right transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[11px] font-bold text-white truncate">گزارش تأییدیه</div>
+                  <div className="text-[9.5px] text-slate-400 truncate">امتیاز {quickConfirmationReport.confirmationScore}٪</div>
+                </div>
+                <ArrowUpLeft className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+              </button>
+            </div>
+
+            <CollapsibleSection
+              title="انطباق قوانین و امتیاز اعتبار"
+              meta={`${activeScenario.validityScore}%`}
+              icon={<ShieldCheck className="w-3.5 h-3.5" />}
+              defaultOpen={true}
+            >
+              <RulesEngineComplianceCard
+                scenario={activeScenario}
+                candles={candles}
+                parentRole={drillContext?.role || 'ROOT'}
+                parentWaveLabel={drillContext?.waveLabel || ''}
+                onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
+              />
+              <AnalysisConfidenceWidget
+                activeScenario={activeScenario}
+                scenarios={scenarios}
+              />
+            </CollapsibleSection>
+
             {(is335Identified || isTriangleIdentified || isComplexIdentified) && (
               <button
                 type="button"
@@ -652,7 +755,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   else setInspectorKind('FLAT');
                   setActiveTab('PATTERN_INSPECTOR');
                 }}
-                className={`w-full p-3 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
+                className={`w-full p-2.5 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
                   activeInvalidTriangle
                     ? 'bg-rose-950/25 hover:bg-rose-950/40 border-rose-500/45'
                     : 'bg-slate-900/80 hover:bg-slate-900 border-indigo-500/35'
@@ -669,14 +772,14 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-white truncate">
                       {isTriangleIdentified
-                        ? 'بازرس تخصصی مثلث A-B-C-D-E آماده بررسی است'
+                        ? 'بازرس تخصصی مثلث A-E'
                         : isComplexIdentified
-                        ? 'بازرس تخصصی الگوی ترکیبی W-X-Y آماده بررسی است'
-                        : 'بازرس تخصصی الگوی فلت ۳-۳-۵ آماده بررسی است'}
+                        ? 'بازرس الگوی ترکیبی W-X-Y'
+                        : 'بازرس الگوی فلت ۳-۳-۵'}
                     </div>
-                    <div className="text-[10.5px] text-slate-400 truncate font-mono tabular-nums">
+                    <div className="text-[10px] text-slate-400 truncate font-mono tabular-nums">
                       {isTriangleIdentified
-                        ? `${liveTriangleValidation.isContracting ? 'مثلث انقباضی (مانع)' : liveTriangleValidation.isExpanding ? 'مثلث انبساطی (گستشی)' : 'نامعتبر'} · ${liveTriangleValidation.report.positionSlotLabelFa}`
+                        ? `${liveTriangleValidation.isContracting ? 'مثلث انقباضی' : liveTriangleValidation.isExpanding ? 'مثلث انبساطی' : 'نامعتبر'} · ${liveTriangleValidation.report.positionSlotLabelFa}`
                         : isComplexIdentified
                         ? `${liveComplexValidation.report.patternSignature} · ${liveComplexValidation.report.xWaveCandleCount} کندل X`
                         : liveFlatFlag
@@ -692,78 +795,55 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               </button>
             )}
 
-            {/* Quick Navigation Strip to Targets & Session 18-19 Plan */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
+            <CollapsibleSection
+              title="ممیزی ۱۱ مرحله‌ای و ارزیابی ساختار"
+              meta={activeTimeframe}
+              icon={<Layers className="w-3.5 h-3.5" />}
+              defaultOpen={false}
+            >
+              <TopDownPipelineAudit
+                candles={candles}
+                candlesByTf={candlesByTf}
+                scenario={activeScenario}
+                scenarios={scenarios}
+                marketType={marketType}
+                timeframe={activeTimeframe}
+                parentRole={drillContext?.role || 'ROOT'}
+                parentWaveLabel={drillContext?.waveLabel || ''}
+                onPromoteDegree={
+                  onPromoteDegree ? () => onPromoteDegree(activeScenario.id) : undefined
+                }
+                onSelectTimeframe={onSelectTimeframe}
+                compact
+              />
+
+              <PatternValidator
+                scenario={activeScenario}
+                candles={candles}
+                parentRole={drillContext?.role || 'ROOT'}
+                parentWaveLabel={drillContext?.waveLabel || ''}
+                onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
+                onApplyVertices={verts => onUpdateVertices?.(verts, activeScenario.id)}
+                onValidationComplete={summary => onValidateScenario?.(activeScenario.id, summary)}
+                onHighlightLeg={onHoverLeg}
+                variant="panel"
+              />
+            </CollapsibleSection>
+
+            <CollapsibleSection
+              title="توضیح تحلیلی و پیشنهاد جایگزین"
+              icon={<Cpu className="w-3.5 h-3.5" />}
+              defaultOpen={false}
+            >
+              <ExplainabilityPanel
+                scenario={activeScenario}
+                onApplyAlternative={newPattern => onPatternChange(newPattern)}
+                onApplyExtendedAdjustment={() => {
                   setTargetsSubView('SESSION_18_19');
                   setActiveTab('ANGLE_TARGETS');
                 }}
-                className="p-2.5 rounded-xl bg-emerald-950/25 hover:bg-emerald-950/40 border border-emerald-500/35 flex items-center justify-between gap-2 text-right transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-white truncate">پلن ورود و جلسات ۱۸–۱۹</div>
-                  <div className="text-[9.5px] text-slate-400 truncate">TMV سه‌نقطه‌ای و ریسک</div>
-                </div>
-                <ArrowUpLeft className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setTargetsSubView('RADAR');
-                  setActiveTab('ANGLE_TARGETS');
-                }}
-                className="p-2.5 rounded-xl bg-cyan-950/25 hover:bg-cyan-950/40 border border-cyan-500/35 flex items-center justify-between gap-2 text-right transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold text-white truncate">رادار زوایا و PRZ</div>
-                  <div className="text-[9.5px] text-slate-400 truncate">تلاقی فیبو و اهداف</div>
-                </div>
-                <ArrowUpLeft className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-              </button>
-            </div>
-
-            {/* 11-Step Pipeline & Boundary Tables Audit */}
-            <TopDownPipelineAudit
-              candles={candles}
-              candlesByTf={candlesByTf}
-              scenario={activeScenario}
-              scenarios={scenarios}
-              marketType={marketType}
-              timeframe={activeTimeframe}
-              parentRole={drillContext?.role || 'ROOT'}
-              parentWaveLabel={drillContext?.waveLabel || ''}
-              onPromoteDegree={
-                onPromoteDegree ? () => onPromoteDegree(activeScenario.id) : undefined
-              }
-              onSelectTimeframe={onSelectTimeframe}
-              compact
-            />
-
-            {/* Strict PatternValidator Stepper */}
-            <PatternValidator
-              scenario={activeScenario}
-              candles={candles}
-              parentRole={drillContext?.role || 'ROOT'}
-              parentWaveLabel={drillContext?.waveLabel || ''}
-              onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
-              onApplyVertices={verts => onUpdateVertices?.(verts, activeScenario.id)}
-              onValidationComplete={summary => onValidateScenario?.(activeScenario.id, summary)}
-              onHighlightLeg={onHoverLeg}
-              variant="panel"
-            />
-
-            {/* Explainability Component (Wired cleanly to Session 18 TMV Targets) */}
-            <ExplainabilityPanel
-              scenario={activeScenario}
-              onApplyAlternative={newPattern => onPatternChange(newPattern)}
-              onApplyExtendedAdjustment={() => {
-                setTargetsSubView('SESSION_18_19');
-                setActiveTab('ANGLE_TARGETS');
-              }}
-            />
+              />
+            </CollapsibleSection>
           </div>
         )}
 
@@ -1010,21 +1090,20 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         )}
 
         {activeTab === 'SCENARIOS' && (
-          <div className="space-y-3">
-            {drillContext ? (
-              <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/40 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-white">
-                    <Layers className="w-4 h-4 text-cyan-400 shrink-0" />
-                    <span>بررسی زیرموج‌ها: {drillContext.waveLabel}</span>
+          <div className="space-y-2.5">
+            {drillContext && (
+              <div className="p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/40 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-white min-w-0">
+                    <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span className="truncate">زیرموج‌های {drillContext.waveLabel}</span>
                   </div>
-                  <span className="font-mono text-[11px] text-cyan-300">
+                  <span className="font-mono text-[10.5px] text-cyan-300 shrink-0">
                     {drillContext.parentTimeframe} ← {drillContext.targetTimeframe}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+                <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-300">
                   <span>
-                    ساختار مورد انتظار:{' '}
                     <strong className={drillContext.role === 'MOTIVE' ? 'text-emerald-300' : 'text-amber-300'}>
                       {drillContext.role === 'MOTIVE' ? 'اصلی (۵ موجی)' : 'اصلاحی (۳ موجی)'}
                     </strong>
@@ -1033,8 +1112,9 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   </span>
                   {onExitDrill && (
                     <button
+                      type="button"
                       onClick={onExitDrill}
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium shrink-0"
+                      className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10.5px] font-medium shrink-0"
                     >
                       <CornerDownLeft className="w-3 h-3" />
                       <span>بازگشت</span>
@@ -1042,135 +1122,136 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   )}
                 </div>
               </div>
-            ) : (
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 leading-relaxed">
-                <strong>جهان سناریوها:</strong> برای بررسی ساختار درونی هر موج، روی خط آن موج در نمودار کلیک کنید تا داده‌ها و سناریوهای تایم‌فریم پایین‌تر بارگذاری شوند.
-              </div>
             )}
 
-            {/* Compact Export & Flagged Warning Bar (zero duplicate scenario cards) */}
-            {scenarios.length > 0 && (
-              <div
-                data-testid="sleek-sidebar-scenario-list"
-                className="rounded-xl bg-slate-950/70 border border-slate-800/90 p-2.5 space-y-2"
-              >
-                <div className="flex items-center justify-between text-[11px] text-slate-300 gap-2">
-                  <span className="font-semibold">
-                    خروجی و پایش سلامت سناریوها ({scenarios.length})
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="sidebar-scenarios-export-btn"
-                    onClick={handleExportScenarios}
-                    title="دریافت فایل JSON از سناریوهای تاییدشده"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/45 text-indigo-100 text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Download className="w-3 h-3 shrink-0" />
-                    <span>خروجی JSON سناریوها</span>
-                  </button>
-                </div>
+            {/* Collapsible Export & Health Monitor Bar (keeps Pinned Scenarios at the very top) */}
+            {scenarios.length > 0 && (() => {
+              const hasAnyHealthFlag = scenarios.some(sc => {
+                const invTri = isInvalidTriangle(sc, candles, {
+                  parentRole: drillContext?.role,
+                  parentWaveLabel: drillContext?.waveLabel || sc.parentLegLabel
+                });
+                return scenarioPhaseWarningsById[sc.id] || isExcludedFlat(sc, candles) || invTri;
+              });
+              return (
+                <CollapsibleSection
+                  testId="sleek-sidebar-scenario-list"
+                  title="پایش سلامت و خروجی JSON"
+                  meta={hasAnyHealthFlag ? 'دارای هشدار' : `${scenarios.length} سناریو`}
+                  defaultOpen={hasAnyHealthFlag}
+                  headerAction={
+                    <button
+                      type="button"
+                      data-testid="sidebar-scenarios-export-btn"
+                      onClick={handleExportScenarios}
+                      title="دریافت فایل JSON از سناریوهای تاییدشده"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/45 text-indigo-100 text-[10px] font-bold transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Download className="w-3 h-3 shrink-0" />
+                      <span>خروجی JSON</span>
+                    </button>
+                  }
+                >
+                  {!hasAnyHealthFlag ? (
+                    <p className="text-[11px] text-emerald-300">
+                      تمامی سناریوها از نظر فاز بازار و مثلث‌های غیرمجاز بدون هشدار بحرانی هستند.
+                    </p>
+                  ) : (
+                    <div className="space-y-1">
+                      {scenarios.map(sc => {
+                        const hasPhaseWarn = scenarioPhaseWarningsById[sc.id];
+                        const runningExcluded = isExcludedFlat(sc, candles);
+                        const invalidTriangle = isInvalidTriangle(sc, candles, {
+                          parentRole: drillContext?.role,
+                          parentWaveLabel: drillContext?.waveLabel || sc.parentLegLabel
+                        });
+                        const triCheck =
+                          sc.patternType === 'TRIANGLE_CONVERGING' ||
+                          sc.patternType === 'TRIANGLE_EXPANDING' ||
+                          invalidTriangle
+                            ? RulesEngine.TrianglePatternValidator(
+                                sc,
+                                candles,
+                                undefined,
+                                drillContext?.role || 'ROOT',
+                                drillContext?.waveLabel || sc.parentLegLabel || ''
+                              )
+                            : null;
+                        const flaggedForRemoval = runningExcluded || invalidTriangle;
+                        if (!hasPhaseWarn && !flaggedForRemoval) return null;
 
-                {scenarios.some(sc => {
-                  const invTri = isInvalidTriangle(sc, candles, {
-                    parentRole: drillContext?.role,
-                    parentWaveLabel: drillContext?.waveLabel || sc.parentLegLabel
-                  });
-                  return scenarioPhaseWarningsById[sc.id] || isExcludedFlat(sc, candles) || invTri;
-                }) && (
-                  <div className="space-y-1">
-                    {scenarios.map(sc => {
-                      const hasPhaseWarn = scenarioPhaseWarningsById[sc.id];
-                      const runningExcluded = isExcludedFlat(sc, candles);
-                      const invalidTriangle = isInvalidTriangle(sc, candles, {
-                        parentRole: drillContext?.role,
-                        parentWaveLabel: drillContext?.waveLabel || sc.parentLegLabel
-                      });
-                      const triCheck =
-                        sc.patternType === 'TRIANGLE_CONVERGING' ||
-                        sc.patternType === 'TRIANGLE_EXPANDING' ||
-                        invalidTriangle
-                          ? RulesEngine.TrianglePatternValidator(
-                              sc,
-                              candles,
-                              undefined,
-                              drillContext?.role || 'ROOT',
-                              drillContext?.waveLabel || sc.parentLegLabel || ''
-                            )
-                          : null;
-                      const flaggedForRemoval = runningExcluded || invalidTriangle;
-                      if (!hasPhaseWarn && !flaggedForRemoval) return null;
-
-                      return (
-                        <div
-                          key={`flag-${sc.id}`}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-rose-500/35 bg-rose-950/20 text-[10.5px]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onSelectScenario(sc.id)}
-                            className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1 text-right text-slate-200"
+                        return (
+                          <div
+                            key={`flag-${sc.id}`}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-rose-500/35 bg-rose-950/20 text-[10.5px]"
                           >
-                            <span className="truncate font-semibold max-w-full">{sc.name}</span>
-                            {hasPhaseWarn && (
-                              <span
-                                data-testid="sidebar-scenario-market-phase-warning"
-                                title={FLAT_MARKET_PHASE_TOOLTIP}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[9.5px] font-bold shrink-0 whitespace-nowrap"
-                              >
-                                <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
-                                <span>فلت انتهای بازار</span>
-                              </span>
-                            )}
-                            {runningExcluded && (
-                              <span
-                                title="فلت فرار (Running) طبق جلسه ۱۳ حذف شده و پیشنهاد می‌شود پاک شود."
-                                className="px-1.5 py-0.5 rounded bg-rose-950/50 border border-rose-500/40 text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
-                              >
-                                فلت فرار حذف‌شده
-                              </span>
-                            )}
-                            {invalidTriangle && (
-                              <span
-                                data-testid="sidebar-invalid-triangle-badge"
-                                title={
-                                  triCheck?.invalidTriangleReasonFa ||
-                                  'مثلث نامعتبر: الگوی مثلث در موج ۱، ۳ یا ۵ مجاز نیست یا ساختار درونی ۳-۳-۳-۳-۳ ندارد.'
-                                }
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-950/50 border border-rose-500/40 text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
-                              >
-                                <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
-                                <span>مثلث نامعتبر</span>
-                              </span>
-                            )}
-                          </button>
-
-                          {flaggedForRemoval && scenarios.length > 1 && (
                             <button
                               type="button"
-                              data-testid={
-                                runningExcluded
-                                  ? 'sidebar-remove-running-flat'
-                                  : 'sidebar-remove-invalid-triangle'
-                              }
-                              onClick={() => onDeleteScenario(sc.id)}
-                              title={
-                                runningExcluded
-                                  ? 'حذف سناریوی فلت فرار حذف‌شده برای تمیز ماندن درخت'
-                                  : 'حذف سناریوی مثلث نامعتبر (موج ۱/۳/۵ یا غیر ۳-۳-۳-۳-۳)'
-                              }
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/45 text-rose-200 text-[9.5px] font-bold transition-colors whitespace-nowrap shrink-0"
+                              onClick={() => onSelectScenario(sc.id)}
+                              className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1 text-right text-slate-200"
                             >
-                              <Trash2 className="w-3 h-3 shrink-0" />
-                              <span>حذف</span>
+                              <span className="truncate font-semibold max-w-full">{sc.name}</span>
+                              {hasPhaseWarn && (
+                                <span
+                                  data-testid="sidebar-scenario-market-phase-warning"
+                                  title={FLAT_MARKET_PHASE_TOOLTIP}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[9.5px] font-bold shrink-0 whitespace-nowrap"
+                                >
+                                  <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
+                                  <span>فلت انتهای بازار</span>
+                                </span>
+                              )}
+                              {runningExcluded && (
+                                <span
+                                  title="فلت فرار (Running) طبق جلسه ۱۳ حذف شده و پیشنهاد می‌شود پاک شود."
+                                  className="px-1.5 py-0.5 rounded bg-rose-950/50 border border-rose-500/40 text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
+                                >
+                                  فلت فرار حذف‌شده
+                                </span>
+                              )}
+                              {invalidTriangle && (
+                                <span
+                                  data-testid="sidebar-invalid-triangle-badge"
+                                  title={
+                                    triCheck?.invalidTriangleReasonFa ||
+                                    'مثلث نامعتبر: الگوی مثلث در موج ۱، ۳ یا ۵ مجاز نیست یا ساختار درونی ۳-۳-۳-۳-۳ ندارد.'
+                                  }
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-950/50 border border-rose-500/40 text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
+                                >
+                                  <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
+                                  <span>مثلث نامعتبر</span>
+                                </span>
+                              )}
                             </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+
+                            {flaggedForRemoval && scenarios.length > 1 && (
+                              <button
+                                type="button"
+                                data-testid={
+                                  runningExcluded
+                                    ? 'sidebar-remove-running-flat'
+                                    : 'sidebar-remove-invalid-triangle'
+                                }
+                                onClick={() => onDeleteScenario(sc.id)}
+                                title={
+                                  runningExcluded
+                                    ? 'حذف سناریوی فلت فرار حذف‌شده برای تمیز ماندن درخت'
+                                    : 'حذف سناریوی مثلث نامعتبر (موج ۱/۳/۵ یا غیر ۳-۳-۳-۳-۳)'
+                                }
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/45 text-rose-200 text-[9.5px] font-bold transition-colors whitespace-nowrap shrink-0"
+                              >
+                                <Trash2 className="w-3 h-3 shrink-0" />
+                                <span>حذف</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CollapsibleSection>
+              );
+            })()}
 
             <ScenarioManager
               scenarios={scenarios}
@@ -1178,10 +1259,16 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               onSelectScenario={onSelectScenario}
               onDuplicateScenario={onDuplicateScenario}
               onToggleLock={onToggleLock}
+              onTogglePin={onTogglePin}
+              onRenameScenario={onRenameScenario}
+              onSetPrimaryScenario={onSetPrimaryScenario}
               onDeleteScenario={onDeleteScenario}
               onNewScenario={onNewScenario}
+              onStartScratchDraw={onStartScratchDraw}
+              onCreateCustomScenario={onCreateCustomScenario}
               onValidateScenario={onValidateScenario}
               onApplyPattern={onPatternChange}
+              onDirectionChange={onDirectionChange}
               onHoverScenario={onHoverScenario}
               onUpdateVertices={onUpdateVertices}
               interactionMode={interactionMode}

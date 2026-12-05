@@ -21,6 +21,10 @@ import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
 import { PatternValidator } from './PatternValidator';
 import { BahariSession1819Panel } from './BahariSession1819Panel';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
+import { ScenarioQuickToolsBar } from './ScenarioQuickToolsBar';
+import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
+import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
+import { CollapsibleSection } from './CollapsibleSection';
 import {
   Eye,
   EyeOff,
@@ -38,7 +42,14 @@ import {
   X,
   ShieldCheck,
   ClipboardCheck,
-  Target
+  Pin,
+  Search,
+  Copy,
+  Pencil,
+  Lock,
+  Unlock,
+  TrendingUp,
+  TrendingDown
 } from 'lucide-react';
 
 interface WizardStep2ScenariosProps {
@@ -50,6 +61,12 @@ interface WizardStep2ScenariosProps {
   onToggleOverlay: (id: string) => void;
   onToggleKeepForTree: (id: string) => void;
   onToggleDiscard: (id: string) => void;
+  onTogglePin?: (id: string) => void;
+  onToggleLock?: (id: string) => void;
+  onRenameScenario?: (id: string, newName: string) => void;
+  onDuplicateScenario?: (id: string) => void;
+  onDeleteScenario?: (id: string) => void;
+  onCreateCustomScenario?: (pattern: PatternFamily, customName?: string) => void;
   onPatternChange: (newPattern: PatternFamily, targetScenarioId?: string) => void;
   onApplySuggestedAlternative: (newPattern: PatternFamily, targetScenarioId?: string) => void;
   onUpdateVertices: (vertices: WaveVertex[], targetScenarioId?: string) => void;
@@ -78,6 +95,12 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   onToggleOverlay,
   onToggleKeepForTree,
   onToggleDiscard,
+  onTogglePin,
+  onToggleLock,
+  onRenameScenario,
+  onDuplicateScenario,
+  onDeleteScenario,
+  onCreateCustomScenario,
   onPatternChange,
   onApplySuggestedAlternative,
   onUpdateVertices,
@@ -96,9 +119,17 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   onToggleScenarioOverlay,
   onResetScenarioOverlays
 }) => {
-  const [innerTab, setInnerTab] = useState<'LIST' | 'EDIT_VERTICES' | 'RULES'>('LIST');
+  const [innerTab, setInnerTab] = useState<'DASHBOARD' | 'LIST' | 'CONFIRMATION' | 'EDIT_VERTICES'>('LIST');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [showCreateDrawer, setShowCreateDrawer] = useState<boolean>(false);
+  const [newScenarioName, setNewScenarioName] = useState<string>('');
+  const [newScenarioPattern, setNewScenarioPattern] = useState<PatternFamily>('IDEAL_CYCLE');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState<string>('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ScenarioCategory>('ALL');
   const [onlyValidFilter, setOnlyValidFilter] = useState<boolean>(false);
+  const [onlyPinnedFilter, setOnlyPinnedFilter] = useState<boolean>(false);
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
   const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
   const activeScenario = scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
@@ -119,16 +150,29 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
     return counts;
   }, [scenarios]);
 
+  const pinnedCount = React.useMemo(
+    () => scenarios.filter(sc => Boolean(sc.isPinned)).length,
+    [scenarios]
+  );
+
   const filteredScenarios = React.useMemo(() => {
-    return scenarios.filter(sc => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = scenarios.filter(sc => {
       if (categoryFilter !== 'ALL' && getScenarioCategory(sc) !== categoryFilter) return false;
+      if (onlyPinnedFilter && !sc.isPinned) return false;
       if (onlyValidFilter) {
         const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
         if (hardFails > 0) return false;
       }
+      if (q) {
+        const patternLabel = (PATTERN_LABELS_FA[sc.patternType] || sc.patternType).toLowerCase();
+        const haystack = `${sc.name} ${patternLabel} ${sc.patternType} ${sc.currentWave}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
       return true;
     });
-  }, [scenarios, categoryFilter, onlyValidFilter]);
+    return [...list].sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
+  }, [scenarios, categoryFilter, onlyValidFilter, onlyPinnedFilter, searchQuery]);
 
   const activeProjection = React.useMemo(() => {
     if (!activeScenario || activeScenario.vertices.length < 2) return null;
@@ -234,7 +278,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   return (
     <div className="flex flex-col h-full bg-[#0b1120]">
       {/* Header & Editing Mode Bar */}
-      <div className="px-4 pt-3.5 pb-3 border-b border-slate-800/90 space-y-3 shrink-0 bg-[#090f1d]">
+      <div className="px-3.5 pt-2.5 pb-2 border-b border-slate-800/90 space-y-2 shrink-0 bg-[#090f1d]">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-xs sm:text-sm font-bold text-white truncate">
@@ -249,147 +293,225 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
           </span>
         </div>
 
-        {/* Sub-navigation tabs inside Step 2 */}
-        <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px] sm:text-xs">
+        {/* Smart 4-Tab Navigation inside Step 2 */}
+        <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px]">
           <button
-            onClick={() => {
-              setInnerTab('LIST');
-            }}
-            className={`py-1.5 px-1 rounded-md font-medium transition-colors truncate ${
+            type="button"
+            data-testid="wizard2-tab-dashboard"
+            onClick={() => setInnerTab('DASHBOARD')}
+            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
+              innerTab === 'DASHBOARD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            داشبورد
+          </button>
+          <button
+            type="button"
+            data-testid="wizard2-tab-list"
+            onClick={() => setInnerTab('LIST')}
+            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
               innerTab === 'LIST' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             سناریوها ({scenarios.length})
           </button>
           <button
+            type="button"
+            data-testid="wizard2-tab-confirmation"
+            onClick={() => {
+              setInnerTab('CONFIRMATION');
+              onHoverScenario?.(null);
+            }}
+            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
+              innerTab === 'CONFIRMATION' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            تأییدیه ({failedHardRules.length > 0 ? `${failedHardRules.length} خطا` : 'سالم'})
+          </button>
+          <button
+            type="button"
+            data-testid="wizard2-tab-edit"
             onClick={() => {
               setInnerTab('EDIT_VERTICES');
               onHoverScenario?.(null);
             }}
-            className={`py-1.5 px-1 rounded-md font-medium transition-colors truncate ${
+            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
               innerTab === 'EDIT_VERTICES' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             نقاط ({activeScenario?.vertices.length || 0})
           </button>
-          <button
-            onClick={() => {
-              setInnerTab('RULES');
-              onHoverScenario?.(null);
-            }}
-            className={`py-1.5 px-1 rounded-md font-medium transition-colors truncate ${
-              innerTab === 'RULES' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            قوانین ({failedHardRules.length > 0 ? `${failedHardRules.length} خطا` : 'سالم'})
-          </button>
         </div>
 
-        {/* Per-Scenario Analytical Overlay Layers (ALL OFF by default) */}
-        {onToggleScenarioOverlay && activeScenario && (
-          <div className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-              <span className="inline-flex items-center gap-1.5 truncate">
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: activeScenario.color }}
-                />
-                <span className="truncate">لایه‌های تحلیلی «{activeScenario.name.split('(')[0].trim()}»</span>
-              </span>
-              {Object.values(scenarioOverlayFlags).some(Boolean) && onResetScenarioOverlays && (
-                <button
-                  type="button"
-                  onClick={() => onResetScenarioOverlays(activeScenario.id)}
-                  className="text-rose-300 hover:text-rose-200 font-semibold whitespace-nowrap shrink-0"
-                >
-                  خاموش همه
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
-                  { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
-                  { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
-                  { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
-                  { key: 'expectedPath', label: 'مسیر پیش‌بینی', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
-                  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
-                ] as const
-              ).map(item => {
-                const isOn = Boolean(scenarioOverlayFlags[item.key]);
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => onToggleScenarioOverlay(item.key, activeScenario.id)}
-                    className={`flex items-center justify-center px-1.5 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
-                      isOn
-                        ? item.activeCls
-                        : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {activeProjection && (scenarioOverlayFlags.prz || scenarioOverlayFlags.tmv) && (() => {
-              const primaryPrz = activeProjection.przZones.find(z => z.isPrimary) || activeProjection.przZones[0];
-              const primaryTmv = activeProjection.tmvZones?.[0];
-              if (!primaryPrz && !primaryTmv) return null;
-              return (
-                <div className="flex items-center justify-between gap-2 px-1 text-[10px] font-mono tabular-nums text-slate-400">
-                  {scenarioOverlayFlags.prz && (
-                    <span className="truncate text-amber-300/90">
-                      PRZ: {primaryPrz ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}` : '—'}
-                    </span>
-                  )}
-                  {scenarioOverlayFlags.tmv && (
-                    <span className="truncate text-sky-300/90">
-                      TMV: {primaryTmv ? `${primaryTmv.lowPrice.toLocaleString()}–${primaryTmv.highPrice.toLocaleString()}` : '—'}
-                    </span>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-        )}
-
-        {activeScenario && quickConfirmationReport && (
-          <button
-            type="button"
-            data-testid="wizard2-wave-confirmation-report-btn"
-            onClick={() => setReportScenarioId(activeScenario.id)}
-            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-200 text-xs font-semibold transition-colors"
-          >
-            <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <ClipboardCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>گزارش تأییدیه این سناریو</span>
-            </span>
-            <span className="text-[10.5px] font-mono tabular-nums text-slate-300 shrink-0">
-              {quickConfirmationReport.confirmationScore}٪ · {quickConfirmationReport.strengths.length} قوت / {quickConfirmationReport.weaknesses.length} ضعف
-            </span>
-          </button>
-        )}
+        {/* Ultra-Compact Collapsible Analytical Layers & Wave Confirmation Report Bar */}
+        {activeScenario && (() => {
+          const primaryPrz = activeProjection?.przZones.find(z => z.isPrimary) || activeProjection?.przZones[0];
+          const primaryTmv = activeProjection?.tmvZones?.[0];
+          return (
+            <ScenarioQuickToolsBar
+              scenario={activeScenario}
+              overlayFlags={scenarioOverlayFlags}
+              onToggleScenarioOverlay={onToggleScenarioOverlay}
+              onResetScenarioOverlays={onResetScenarioOverlays}
+              confirmationScore={quickConfirmationReport?.confirmationScore}
+              confirmationStatus={quickConfirmationReport?.confirmationStatus}
+              onOpenConfirmationReport={id => setReportScenarioId(id)}
+              reportButtonTestId="wizard2-wave-confirmation-report-btn"
+              przRangeText={
+                scenarioOverlayFlags.prz && primaryPrz
+                  ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}`
+                  : null
+              }
+              tmvRangeText={
+                scenarioOverlayFlags.tmv && primaryTmv
+                  ? `${primaryTmv.lowPrice.toLocaleString()}–${primaryTmv.highPrice.toLocaleString()}`
+                  : null
+              }
+            />
+          );
+        })()}
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-4 space-y-3 min-w-0">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0">
+        {innerTab === 'DASHBOARD' && (
+          <ScenarioDashboardPanel
+            scenarios={scenarios}
+            activeScenarioId={activeScenario?.id || ''}
+            onSelectScenario={onSelectScenario}
+            onTogglePin={onTogglePin}
+            overlayScenarioIds={overlayScenarioIds}
+            onToggleOverlay={onToggleOverlay}
+            onHoverScenario={onHoverScenario}
+            onOpenConfirmationReport={id => setReportScenarioId(id)}
+            candles={candles}
+            parentRole="ROOT"
+            timeframe={highestTF}
+          />
+        )}
+
         {innerTab === 'LIST' && (
           <>
-            {/* Quick Draw from Scratch button */}
-            <button
-              onClick={onCreateScratchScenario}
-              className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition-colors"
-            >
-              <PenTool className="w-3.5 h-3.5" />
-              <span>ترسیم سناریوی دلخواه از صفر</span>
-            </button>
-
-            {/* Segmented Scenario Category Filter (All / Motive / Corrective / Sequential) */}
+            {/* Scenario Action Toolbar + Search */}
             <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    data-testid="wizard2-scenario-search"
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    placeholder="جستجوی سناریو یا الگو..."
+                    className="w-full bg-slate-950 border border-slate-800 rounded-lg pr-8 pl-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="پاک کردن جستجو"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="wizard2-add-scenario-btn"
+                  onClick={() => setShowCreateDrawer(prev => !prev)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                    showCreateDrawer
+                      ? 'bg-indigo-500 text-white'
+                      : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                  }`}
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>افزودن</span>
+                </button>
+              </div>
+
+              {showCreateDrawer && (
+                <div className="p-2.5 rounded-xl bg-[#0d162a] border border-indigo-500/45 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-white">ایجاد سناریوی کلان جدید</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateDrawer(false)}
+                      className="text-slate-400 hover:text-white p-0.5"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={newScenarioName}
+                      onChange={e => setNewScenarioName(e.target.value)}
+                      placeholder="نام دلخواه (اختیاری)"
+                      className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+                    />
+                    <select
+                      value={newScenarioPattern}
+                      onChange={e => setNewScenarioPattern(e.target.value as PatternFamily)}
+                      className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-cyan-500"
+                    >
+                      {(Object.keys(PATTERN_LABELS_FA) as PatternFamily[]).map(pf => (
+                        <option key={pf} value={pf}>
+                          {PATTERN_LABELS_FA[pf]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {onCreateCustomScenario && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCreateCustomScenario(
+                            newScenarioPattern,
+                            newScenarioName.trim() ||
+                              PATTERN_LABELS_FA[newScenarioPattern].split('(')[0].trim()
+                          );
+                          setNewScenarioName('');
+                          setShowCreateDrawer(false);
+                        }}
+                        className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[10.5px] font-bold whitespace-nowrap"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>با الگو</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onCreateScratchScenario();
+                        setShowCreateDrawer(false);
+                      }}
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 text-[10.5px] font-semibold whitespace-nowrap"
+                    >
+                      <PenTool className="w-3 h-3" />
+                      <span>رسم آزاد</span>
+                    </button>
+                    {onDuplicateScenario && activeScenario && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDuplicateScenario(activeScenario.id);
+                          setShowCreateDrawer(false);
+                        }}
+                        className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10.5px] font-semibold whitespace-nowrap"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>کپی فعال</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Segmented Category Filter */}
               <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10px]">
                 {(
                   [
@@ -417,31 +539,56 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 
               <div className="flex items-center justify-between gap-2 px-0.5 text-[10.5px] text-slate-400">
                 <span className="font-mono tabular-nums">نمایش {filteredScenarios.length} از {scenarios.length}</span>
-                <button
-                  type="button"
-                  onClick={() => setOnlyValidFilter(v => !v)}
-                  className={`px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors ${
-                    onlyValidFilter
-                      ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  فقط معتبرها
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {onTogglePin && (
+                    <button
+                      type="button"
+                      data-testid="wizard2-filter-pinned"
+                      onClick={() => setOnlyPinnedFilter(v => !v)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors ${
+                        onlyPinnedFilter
+                          ? 'bg-amber-500/15 border-amber-500/45 text-amber-300'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <Pin className="w-3 h-3" />
+                      <span>پین ({pinnedCount})</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOnlyValidFilter(v => !v)}
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors ${
+                      onlyValidFilter
+                        ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    فقط معتبرها
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Candidate Scenario Cards (Per-Scenario Validate + Inline Diagnostics) */}
+            {/* Candidate Scenario Cards (Single-Elevation, Pinned First, Full CRUD) */}
             <div
-              className="space-y-2.5"
+              className="space-y-2"
               onMouseLeave={() => onHoverScenario?.(null)}
             >
               {filteredScenarios.length === 0 && (
-                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 text-center text-xs text-slate-400">
-                  سناریویی در این دسته یافت نشد.
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 text-center space-y-2">
+                  <div className="text-xs text-slate-400">سناریویی مطابق فیلتر یافت نشد.</div>
+                  <button
+                    type="button"
+                    onClick={onCreateScratchScenario}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+                  >
+                    <PenTool className="w-3.5 h-3.5" />
+                    <span>ترسیم سناریوی جدید</span>
+                  </button>
                 </div>
               )}
-              {filteredScenarios.map(sc => {
+              {filteredScenarios.map((sc, scIdx) => {
                 const isActive = sc.id === activeScenario?.id;
                 const isOverlay = overlayScenarioIds.includes(sc.id);
                 const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
@@ -449,9 +596,23 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                 const scValidatedValid = scSummary
                   ? scSummary.isValid && scSummary.rules.filter(r => r.type === 'HARD' && !r.passed).length === 0
                   : null;
+                const isFirstUnpinnedAfterPinned =
+                  !onlyPinnedFilter &&
+                  pinnedCount > 0 &&
+                  !sc.isPinned &&
+                  scIdx > 0 &&
+                  Boolean(filteredScenarios[scIdx - 1]?.isPinned);
+                const patternShort = (PATTERN_LABELS_FA[sc.patternType] || sc.patternType).split('(')[0].trim();
 
                 return (
                   <div key={sc.id} className="space-y-2">
+                    {isFirstUnpinnedAfterPinned && (
+                      <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                        <span className="h-px flex-1 bg-slate-800/80" />
+                        <span>سایر سناریوها</span>
+                        <span className="h-px flex-1 bg-slate-800/80" />
+                      </div>
+                    )}
                     <div
                       onClick={() => onSelectScenario(sc.id)}
                       onMouseEnter={() => onHoverScenario?.(sc.id)}
@@ -460,42 +621,94 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                         sc.isDiscarded
                           ? 'bg-slate-950/60 border-slate-900 opacity-50'
                           : isActive
-                          ? 'bg-slate-900/95 border-cyan-500/60'
-                          : 'bg-slate-900/45 border-slate-800/80 hover:border-slate-700'
+                          ? 'bg-[#101a32] border-cyan-500/60'
+                          : sc.isPinned
+                          ? 'bg-[#0c1426] border-amber-500/35 hover:border-amber-400/60'
+                          : 'bg-slate-950/70 border-slate-800/90 hover:border-slate-700'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="flex items-start gap-2 min-w-0 flex-1">
                           <span
-                            className="w-3 h-3 rounded-sm shrink-0 mt-1"
+                            className="w-2.5 h-2.5 rounded-sm shrink-0 mt-1"
                             style={{ backgroundColor: sc.color }}
                           />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="text-xs font-bold text-white leading-snug truncate">
-                                {sc.name}
-                              </h4>
-                              {scValidatedValid !== null && (
-                                <span
-                                  className={`inline-flex items-center gap-1 text-[10.5px] font-bold ${
-                                    scValidatedValid ? 'text-emerald-400' : 'text-rose-400'
-                                  }`}
+                          <div className="min-w-0 flex-1">
+                            {renamingId === sc.id ? (
+                              <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={renameDraft}
+                                  onChange={e => setRenameDraft(e.target.value)}
+                                  onKeyDown={e => {
+                                    if (e.key === 'Enter' && renameDraft.trim() && onRenameScenario) {
+                                      onRenameScenario(sc.id, renameDraft);
+                                      setRenamingId(null);
+                                    }
+                                    if (e.key === 'Escape') setRenamingId(null);
+                                  }}
+                                  className="flex-1 min-w-0 bg-slate-900 border border-cyan-500/60 rounded px-2 py-0.5 text-xs text-white focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (renameDraft.trim() && onRenameScenario) {
+                                      onRenameScenario(sc.id, renameDraft);
+                                    }
+                                    setRenamingId(null);
+                                  }}
+                                  className="p-1 rounded bg-emerald-600/25 text-emerald-300"
                                 >
-                                  {scValidatedValid ? (
-                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
-                                  ) : (
-                                    <XCircle className="w-3 h-3 shrink-0" />
-                                  )}
-                                  <span>{scValidatedValid ? 'معتبر' : 'خطا'}</span>
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mt-0.5 flex-wrap">
-                              <span>{PATTERN_LABELS_FA[sc.patternType]}</span>
+                                  <Check className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setRenamingId(null)}
+                                  className="p-1 rounded bg-slate-800 text-slate-400"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <h4 className="text-xs font-bold text-white leading-snug truncate">
+                                  {sc.name}
+                                </h4>
+                                {sc.direction === 'BULLISH' ? (
+                                  <TrendingUp className="w-3 h-3 text-emerald-400 shrink-0" />
+                                ) : (
+                                  <TrendingDown className="w-3 h-3 text-rose-400 shrink-0" />
+                                )}
+                                {scValidatedValid !== null && (
+                                  <span
+                                    className={`inline-flex items-center gap-0.5 text-[10px] font-bold shrink-0 ${
+                                      scValidatedValid ? 'text-emerald-400' : 'text-rose-400'
+                                    }`}
+                                  >
+                                    {scValidatedValid ? (
+                                      <CheckCircle2 className="w-3 h-3" />
+                                    ) : (
+                                      <XCircle className="w-3 h-3" />
+                                    )}
+                                    <span>{scValidatedValid ? 'معتبر' : 'خطا'}</span>
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 mt-0.5 flex-wrap">
+                              <span className="text-slate-300">{patternShort}</span>
+                              <span aria-hidden="true" className="text-slate-600">·</span>
+                              <span className={`font-mono font-bold tabular-nums ${hardFails === 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                اعتبار {sc.validityScore}%
+                              </span>
+                              <span aria-hidden="true" className="text-slate-600">·</span>
+                              <span className="font-mono tabular-nums">{sc.vertices.length} نقطه</span>
                               {sc.isPartial && (
                                 <>
                                   <span className="text-slate-600">·</span>
-                                  <span className="text-amber-300">ناقص / در حال تشکیل</span>
+                                  <span className="text-amber-300">ناقص</span>
                                 </>
                               )}
                               {sc.source === 'MANUAL_DRAW' && (
@@ -508,64 +721,66 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                           </div>
                         </div>
 
-                        {/* Overlay Eye Toggle */}
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            onToggleOverlay(sc.id);
-                          }}
-                          title={isOverlay ? 'مخفی کردن روی چارت' : 'نمایش هم‌زمان با رنگ اختصاصی'}
-                          className={`p-1.5 rounded-lg border shrink-0 ${
-                            isOverlay || isActive
-                              ? 'bg-slate-800 border-slate-600 text-cyan-300'
-                              : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-300'
-                          }`}
-                        >
-                          {isOverlay || isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
+                        <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
+                          {onTogglePin && (
+                            <button
+                              type="button"
+                              data-testid={`wizard2-pin-${sc.id}`}
+                              onClick={() => onTogglePin(sc.id)}
+                              title={sc.isPinned ? 'برداشتن پین از بالای لیست' : 'پین کردن در بالای لیست'}
+                              className={`p-1.5 rounded-lg border transition-colors ${
+                                sc.isPinned
+                                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300'
+                              }`}
+                            >
+                              <Pin className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
-                      {/* Metrics & Per-Scenario Validate + Report + Keep / Discard Actions */}
-                      <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/80 text-[11px] gap-2 flex-wrap">
-                        <div className="flex items-center gap-2 font-mono tabular-nums">
-                          <span className={hardFails === 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                            اعتبار {sc.validityScore}%
-                          </span>
-                          <span className="text-slate-600">·</span>
-                          <span className="text-slate-400">{sc.vertices.length} نقطه</span>
-                          {onToggleScenarioOverlay && (() => {
-                            const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
-                            const activeCount = Object.values(scFlags).filter(Boolean).length;
-                            return activeCount > 0 ? (
-                              <>
-                                <span className="text-slate-600">·</span>
-                                <span className="text-cyan-300 font-semibold">{activeCount} لایه</span>
-                              </>
-                            ) : null;
-                          })()}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>
                           <button
                             type="button"
-                            data-testid={`wizard2-scenario-report-${sc.id}`}
-                            onClick={() => setReportScenarioId(sc.id)}
-                            title="مشاهده گزارش جامع تأییدیه امواج اختصاصی این سناریو"
-                            className="flex items-center gap-1 px-2 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-200 text-[10.5px] font-semibold transition-colors whitespace-nowrap"
+                            onClick={() => onToggleOverlay(sc.id)}
+                            title={isOverlay ? 'مخفی کردن روی چارت' : 'نمایش هم‌زمان با رنگ اختصاصی'}
+                            className={`p-1.5 rounded-lg border shrink-0 ${
+                              isOverlay || isActive
+                                ? 'bg-slate-800 border-slate-600 text-cyan-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                            }`}
                           >
-                            <ClipboardCheck className="w-3 h-3" />
-                            <span>گزارش</span>
+                            {isOverlay || isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                           </button>
 
+                          {onToggleLock && (
+                            <button
+                              type="button"
+                              onClick={() => onToggleLock(sc.id)}
+                              title={sc.isLocked ? 'باز کردن قفل' : 'قفل کردن'}
+                              className={`p-1.5 rounded-lg border transition-colors ${
+                                sc.isLocked
+                                  ? 'bg-amber-500/20 border-amber-500/45 text-amber-300'
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {sc.isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Structured Action Toolbar */}
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[10.5px] gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center gap-1 flex-wrap">
                           <button
+                            type="button"
                             onClick={() => handleValidateScenario(sc)}
-                            title="تأیید و ارزیابی مجزای این سناریو با RulesEngine"
-                            className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors ${
+                            title="تأیید و ارزیابی مجزای این سناریو"
+                            className={`flex items-center gap-1 px-2 py-1 rounded-md border font-semibold transition-colors ${
                               scValidatedValid === true
-                                ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-200 hover:bg-emerald-600/40'
+                                ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-200'
                                 : scValidatedValid === false
-                                ? 'bg-rose-600/20 border-rose-500/50 text-rose-200 hover:bg-rose-600/35'
-                                : 'bg-emerald-600/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30'
+                                ? 'bg-rose-600/20 border-rose-500/50 text-rose-200'
+                                : 'bg-slate-900 hover:bg-emerald-600/20 border-slate-800 text-emerald-300'
                             }`}
                           >
                             <ShieldCheck className="w-3 h-3" />
@@ -573,30 +788,109 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                           </button>
 
                           <button
-                            onClick={() => onToggleKeepForTree(sc.id)}
-                            className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] font-medium transition-colors ${
-                              sc.isSelectedForTree && !sc.isDiscarded
-                                ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                            }`}
+                            type="button"
+                            data-testid={`wizard2-scenario-report-${sc.id}`}
+                            onClick={() => setReportScenarioId(sc.id)}
+                            title="گزارش جامع تأییدیه امواج"
+                            className="flex items-center gap-1 px-2 py-1 rounded-md border border-slate-800 hover:border-cyan-500/45 bg-slate-900 text-cyan-200 font-semibold transition-colors whitespace-nowrap"
                           >
-                            <Check className="w-3 h-3" />
-                            <span>{sc.isSelectedForTree && !sc.isDiscarded ? 'انتخاب‌شده' : 'نگهداری'}</span>
+                            <ClipboardCheck className="w-3 h-3" />
+                            <span>گزارش</span>
                           </button>
 
                           <button
+                            type="button"
+                            onClick={() => onToggleKeepForTree(sc.id)}
+                            className={`flex items-center gap-1 px-2 py-1 rounded-md border font-medium transition-colors ${
+                              sc.isSelectedForTree && !sc.isDiscarded
+                                ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>{sc.isSelectedForTree && !sc.isDiscarded ? 'منتخب درخت' : 'نگهداری'}</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onRenameScenario && !sc.isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingId(sc.id);
+                                setRenameDraft(sc.name);
+                              }}
+                              title="تغییر نام"
+                              className="p-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                          )}
+
+                          {onDuplicateScenario && (
+                            <button
+                              type="button"
+                              onClick={() => onDuplicateScenario(sc.id)}
+                              title="کپی سناریو"
+                              className="p-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
+                            >
+                              <Copy className="w-3 h-3" />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
                             onClick={() => onToggleDiscard(sc.id)}
-                            title="رد یا حذف از درخت"
+                            title={sc.isDiscarded ? 'بازگرداندن از ردشده‌ها' : 'کنار گذاشتن موقت'}
                             className={`p-1 rounded-md border transition-colors ${
                               sc.isDiscarded
                                 ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                                : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-rose-400'
+                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300'
                             }`}
                           >
                             <X className="w-3 h-3" />
                           </button>
+
+                          {onDeleteScenario && scenarios.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(prev => (prev === sc.id ? null : sc.id))}
+                              title="حذف کامل سناریو"
+                              className="p-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       </div>
+
+                      {confirmDeleteId === sc.id && onDeleteScenario && scenarios.length > 1 && (
+                        <div
+                          onClick={e => e.stopPropagation()}
+                          className="pt-1.5 border-t border-rose-500/30 flex items-center justify-between gap-2 text-[10.5px]"
+                        >
+                          <span className="text-rose-200 font-semibold">حذف کامل این سناریو؟</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                onDeleteScenario(sc.id);
+                              }}
+                              className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold"
+                            >
+                              تأیید حذف
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300"
+                            >
+                              انصراف
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Per-Scenario Inline Diagnostic Card */}
@@ -756,28 +1050,23 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
           </div>
         )}
 
-        {innerTab === 'RULES' && activeScenario && (
-          <div className="space-y-3">
-            <PatternValidator
+        {innerTab === 'CONFIRMATION' && activeScenario && (
+          <div className="space-y-2.5">
+            <InlineConfirmationReportPanel
               scenario={activeScenario}
+              scenarios={scenarios}
+              onSelectScenario={onSelectScenario}
+              onOpenFullModal={id => setReportScenarioId(id)}
+              onApplyPattern={(pattern, targetId) =>
+                onApplySuggestedAlternative(pattern, targetId || activeScenario.id)
+              }
               candles={candles}
-              onApplyPattern={pattern => onApplySuggestedAlternative(pattern, activeScenario.id)}
-              onApplyVertices={verts => onUpdateVertices(verts, activeScenario.id)}
-              onValidationComplete={summary => {
-                setValidationReportsById(prev => ({ ...prev, [activeScenario.id]: summary }));
-                onValidateScenario?.(activeScenario.id, summary);
-              }}
-              variant="panel"
-            />
-
-            <BahariSession1819Panel
-              scenario={activeScenario}
-              candles={candles}
-              defaultSection="EXTENSIONS"
+              parentRole="ROOT"
+              timeframe={highestTF}
             />
 
             {solvableAlt && (
-              <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/35 space-y-2">
+              <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/35 space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>راهکار هوشمند بهاری برای رفع نقض</span>
@@ -794,33 +1083,72 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               </div>
             )}
 
-            {activeScenario.rulesResults.map(rule => (
-              <div
-                key={rule.ruleId}
-                className={`p-3 rounded-lg border space-y-1 ${
-                  rule.passed
-                    ? 'bg-slate-900/50 border-slate-800'
-                    : rule.type === 'HARD'
-                    ? 'bg-rose-950/25 border-rose-500/40'
-                    : 'bg-amber-950/20 border-amber-500/30'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
-                    {rule.passed ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    ) : rule.type === 'HARD' ? (
-                      <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    )}
-                    <span>{rule.nameFa}</span>
+            <CollapsibleSection
+              title="ارزیابی گام‌به‌گام ساختار و قوانین"
+              meta={`${activeScenario.validityScore}%`}
+              icon={<ShieldCheck className="w-3.5 h-3.5" />}
+              defaultOpen={false}
+            >
+              <PatternValidator
+                scenario={activeScenario}
+                candles={candles}
+                onApplyPattern={pattern => onApplySuggestedAlternative(pattern, activeScenario.id)}
+                onApplyVertices={verts => onUpdateVertices(verts, activeScenario.id)}
+                onValidationComplete={summary => {
+                  setValidationReportsById(prev => ({ ...prev, [activeScenario.id]: summary }));
+                  onValidateScenario?.(activeScenario.id, summary);
+                }}
+                variant="panel"
+              />
+            </CollapsibleSection>
+
+            <CollapsibleSection
+              title="استراتژی ورود و اکستنشن جلسات ۱۸–۱۹"
+              icon={<ClipboardCheck className="w-3.5 h-3.5" />}
+              defaultOpen={false}
+            >
+              <BahariSession1819Panel
+                scenario={activeScenario}
+                candles={candles}
+                defaultSection="EXTENSIONS"
+              />
+            </CollapsibleSection>
+
+            <CollapsibleSection
+              title="فهرست جزئی قوانین موتور"
+              meta={`${failedHardRules.length} خطا`}
+              defaultOpen={false}
+            >
+              <div className="space-y-1.5">
+                {activeScenario.rulesResults.map(rule => (
+                  <div
+                    key={rule.ruleId}
+                    className={`p-2.5 rounded-lg border space-y-1 ${
+                      rule.passed
+                        ? 'bg-slate-900/50 border-slate-800'
+                        : rule.type === 'HARD'
+                        ? 'bg-rose-950/25 border-rose-500/40'
+                        : 'bg-amber-950/20 border-amber-500/30'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+                        {rule.passed ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        ) : rule.type === 'HARD' ? (
+                          <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        )}
+                        <span>{rule.nameFa}</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-400 tabular-nums">{rule.score}%</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed pr-5">{rule.messageFa}</p>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">{rule.score}%</span>
-                </div>
-                <p className="text-[11px] text-slate-400 leading-relaxed pr-5">{rule.messageFa}</p>
+                ))}
               </div>
-            ))}
+            </CollapsibleSection>
           </div>
         )}
       </div>

@@ -1087,6 +1087,31 @@ export default function App() {
     updateEffectiveScenarios(prev => prev.map(sc => (sc.id === targetId ? { ...sc, isLocked: !sc.isLocked } : sc)));
   };
 
+  const handleTogglePin = (id: string) => {
+    updateEffectiveScenarios(prev =>
+      prev.map(sc => (sc.id === id ? { ...sc, isPinned: !sc.isPinned } : sc))
+    );
+  };
+
+  const handleRenameScenario = (id: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    updateEffectiveScenarios(prev =>
+      prev.map(sc => (sc.id === id ? { ...sc, name: trimmed } : sc))
+    );
+  };
+
+  const handleSetPrimaryScenario = (id: string) => {
+    updateEffectiveScenarios(prev =>
+      prev.map(sc => ({ ...sc, isPrimary: sc.id === id }))
+    );
+    if (currentStudioDrill) {
+      setStudioActiveSubIdByKey(prev => ({ ...prev, [currentStudioDrill.key]: id }));
+    } else {
+      setActiveScenarioId(id);
+    }
+  };
+
   const handleDiscardSavedDraftAndResetAll = () => {
     clearDraft();
     clearScenarioOverlayFlagsStore();
@@ -1718,9 +1743,17 @@ export default function App() {
                 }}
                 onDuplicateScenario={handleDuplicateScenario}
                 onToggleLock={handleToggleLock}
+                onTogglePin={handleTogglePin}
+                onRenameScenario={handleRenameScenario}
+                onSetPrimaryScenario={handleSetPrimaryScenario}
                 onDeleteScenario={handleDeleteScenario}
                 onNewScenario={() => handleNewScenario(false)}
+                onStartScratchDraw={() => handleNewScenario(true)}
+                onCreateCustomScenario={(pattern, name) =>
+                  handleCreateCustomScenarioWithPattern(pattern, [], name)
+                }
                 onPatternChange={handlePatternChange}
+                onDirectionChange={handleDirectionChange}
                 currentDegree={effectiveActiveScenario.degree}
                 onSelectDegree={handleSelectDegree}
                 onBranchScenario={handleBranchScenario}

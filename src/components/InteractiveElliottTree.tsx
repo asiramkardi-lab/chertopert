@@ -8,15 +8,27 @@
  * 2) Interactive Spatial SVG Node-Link Graph (inline + full-screen pan/zoom canvas)
  */
 
-import React, { useMemo, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ElliottFractalForest,
   ElliottTreeLegBranch,
   ElliottTreeScenarioNode
 } from '../engine/fractalTreeBuilder';
-import { RuleValidationItem, WaveScenario } from '../types/elliott';
+import {
+  Candle,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  PatternFamily,
+  RuleValidationItem,
+  ScenarioChartOverlayFlags,
+  WaveScenario
+} from '../types/elliott';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
-import { ValidationSummary } from '../engine/rulesEngine';
+import {
+  RulesEngine,
+  ValidationSummary,
+  WaveConfirmationStatus
+} from '../engine/rulesEngine';
 import {
   GitBranch,
   ChevronDown,
@@ -55,9 +67,81 @@ export interface InteractiveElliottTreeProps {
   onCloseValidation?: (scenarioId: string) => void;
   onApplyPattern?: (pattern: WaveScenario['patternType'], scenarioId: string) => void;
   onApplyVertices?: (vertices: WaveScenario['vertices'], scenarioId: string) => void;
-  candles?: import('../types/elliott').Candle[];
+  candles?: Candle[];
+  candlesByTf?: Record<string, Candle[]>;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
   testIdPrefix?: 'tree' | 'wizard-tree';
   assetLabel?: string;
+}
+
+interface TreeNodeTooltipPayload {
+  nodeId: string;
+  kind: 'SCENARIO' | 'LEG' | 'BLUEPRINT';
+  title: string;
+  subtitle: string;
+  timeframe: string;
+  degreePrefix?: string;
+  accentColor: string;
+  confirmationStatus: WaveConfirmationStatus;
+  confirmationStatusLabelFa: string;
+  confirmationScore: number;
+  rulesPassSummary: string;
+  confirmationSummaryFa: string;
+  invalidationPrice: number | null;
+  invalidationDistancePct: number | null;
+  isInvalidationBreached: boolean;
+  waveCompletionPct: number;
+  waveCompletionLabelFa: string;
+}
+
+const TREE_LAYER_ITEMS: ReadonlyArray<{
+  key: keyof ScenarioChartOverlayFlags;
+  label: string;
+  activeCls: string;
+}> = [
+  { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
+  { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
+  { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
+  { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
+  { key: 'expectedPath', label: 'مسیر', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
+  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
+];
+
+function getExpectedPatternLegsCount(patternType: PatternFamily, scenario: WaveScenario): number {
+  const seqPhases =
+    scenario.metadata?.sequencePhases ||
+    RulesEngine.detectSequentialPhasesFromVertices(patternType, scenario.vertices, scenario.direction);
+  if (seqPhases && seqPhases.length >= 2) {
+    const maxEnd = seqPhases[seqPhases.length - 1]?.endVertexIndex ?? 5;
+    return Math.max(scenario.vertices.length - 1, maxEnd);
+  }
+  switch (patternType) {
+    case 'IDEAL_CYCLE':
+    case 'TERMINAL':
+    case 'ANTI_TERMINAL':
+    case 'LEADING_DIAGONAL':
+    case 'ANTI_LEADING_DIAGONAL':
+    case 'ENDING_DIAGONAL':
+    case 'ANTI_DIAGONAL':
+    case 'TRIANGLE_CONVERGING':
+    case 'TRIANGLE_EXPANDING':
+      return 5;
+    case 'COMPLEX_COMBINATION':
+      return scenario.vertices.some(v => /Z|X2/i.test(v.label)) ? 5 : 3;
+    case 'ANTI_CYCLE':
+      return 2;
+    default:
+      return 3;
+  }
+}
+
+function formatTooltipPrice(price: number | null | undefined): string {
+  if (price === null || price === undefined || !Number.isFinite(price) || price <= 0) return '—';
+  if (price >= 1000) return Math.round(price).toLocaleString();
+  if (price >= 10) return price.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return price.toLocaleString(undefined, { maximumFractionDigits: 4 });
 }
 
 type TreeFilterMode = 'ALL' | 'VALID' | 'DRILLED';
@@ -336,6 +420,10 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   onApplyPattern,
   onApplyVertices,
   candles = [],
+  candlesByTf,
+  overlayFlagsByScenarioId = {},
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays,
   testIdPrefix = 'tree',
   assetLabel = 'ساختار الیوت'
 }) => {
@@ -343,12 +431,272 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   const [surfaceMode, setSurfaceMode] = useState<TreeSurfaceMode>('OUTLINER');
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
   const [expandedLegs, setExpandedLegs] = useState<Record<string, boolean>>({});
+  const [expandedLayersByNodeId, setExpandedLayersByNodeId] = useState<Record<string, boolean>>({});
   const [isGraphModalOpen, setIsGraphModalOpen] = useState(false);
   const [graphShowBlueprints, setGraphShowBlueprints] = useState(true);
   const [graphOnlyActiveScenario, setGraphOnlyActiveScenario] = useState(false);
   const [graphZoom, setGraphZoom] = useState(0.88);
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
+  const [hoveredTooltip, setHoveredTooltip] = useState<{
+    rect: { left: number; right: number; top: number; bottom: number; width: number; height: number };
+    payload: TreeNodeTooltipPayload;
+  } | null>(null);
   const graphScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const clearTooltip = () => setHoveredTooltip(null);
+    window.addEventListener('scroll', clearTooltip, true);
+    window.addEventListener('resize', clearTooltip);
+    return () => {
+      window.removeEventListener('scroll', clearTooltip, true);
+      window.removeEventListener('resize', clearTooltip);
+    };
+  }, []);
+
+  const showNodeTooltip = (el: Element | null, payload: TreeNodeTooltipPayload | undefined) => {
+    if (!el || !payload) return;
+    const rect = el.getBoundingClientRect();
+    setHoveredTooltip({
+      rect: {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height
+      },
+      payload
+    });
+  };
+
+  const hideNodeTooltip = (nodeId: string) => {
+    setHoveredTooltip(prev => (prev && prev.payload.nodeId === nodeId ? null : prev));
+  };
+
+  // Precompute confirmation summary, invalidation price, and wave completion % for every node in the tree
+  const { scenarioTooltipById, legTooltipById } = useMemo(() => {
+    const scMap: Record<string, TreeNodeTooltipPayload> = {};
+    const legMap: Record<string, TreeNodeTooltipPayload> = {};
+
+    const visitScenario = (scNode: ElliottTreeScenarioNode) => {
+      const nodeCandles = (candlesByTf && candlesByTf[scNode.timeframe]) || candles;
+      const lastClose =
+        nodeCandles.length > 0
+          ? nodeCandles[nodeCandles.length - 1].close
+          : scNode.scenario.vertices[scNode.scenario.vertices.length - 1]?.price ?? 0;
+
+      const confReport = RulesEngine.generateWaveConfirmationReport(scNode.scenario, {
+        candles: nodeCandles,
+        parentRole: scNode.parentRole,
+        parentWaveLabel: scNode.depth > 0 ? scNode.parentWaveLabel : '',
+        timeframe: scNode.timeframe
+      });
+
+      const expectedLegs = getExpectedPatternLegsCount(scNode.patternType, scNode.scenario);
+      const verts = scNode.scenario.vertices;
+      const legCount = Math.max(0, verts.length - 1);
+      let confirmedLegCount = 0;
+      for (let i = 1; i < verts.length; i++) {
+        if (verts[i].isConfirmed !== false) confirmedLegCount++;
+      }
+
+      const lastVert = verts[verts.length - 1];
+      const prevVert = verts[verts.length - 2];
+      const isComplete =
+        !scNode.scenario.isPartial &&
+        legCount >= expectedLegs &&
+        verts.length >= 2 &&
+        verts.every(v => v.isConfirmed !== false);
+
+      let waveCompletionPct = 100;
+      let waveCompletionLabelFa = `کامل (${legCount} از ${expectedLegs} موج تثبیت‌شده)`;
+
+      if (!isComplete) {
+        const doneCount = Math.min(confirmedLegCount, expectedLegs);
+        if (lastVert && prevVert && lastVert.isConfirmed === false && expectedLegs > 0) {
+          const spanPrice = Math.abs(lastVert.price - prevVert.price);
+          const progressRatio =
+            spanPrice > 0 && lastClose > 0
+              ? Math.max(0.08, Math.min(0.95, Math.abs(lastClose - prevVert.price) / spanPrice))
+              : 0.5;
+          waveCompletionPct = Math.max(
+            5,
+            Math.min(98, Math.round(((Math.max(0, doneCount) + progressRatio) / expectedLegs) * 100))
+          );
+          waveCompletionLabelFa = `${doneCount} از ${expectedLegs} موج تثبیت‌شده · موج ${lastVert.label} در حال تشکیل`;
+        } else {
+          waveCompletionPct = Math.max(
+            5,
+            Math.min(96, Math.round((doneCount / Math.max(1, expectedLegs)) * 100))
+          );
+          waveCompletionLabelFa = `${doneCount} از ${expectedLegs} موج ساختار`;
+        }
+      }
+
+      const invPrice =
+        confReport.invalidationPrice > 0
+          ? confReport.invalidationPrice
+          : scNode.scenario.invalidationPrice > 0
+          ? scNode.scenario.invalidationPrice
+          : verts[0]?.price ?? null;
+
+      const invDistPct =
+        invPrice && invPrice > 0 && lastClose > 0
+          ? Math.round(((invPrice - lastClose) / lastClose) * 1000) / 10
+          : null;
+
+      const isInvBreached = Boolean(
+        invPrice &&
+          invPrice > 0 &&
+          lastClose > 0 &&
+          ((confReport.direction === 'BULLISH' && lastClose < invPrice) ||
+            (confReport.direction === 'BEARISH' && lastClose > invPrice))
+      );
+
+      const baseStatusText =
+        confReport.confirmationStatus === 'CONFIRMED'
+          ? 'تأییدشده'
+          : confReport.confirmationStatus === 'CONDITIONAL'
+          ? 'تأیید مشروط'
+          : 'تأییدنشده';
+
+      const statusLabelFa = scNode.isDiscarded ? `حذف‌شده · ${baseStatusText}` : baseStatusText;
+
+      scMap[scNode.id] = {
+        nodeId: scNode.id,
+        kind: 'SCENARIO',
+        title: scNode.scenario.name.split('(')[0].trim(),
+        subtitle: `${scNode.patternShortFa} · ${scNode.subdivisionSignature}`,
+        timeframe: scNode.timeframe,
+        degreePrefix: scNode.degreeConfig.symbolPrefix,
+        accentColor: scNode.scenario.color || scNode.degreeConfig.color,
+        confirmationStatus: confReport.confirmationStatus,
+        confirmationStatusLabelFa: statusLabelFa,
+        confirmationScore: confReport.confirmationScore,
+        rulesPassSummary: `سخت ${confReport.hardPassedCount}/${confReport.hardTotalCount} · فرعی ${confReport.softPassedCount}/${confReport.softTotalCount}`,
+        confirmationSummaryFa:
+          confReport.weaknesses.length > 0 && confReport.confirmationStatus !== 'CONFIRMED'
+            ? confReport.weaknesses[0].titleFa
+            : confReport.statusLabelFa,
+        invalidationPrice: invPrice,
+        invalidationDistancePct: invDistPct,
+        isInvalidationBreached: isInvBreached,
+        waveCompletionPct,
+        waveCompletionLabelFa
+      };
+
+      for (const leg of scNode.legs) {
+        for (const child of leg.drilledScenarios) {
+          visitScenario(child);
+        }
+
+        const primaryDrilled =
+          leg.drilledScenarios.find(c => c.isActive || c.isOnActivePath) ||
+          leg.drilledScenarios[0] ||
+          null;
+        const childTooltip = primaryDrilled ? scMap[primaryDrilled.id] : null;
+
+        // Elliott structural invalidation for this individual leg
+        const cleanEnd = leg.shortLabel.replace(/[()VW\[\]\s]/g, '').toUpperCase();
+        const isDiagonalParent = scNode.patternType.includes('DIAGONAL');
+        let legInvPrice: number | null = childTooltip?.invalidationPrice ?? null;
+        if (!legInvPrice) {
+          if (cleanEnd === '2' && scNode.legs[0]) {
+            legInvPrice = scNode.legs[0].vStart.price;
+          } else if (cleanEnd === '4' && !isDiagonalParent && scNode.legs[0]) {
+            legInvPrice = scNode.legs[0].vEnd.price;
+          } else if (leg.legIndex === 0 && invPrice) {
+            legInvPrice = invPrice;
+          } else {
+            legInvPrice = leg.vStart.price;
+          }
+        }
+
+        const legInvDistPct =
+          legInvPrice && legInvPrice > 0 && lastClose > 0
+            ? Math.round(((legInvPrice - lastClose) / lastClose) * 1000) / 10
+            : null;
+        const isLegUp = leg.vEnd.price >= leg.vStart.price;
+        const isLegInvBreached = Boolean(
+          legInvPrice &&
+            legInvPrice > 0 &&
+            lastClose > 0 &&
+            ((isLegUp && lastClose < legInvPrice) || (!isLegUp && lastClose > legInvPrice))
+        );
+
+        let legCompletionPct = 100;
+        let legCompletionLabel = 'تثبیت‌شده (۱۰۰٪)';
+        if (childTooltip) {
+          legCompletionPct = leg.vEnd.isConfirmed === false ? Math.min(98, childTooltip.waveCompletionPct) : childTooltip.waveCompletionPct;
+          legCompletionLabel = `ریزموج ${primaryDrilled!.timeframe}: ${childTooltip.waveCompletionLabelFa}`;
+        } else if (leg.vEnd.isConfirmed === false) {
+          const legAmp = Math.abs(leg.vEnd.price - leg.vStart.price);
+          const prog =
+            legAmp > 0 && lastClose > 0
+              ? Math.round((Math.abs(lastClose - leg.vStart.price) / legAmp) * 100)
+              : 50;
+          legCompletionPct = Math.max(5, Math.min(97, prog));
+          legCompletionLabel = `در حال تشکیل (${leg.candleSpan} کندل)`;
+        } else {
+          legCompletionLabel = `تثبیت‌شده · ${leg.candleSpan} کندل`;
+        }
+
+        let legConfStatus: WaveConfirmationStatus = 'CONDITIONAL';
+        let legConfScore = confReport.confirmationScore;
+        let legConfStatusLabel = 'تأیید مشروط';
+        let legRulesSummary = `${leg.expectedSubwaveCount} موجی · ${leg.candleSpan} کندل`;
+        let legConfSummary = '';
+
+        if (childTooltip) {
+          legConfStatus = childTooltip.confirmationStatus;
+          legConfScore = childTooltip.confirmationScore;
+          legConfStatusLabel = childTooltip.confirmationStatusLabelFa;
+          legRulesSummary = childTooltip.rulesPassSummary;
+          legConfSummary = `تأییدیه ریزساختار ${primaryDrilled!.timeframe}: ${childTooltip.confirmationSummaryFa}`;
+        } else if (leg.vEnd.isConfirmed !== false && leg.candleSpan >= 3 && !isLegInvBreached) {
+          legConfStatus = confReport.confirmationStatus === 'UNCONFIRMED' ? 'CONDITIONAL' : 'CONFIRMED';
+          legConfScore = Math.max(70, confReport.confirmationScore);
+          legConfStatusLabel = legConfStatus === 'CONFIRMED' ? 'تأییدشده' : 'تأیید مشروط';
+          legConfSummary = 'پیوت پایانی تثبیت‌شده و بازه کندلی معتبر (≥۳ کندل)';
+        } else if (leg.vEnd.isConfirmed === false) {
+          legConfStatus = 'CONDITIONAL';
+          legConfScore = Math.min(78, Math.max(45, confReport.confirmationScore));
+          legConfStatusLabel = 'در حال تشکیل';
+          legConfSummary = 'پیوت انتهایی هنوز تثبیت نشده؛ منتظر تکمیل یا ریزشماری بمانید';
+        } else {
+          legConfStatus = isLegInvBreached ? 'UNCONFIRMED' : 'CONDITIONAL';
+          legConfScore = isLegInvBreached ? 30 : 58;
+          legConfStatusLabel = isLegInvBreached ? 'ابطال‌شده' : 'نیازمند بررسی';
+          legConfSummary = isLegInvBreached
+            ? 'قیمت از سطح ابطال این موج عبور کرده است'
+            : 'فاصله کندلی کم (<۳ کندل)؛ بررسی در تایم پایین‌تر';
+        }
+
+        legMap[leg.id] = {
+          nodeId: leg.id,
+          kind: 'LEG',
+          title: `${leg.legLabel} (${leg.pctChange > 0 ? `+${leg.pctChange}%` : `${leg.pctChange}%`})`,
+          subtitle: `${leg.expectedRuleTagFa} · ${leg.expectedSubwaveCount} موجی`,
+          timeframe: leg.targetTimeframe || scNode.timeframe,
+          degreePrefix: scNode.degreeConfig.symbolPrefix,
+          accentColor: leg.role === 'MOTIVE' ? '#34d399' : '#fbbf24',
+          confirmationStatus: legConfStatus,
+          confirmationStatusLabelFa: legConfStatusLabel,
+          confirmationScore: legConfScore,
+          rulesPassSummary: legRulesSummary,
+          confirmationSummaryFa: legConfSummary,
+          invalidationPrice: legInvPrice,
+          invalidationDistancePct: legInvDistPct,
+          isInvalidationBreached: isLegInvBreached,
+          waveCompletionPct: legCompletionPct,
+          waveCompletionLabelFa: legCompletionLabel
+        };
+      }
+    };
+
+    forest.roots.forEach(visitScenario);
+    return { scenarioTooltipById: scMap, legTooltipById: legMap };
+  }, [forest.roots, candles, candlesByTf]);
 
   const filteredRoots = useMemo(() => {
     return forest.roots.filter(r => {
@@ -421,7 +769,10 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
     const terminalBadgeTestId =
       testIdPrefix === 'wizard-tree' ? 'wizard-tree-terminal-warning' : 'tree-market-terminal-warning';
 
-    const isHighlighted = node.isActive || node.scenarioId === activeScenarioId;
+    const scTooltip = scenarioTooltipById[node.id];
+    const scOverlayFlags = overlayFlagsByScenarioId[node.scenarioId] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+    const scActiveLayerCount = Object.values(scOverlayFlags).filter(Boolean).length;
+    const isLayerExpanded = Boolean(expandedLayersByNodeId[node.id]) || scActiveLayerCount > 0;
 
     return (
       <div key={node.id} className="relative">
@@ -453,9 +804,16 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
         {/* Scenario Row (clean elevation, zero thick stripe, zero static pills) */}
         <div
+          data-testid={`${testIdPrefix}-scenario-node-${node.scenarioId}`}
           onClick={() => onSelectScenarioNode(node)}
-          onMouseEnter={() => onHoverScenario?.(node.scenarioId)}
-          onMouseLeave={() => onHoverScenario?.(null)}
+          onMouseEnter={e => {
+            onHoverScenario?.(node.scenarioId);
+            showNodeTooltip(e.currentTarget, scTooltip);
+          }}
+          onMouseLeave={() => {
+            onHoverScenario?.(null);
+            hideNodeTooltip(node.id);
+          }}
           className={`group rounded-xl border px-3 py-2.5 cursor-pointer transition-colors duration-150 space-y-1.5 ${
             node.isDiscarded
               ? 'bg-slate-950/40 border-slate-900/90 opacity-55'

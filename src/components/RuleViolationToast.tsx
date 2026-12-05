@@ -59,11 +59,10 @@ export const RuleViolationToast: React.FC<RuleViolationToastProps> = ({
   const onDismissRef = React.useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
+  const elapsedRef = React.useRef(0);
+
   useEffect(() => {
-    if (!toast) {
-      setProgressPct(100);
-      return;
-    }
+    elapsedRef.current = 0;
     setProgressPct(100);
   }, [toast?.id, toast?.triggeredAt]);
 
@@ -71,17 +70,14 @@ export const RuleViolationToast: React.FC<RuleViolationToastProps> = ({
     if (!toast || isPaused || toast.isDragging) return;
 
     const tickMs = 80;
-    const step = (tickMs / AUTO_DISMISS_MS) * 100;
     const timer = window.setInterval(() => {
-      setProgressPct(prev => {
-        const next = prev - step;
-        if (next <= 0) {
-          window.clearInterval(timer);
-          onDismissRef.current();
-          return 0;
-        }
-        return next;
-      });
+      elapsedRef.current += tickMs;
+      const nextPct = Math.max(0, 100 - (elapsedRef.current / AUTO_DISMISS_MS) * 100);
+      setProgressPct(nextPct);
+      if (elapsedRef.current >= AUTO_DISMISS_MS) {
+        window.clearInterval(timer);
+        onDismissRef.current();
+      }
     }, tickMs);
 
     return () => window.clearInterval(timer);

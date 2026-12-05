@@ -1616,6 +1616,98 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setOverlayIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
 
+  const handleRenameWizardScenario = (id: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    if (step === 2 || !currentDrill) {
+      setMacroScenarios(prev =>
+        prev.map(s => (s.id === id ? { ...s, name: trimmed } : s))
+      );
+      if (step === 3) {
+        setFractalTreeNodes(prev =>
+          prev.map(n => (n.scenarioId === id ? { ...n, scenarioName: trimmed } : n))
+        );
+      }
+    } else if (step === 3 && currentDrill) {
+      setSubScenariosByKey(prev => {
+        const list = prev[currentDrillKey] || [];
+        const updated = list.map(s => (s.id === id ? { ...s, name: trimmed } : s));
+        syncChildrenInTree(currentDrill.nodeId, updated, currentDrill, drillStack);
+        return { ...prev, [currentDrillKey]: updated };
+      });
+    }
+  };
+
+  const handleToggleWizardLock = (id: string) => {
+    if (step === 2 || !currentDrill) {
+      setMacroScenarios(prev =>
+        prev.map(s => (s.id === id ? { ...s, isLocked: !s.isLocked } : s))
+      );
+    } else if (step === 3 && currentDrill) {
+      setSubScenariosByKey(prev => ({
+        ...prev,
+        [currentDrillKey]: (prev[currentDrillKey] || []).map(s =>
+          s.id === id ? { ...s, isLocked: !s.isLocked } : s
+        )
+      }));
+    }
+  };
+
+  const handleDuplicateWizardScenario = (id: string) => {
+    const isSub = step === 3 && Boolean(currentDrill);
+    const pool = isSub ? activeSubScenarios : macroScenarios;
+    const target = pool.find(s => s.id === id);
+    if (!target) return;
+    const newId = `sc_copy_${Date.now()}`;
+    const copy: WaveScenario = {
+      ...target,
+      id: newId,
+      name: `${target.name} (نسخه کپی)`,
+      color: SCENARIO_COLORS[pool.length % SCENARIO_COLORS.length],
+      isPrimary: false,
+      isLocked: false,
+      isSelectedForTree: true,
+      isDiscarded: false
+    };
+    if (!isSub) {
+      setMacroScenarios(prev => [...prev, copy]);
+      setActiveMacroId(newId);
+    } else if (currentDrill) {
+      setSubScenariosByKey(prev => {
+        const updated = [...(prev[currentDrillKey] || []), copy];
+        syncChildrenInTree(currentDrill.nodeId, updated, currentDrill, drillStack);
+        return { ...prev, [currentDrillKey]: updated };
+      });
+      setActiveSubIdByKey(prev => ({ ...prev, [currentDrillKey]: newId }));
+    }
+  };
+
+  const handleDeleteWizardScenario = (id: string) => {
+    const isSub = step === 3 && Boolean(currentDrill);
+    if (!isSub) {
+      if (macroScenarios.length <= 1) return;
+      const remaining = macroScenarios.filter(s => s.id !== id);
+      setMacroScenarios(remaining);
+      if (activeMacroId === id && remaining[0]) {
+        setActiveMacroId(remaining[0].id);
+      }
+      if (step === 3) {
+        setFractalTreeNodes(prev => prev.filter(n => n.scenarioId !== id));
+      }
+    } else if (currentDrill) {
+      const list = subScenariosByKey[currentDrillKey] || [];
+      if (list.length <= 1) return;
+      const remaining = list.filter(s => s.id !== id);
+      setSubScenariosByKey(prev => {
+        syncChildrenInTree(currentDrill.nodeId, remaining, currentDrill, drillStack);
+        return { ...prev, [currentDrillKey]: remaining };
+      });
+      if (activeSubScenarioId === id && remaining[0]) {
+        setActiveSubIdByKey(prev => ({ ...prev, [currentDrillKey]: remaining[0].id }));
+      }
+    }
+  };
+
   // Map Absolute Bottom marker onto previewTF chart ONLY in Step 1 Phase 2 (BOTTOM)
   const absoluteBottomForChart = useMemo(() => {
     if (step !== 1 || step1Phase !== 'BOTTOM') return null;
@@ -2006,6 +2098,18 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   )
                 )
               }
+              onTogglePin={id =>
+                setMacroScenarios(prev =>
+                  prev.map(s => (s.id === id ? { ...s, isPinned: !s.isPinned } : s))
+                )
+              }
+              onToggleLock={handleToggleWizardLock}
+              onRenameScenario={handleRenameWizardScenario}
+              onDuplicateScenario={handleDuplicateWizardScenario}
+              onDeleteScenario={handleDeleteWizardScenario}
+              onCreateCustomScenario={(pattern, name) =>
+                handleCreateCustomScenarioWithPattern(pattern, [], name)
+              }
               onPatternChange={handlePatternChange}
               onApplySuggestedAlternative={handlePatternChange}
               onUpdateVertices={handleUpdateVertices}
@@ -2082,6 +2186,26 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   return { ...prev, [currentDrillKey]: updated };
                 });
               }}
+              onTogglePin={id => {
+                if (!currentDrill) {
+                  setMacroScenarios(prev =>
+                    prev.map(s => (s.id === id ? { ...s, isPinned: !s.isPinned } : s))
+                  );
+                  return;
+                }
+                setSubScenariosByKey(prev => {
+                  const list = prev[currentDrillKey] || [];
+                  const updated = list.map(s => (s.id === id ? { ...s, isPinned: !s.isPinned } : s));
+                  return { ...prev, [currentDrillKey]: updated };
+                });
+              }}
+              onToggleLock={handleToggleWizardLock}
+              onRenameScenario={handleRenameWizardScenario}
+              onDuplicateScenario={handleDuplicateWizardScenario}
+              onDeleteScenario={handleDeleteWizardScenario}
+              onCreateCustomScenario={(pattern, name) =>
+                handleCreateCustomScenarioWithPattern(pattern, [], name)
+              }
               onPatternChange={handlePatternChange}
               onUpdateVertices={handleUpdateVertices}
               interactionMode={interactionMode}

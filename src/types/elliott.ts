@@ -875,6 +875,7 @@ export interface WaveScenario {
   name: string;
   color: string; // Distinct scenario color on chart
   isPrimary: boolean;
+  isPinned?: boolean;
   isLocked: boolean;
   isSelectedForTree: boolean; // Kept by user in Wizard Step 2/3
   isDiscarded?: boolean;
