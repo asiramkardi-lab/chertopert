@@ -17,7 +17,8 @@ import {
   FibonacciExtensionLayer,
   RuleValidationItem,
   ScenarioChartOverlayFlags,
-  DEFAULT_SCENARIO_OVERLAY_FLAGS
+  DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  WaveDirection
 } from '../types/elliott';
 import { DEGREE_CONFIGS, FractalEngine, calculateProjection } from '../engine/fractalEngine';
 import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary } from '../engine/rulesEngine';
@@ -34,6 +35,7 @@ import {
   ChartStyleType,
   PriceScaleMode,
   DrawingToolKind,
+  PatternDrawingToolKind,
   DrawingPoint,
   ChartDrawing,
   toHeikinAshi,
@@ -54,6 +56,21 @@ import {
 } from './TradingViewLightweightCanvas';
 import { TradingViewAdvancedWidget } from './TradingViewAdvancedWidget';
 import { ChartThemeManagerPopover } from './ChartThemeManagerPopover';
+import {
+  TradingViewPatternFlyout,
+  PatternSchematicIcon
+} from './TradingViewPatternFlyout';
+import { TradingViewPatternSvgLayer } from './TradingViewPatternSvgLayer';
+import { CustomScenarioDrawHud } from './CustomScenarioDrawHud';
+import {
+  SCRATCH_SCENARIO_TEMPLATES,
+  ScratchScenarioTemplateId,
+  convertDrawingToScenarioVertices,
+  getPatternToolMeta,
+  getScratchTemplateForPattern,
+  isElliottPatternTool,
+  isPatternDrawingTool
+} from '../engine/patternDrawingTools';
 import {
   ChartStudioTheme,
   hexToRgba,
@@ -156,6 +173,12 @@ interface ChartStudioProps {
   onResetScenarioOverlays?: (scenarioId?: string) => void;
   hideZoneControls?: boolean;
   highlightedLegIndex?: number | null;
+  onDirectionChange?: (dir: WaveDirection) => void;
+  onCreateCustomScenarioWithPattern?: (
+    pattern: PatternFamily,
+    vertices: WaveVertex[],
+    customName?: string
+  ) => void;
 }
 
 const QUICK_LABELS = ['0', '1', '2', '3', '4', '5', 'A', 'B', 'C', 'D', 'E', 'W', 'X', 'Y'];
@@ -195,7 +218,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   onToggleScenarioOverlay,
   onResetScenarioOverlays,
   hideZoneControls = false,
-  highlightedLegIndex = null
+  highlightedLegIndex = null,
+  onDirectionChange,
+  onCreateCustomScenarioWithPattern
 }) => {
   const rootWrapperRef = useRef<HTMLDivElement>(null);
   const tvBridgeRef = useRef<TradingViewCanvasBridge | null>(null);
@@ -265,6 +290,25 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const [showMACD, setShowMACD] = useState<boolean>(false);
   const [showIndicatorsMenu, setShowIndicatorsMenu] = useState<boolean>(false);
   const [showThemeMenu, setShowThemeMenu] = useState<boolean>(false);
+  const [showPatternMenu, setShowPatternMenu] = useState<boolean>(false);
+  const [lastPatternTool, setLastPatternTool] = useState<PatternDrawingToolKind>('XABCD');
+  const [elliottDrawsAsScenario, setElliottDrawsAsScenario] = useState<boolean>(Boolean(onStartScratchDraw));
+  const [favoritePatternTools, setFavoritePatternTools] = useState<PatternDrawingToolKind[]>([
+    'XABCD',
+    'ELLIOTT_IMPULSE',
+    'ELLIOTT_CORRECTION'
+  ]);
+  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
+  const [draggingDrawingPoint, setDraggingDrawingPoint] = useState<{
+    drawingId: string;
+    pointIndex: number;
+  } | null>(null);
+  const [scratchTemplateId, setScratchTemplateId] = useState<ScratchScenarioTemplateId>(() =>
+    getScratchTemplateForPattern(
+      activeScenario.patternType,
+      activeScenario.vertices.map(v => v.label)
+    )
+  );
   const [chartTheme, setChartTheme] = useState<ChartStudioTheme>(() => loadChartTheme());
   const [showMobileToolsBar, setShowMobileToolsBar] = useState<boolean>(false);
   const [showMobileDrawDock, setShowMobileDrawDock] = useState<boolean>(false);
@@ -442,6 +486,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     setTmvCustomRatio(null);
     dragMovedRef.current = false;
     setDragMoved(false);
+    setScratchTemplateId(
+      getScratchTemplateForPattern(
+        activeScenario.patternType,
+        activeScenario.vertices.map(v => v.label)
+      )
+    );
   }, [activeScenario.id, interactionMode, timeframe]);
 
   // Reset open states & zoom viewport when timeframe or symbol changes
@@ -453,6 +503,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     setViewRange(null);
     setPendingDrawPoints([]);
     setEditingNoteDraft(null);
+    setSelectedDrawingId(null);
+    setShowPatternMenu(false);
   }, [timeframe, assetSymbol]);
 
   useEffect(() => {
@@ -465,6 +517,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
       if (ev.key === 'Escape') {
         if (drawingTool === 'BRUSH' && pendingDrawPoints.length >= 2) {
           setDrawings(prev => [
@@ -480,14 +537,45 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         }
         setPendingDrawPoints([]);
         setDrawingTool('SELECT');
+        setSelectedDrawingId(null);
+        setShowPatternMenu(false);
         setShowIndicatorsMenu(false);
         setShowThemeMenu(false);
         setEditingNoteDraft(null);
+        return;
+      }
+
+      if (isTyping) return;
+
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && selectedDrawingId) {
+        ev.preventDefault();
+        setDrawings(prev => prev.filter(d => d.id !== selectedDrawingId));
+        setSelectedDrawingId(null);
+        return;
+      }
+
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
+        if (pendingDrawPoints.length > 0) {
+          ev.preventDefault();
+          setPendingDrawPoints(prev => prev.slice(0, -1));
+        } else if (interactionMode === 'DRAW_SCRATCH' && activeScenario.vertices.length > 0 && !activeScenario.isLocked) {
+          ev.preventDefault();
+          onUpdateVertices(activeScenario.vertices.slice(0, -1));
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawingTool, pendingDrawPoints, drawColor]);
+  }, [
+    drawingTool,
+    pendingDrawPoints,
+    drawColor,
+    selectedDrawingId,
+    interactionMode,
+    activeScenario.vertices,
+    activeScenario.isLocked,
+    onUpdateVertices
+  ]);
 
   // Keep active scenario's open diagnostic summary live whenever vertices or pattern change
   useEffect(() => {
@@ -1277,6 +1365,32 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       return;
     }
 
+    if (draggingDrawingPoint && !lockDrawings) {
+      if (dist < 3 && !dragMovedRef.current) return;
+      dragMovedRef.current = true;
+      setDragMoved(true);
+      const hit = getIndexAndPriceFromCoords(mouseX, mouseY, false);
+      const nextPrice = snapToCandleExtreme ? hit.price : hit.rawPrice;
+      setDrawings(prev =>
+        prev.map(d => {
+          if (d.id !== draggingDrawingPoint.drawingId) return d;
+          return {
+            ...d,
+            points: d.points.map((pt, idx) =>
+              idx === draggingDrawingPoint.pointIndex
+                ? {
+                    candleIndex: hit.candleIndex,
+                    price: nextPrice,
+                    timestamp: hit.timestamp
+                  }
+                : pt
+            )
+          };
+        })
+      );
+      return;
+    }
+
     if (draggingVertexIndex === null || activeScenario.isLocked) return;
     if (dist < 4 && !dragMovedRef.current) return;
     dragMovedRef.current = true;
@@ -1317,7 +1431,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       setSelectedVertexIndex(prev => (prev === draggingVertexIndex ? null : draggingVertexIndex));
       setCustomLabelInput(activeScenario.vertices[draggingVertexIndex]?.label || '');
     }
+    if (draggingDrawingPoint !== null && !dragMovedRef.current) {
+      setSelectedDrawingId(draggingDrawingPoint.drawingId);
+    }
     setDraggingVertexIndex(null);
+    setDraggingDrawingPoint(null);
     setDraggingBottom(false);
     setDraggingTmvEdge(false);
     setIsPanning(false);
@@ -1332,7 +1450,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   mouseUpRef.current = handleMouseUp;
 
   useEffect(() => {
-    if (draggingVertexIndex === null && !draggingBottom && !draggingTmvEdge && !isPanning) return;
+    if (
+      draggingVertexIndex === null &&
+      draggingDrawingPoint === null &&
+      !draggingBottom &&
+      !draggingTmvEdge &&
+      !isPanning
+    ) {
+      return;
+    }
     const onWinMove = (ev: MouseEvent) => mouseMoveRef.current(ev.clientX, ev.clientY);
     const onWinTouchMove = (ev: TouchEvent) => {
       if (ev.touches.length === 1) {
@@ -1353,10 +1479,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       window.removeEventListener('touchend', onWinUp);
       window.removeEventListener('touchcancel', onWinUp);
     };
-  }, [draggingVertexIndex, draggingBottom, draggingTmvEdge, isPanning]);
+  }, [draggingVertexIndex, draggingDrawingPoint, draggingBottom, draggingTmvEdge, isPanning]);
 
   const handleSvgClick = (e: React.MouseEvent) => {
     if (!containerRef.current) return;
+    setShowPatternMenu(false);
     if (dragMovedRef.current || dragMoved) {
       dragMovedRef.current = false;
       setDragMoved(false);
@@ -1372,6 +1499,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       mouseY > height - bottomReserved
     ) {
       setSelectedVertexIndex(null);
+      setSelectedDrawingId(null);
       return;
     }
 
@@ -1385,6 +1513,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       };
 
       const defaultToolColor = (kind: Exclude<DrawingToolKind, 'SELECT'>): string => {
+        const patternMeta = getPatternToolMeta(kind);
+        if (patternMeta) return patternMeta.defaultColor;
         if (kind === 'HLINE') return '#f59e0b';
         if (kind === 'VLINE') return '#a855f7';
         if (kind === 'FIB_RETRACE' || kind === 'FIB_EXTENSION') return '#eab308';
@@ -1411,8 +1541,20 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         }
         if (!stayInDrawMode) {
           setDrawingTool('SELECT');
+          setSelectedDrawingId(newDrawing.id);
         }
       };
+
+      if (isPatternDrawingTool(drawingTool)) {
+        const meta = getPatternToolMeta(drawingTool)!;
+        const nextPts = [...pendingDrawPoints, dp];
+        if (nextPts.length < meta.pointCount) {
+          setPendingDrawPoints(nextPts);
+        } else {
+          commitDrawing(drawingTool, nextPts);
+        }
+        return;
+      }
 
       if (drawingTool === 'HLINE' || drawingTool === 'VLINE' || drawingTool === 'TEXT') {
         commitDrawing(
@@ -1447,6 +1589,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       return;
     }
 
+    setSelectedDrawingId(null);
+
     if (interactionMode === 'PICK_BOTTOM' && onUpdateAbsoluteBottom) {
       const { candleIndex, price, timestamp } = getIndexAndPriceFromCoords(mouseX, mouseY, true);
       onUpdateAbsoluteBottom({
@@ -1468,8 +1612,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       const { candleIndex, price, timestamp } = getIndexAndPriceFromCoords(mouseX, mouseY);
       const current = [...activeScenario.vertices];
       const nextIdx = current.length;
+      const activeTpl =
+        SCRATCH_SCENARIO_TEMPLATES.find(t => t.id === scratchTemplateId) ||
+        SCRATCH_SCENARIO_TEMPLATES[0];
       const defaultLabels =
-        parentRole === 'CORRECTIVE' && activeScenario.patternType !== 'ANTI_CYCLE'
+        interactionMode === 'DRAW_SCRATCH'
+          ? activeTpl.labels
+          : parentRole === 'CORRECTIVE' && activeScenario.patternType !== 'ANTI_CYCLE'
           ? ['0', 'A', 'B', 'C', 'D', 'E', 'W', 'X', 'Y']
           : ['0', '1', '2', '3', '4', '5', 'A', 'B', 'C', 'D', 'E'];
       const nextLabel = defaultLabels[nextIdx] || `W${nextIdx}`;
@@ -1504,6 +1653,23 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       );
 
       onUpdateVertices(nextList);
+
+      if (
+        interactionMode === 'DRAW_SCRATCH' &&
+        activeTpl.targetCount !== null &&
+        nextList.length >= activeTpl.targetCount
+      ) {
+        const summary = RulesEngine.validateStructure(
+          activeScenario.patternType,
+          nextList,
+          activeScenario.direction,
+          parentRole,
+          parentWaveLabel,
+          candles
+        );
+        onValidateActiveScenario?.(activeScenario.id, summary);
+        onChangeInteractionMode?.('EDIT');
+      }
       return;
     }
 
@@ -3172,12 +3338,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         </div>
       ) : (
       <div className="flex-1 flex min-h-[220px] sm:min-h-[300px] lg:min-h-[380px] relative overflow-hidden">
-        {/* Left-Edge TradingView Drawing & Measurement Vertical Toolbar (15 Pro Tools) */}
+        {/* Left-Edge TradingView Drawing & Patterns Vertical Toolbar */}
         <div
           className={`${
             showMobileDrawDock || drawingTool !== 'SELECT' ? 'flex' : 'hidden sm:flex'
           } w-10 sm:w-11 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1 shrink-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain`}
-          title="ابزارهای ترسیم و اندازه‌گیری TradingView (کلیک روی چارت)"
+          title="ابزارهای ترسیم و الگوهای TradingView (کلیک روی چارت)"
         >
           {showMobileDrawDock && (
             <button
@@ -3189,6 +3355,78 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           )}
+
+          {/* TradingView Patterns & Elliott Waves Group Trigger */}
+          <button
+            type="button"
+            data-testid="tv-patterns-menu-trigger"
+            onClick={e => {
+              e.stopPropagation();
+              setShowPatternMenu(prev => !prev);
+            }}
+            title="الگوهای هارمونیک و امواج الیوت TradingView (XABCD، Cypher، سر و شانه، 12345، ABC، WXYXZ)"
+            className={`relative w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+              showPatternMenu || isPatternDrawingTool(drawingTool)
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'text-cyan-300/90 hover:text-white hover:bg-slate-800/85'
+            }`}
+          >
+            <PatternSchematicIcon
+              kind={isPatternDrawingTool(drawingTool) ? drawingTool : lastPatternTool}
+              className="w-4 h-4"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute right-0.5 bottom-0.5 w-1.5 h-1.5 border-r border-b border-current opacity-80"
+            />
+          </button>
+
+          {/* Pinned Favorite Pattern Quick Buttons */}
+          {favoritePatternTools.slice(0, 3).map(favId => {
+            const meta = getPatternToolMeta(favId);
+            if (!meta) return null;
+            const active = drawingTool === favId;
+            return (
+              <button
+                key={`fav-${favId}`}
+                type="button"
+                onClick={() => {
+                  setLastPatternTool(favId);
+                  setShowPatternMenu(false);
+                  if (
+                    elliottDrawsAsScenario &&
+                    isElliottPatternTool(favId) &&
+                    (onCreateCustomScenarioWithPattern || onStartScratchDraw)
+                  ) {
+                    if (onCreateCustomScenarioWithPattern) {
+                      onCreateCustomScenarioWithPattern(meta.scenarioPattern || 'IDEAL_CYCLE', [], meta.nameFa);
+                    } else {
+                      onStartScratchDraw?.();
+                    }
+                    onChangeInteractionMode?.('DRAW_SCRATCH');
+                    setScratchTemplateId(favId as ScratchScenarioTemplateId);
+                    setDrawingTool('SELECT');
+                    setPendingDrawPoints([]);
+                  } else {
+                    setDrawingTool(favId);
+                    setPendingDrawPoints([]);
+                    onChangeInteractionMode?.('EDIT');
+                  }
+                }}
+                title={`${meta.nameEn} — ${meta.nameFa}`}
+                className={`w-8 h-7 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+                  active
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80'
+                }`}
+              >
+                <PatternSchematicIcon kind={favId} className="w-3.5 h-3.5" />
+              </button>
+            );
+          })}
+
+          <div className="w-5 h-px bg-slate-800 my-0.5 shrink-0" />
+
           {(
             [
               { id: 'SELECT', icon: MousePointer2, title: 'انتخاب و جابجایی / پن (Esc)' },
@@ -3217,6 +3455,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 onClick={() => {
                   setDrawingTool(tool.id);
                   setPendingDrawPoints([]);
+                  setShowPatternMenu(false);
                 }}
                 title={tool.title}
                 className={`w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
@@ -3358,6 +3597,48 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </button>
         </div>
 
+        {/* TradingView Patterns & Elliott Waves Flyout Popover */}
+        {showPatternMenu && (
+          <TradingViewPatternFlyout
+            activeTool={drawingTool}
+            elliottDrawsAsScenario={elliottDrawsAsScenario}
+            canDrawScenario={Boolean(onCreateCustomScenarioWithPattern || onStartScratchDraw)}
+            favoriteTools={favoritePatternTools}
+            onToggleFavorite={toolId => {
+              setFavoritePatternTools(prev =>
+                prev.includes(toolId)
+                  ? prev.filter(id => id !== toolId)
+                  : [...prev, toolId].slice(-6)
+              );
+            }}
+            onChangeElliottDrawsAsScenario={setElliottDrawsAsScenario}
+            onSelectTool={meta => {
+              setLastPatternTool(meta.id);
+              if (
+                elliottDrawsAsScenario &&
+                meta.group === 'ELLIOTT' &&
+                (onCreateCustomScenarioWithPattern || onStartScratchDraw)
+              ) {
+                if (onCreateCustomScenarioWithPattern) {
+                  onCreateCustomScenarioWithPattern(meta.scenarioPattern || 'IDEAL_CYCLE', [], meta.nameFa);
+                } else {
+                  onStartScratchDraw?.();
+                }
+                onChangeInteractionMode?.('DRAW_SCRATCH');
+                setScratchTemplateId(meta.id as ScratchScenarioTemplateId);
+                setDrawingTool('SELECT');
+                setPendingDrawPoints([]);
+                return;
+              }
+              setDrawingTool(meta.id);
+              setPendingDrawPoints([]);
+              setSelectedDrawingId(null);
+              onChangeInteractionMode?.('EDIT');
+            }}
+            onClose={() => setShowPatternMenu(false)}
+          />
+        )}
+
         {/* Main Chart Canvas: TradingView Lightweight Charts HTML5 Engine + Interactive Elliott Overlay */}
         {(() => {
           const svgPassThrough =
@@ -3365,6 +3646,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             drawingTool === 'SELECT' &&
             interactionMode === 'EDIT' &&
             draggingVertexIndex === null &&
+            draggingDrawingPoint === null &&
             !draggingBottom &&
             !draggingTmvEdge;
 
@@ -3379,6 +3661,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             draggingTmvEdge ||
             isPanning ||
             draggingVertexIndex !== null ||
+            draggingDrawingPoint !== null ||
             draggingBottom ||
             drawingTool !== 'SELECT' ||
             interactionMode !== 'EDIT'
@@ -3387,7 +3670,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           }${
             draggingTmvEdge
               ? 'cursor-ew-resize'
-              : isPanning || draggingVertexIndex !== null || draggingBottom
+              : isPanning || draggingVertexIndex !== null || draggingDrawingPoint !== null || draggingBottom
               ? 'cursor-grabbing'
               : drawingTool !== 'SELECT' ||
                 interactionMode === 'ADD_VERTEX' ||
@@ -3418,7 +3701,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               showRSI={showRSI}
               showMACD={showMACD}
               theme={chartTheme}
-              lockNavigation={drawingTool !== 'SELECT' || interactionMode !== 'EDIT' || draggingVertexIndex !== null || draggingBottom || draggingTmvEdge}
+              lockNavigation={
+                drawingTool !== 'SELECT' ||
+                interactionMode !== 'EDIT' ||
+                draggingVertexIndex !== null ||
+                draggingDrawingPoint !== null ||
+                draggingBottom ||
+                draggingTmvEdge
+              }
               onViewportChange={() => setTvSyncTick(t => t + 1)}
               onEngineAvailabilityChange={available => {
                 setTvEngineAvailable(available);
@@ -5996,7 +6286,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 return null;
               })}
 
-              {pendingDrawPoints.length > 0 && (
+              {pendingDrawPoints.length > 0 && !isPatternDrawingTool(drawingTool) && (
                 <g pointerEvents="none">
                   {pendingDrawPoints.map((pt, idx) => (
                     <circle
@@ -6031,6 +6321,52 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   )}
                 </g>
               )}
+
+              {/* TradingView Harmonic/Classic Patterns, Elliott Wave Drawings & Live Rubber-Band Cursor Preview */}
+              <TradingViewPatternSvgLayer
+                drawings={drawings}
+                selectedDrawingId={selectedDrawingId}
+                drawingTool={drawingTool}
+                pendingDrawPoints={pendingDrawPoints}
+                drawColor={drawColor}
+                lockDrawings={lockDrawings}
+                mousePos={mousePos}
+                isScenarioScratchOrAdd={interactionMode === 'DRAW_SCRATCH' || interactionMode === 'ADD_VERTEX'}
+                scenarioVertices={activeScenario.vertices}
+                nextScenarioLabel={(() => {
+                  const activeTpl =
+                    SCRATCH_SCENARIO_TEMPLATES.find(t => t.id === scratchTemplateId) ||
+                    SCRATCH_SCENARIO_TEMPLATES[0];
+                  const idx = activeScenario.vertices.length;
+                  const lbls = activeTpl.displayLabels || activeTpl.labels;
+                  return lbls[idx] || `W${idx}`;
+                })()}
+                scenarioColor={scenarioColor}
+                snapToCandleExtreme={snapToCandleExtreme}
+                candles={candles}
+                width={width}
+                height={height}
+                padding={padding}
+                bottomReserved={bottomReserved}
+                scaleMode={scaleMode}
+                percentBaseline={percentBaseline}
+                isCompactChart={isCompactChart}
+                getX={getX}
+                getY={getY}
+                getIndexAndPriceFromCoords={getIndexAndPriceFromCoords}
+                onSelectDrawing={id => setSelectedDrawingId(id)}
+                onStartDragDrawingPoint={(drawingId, pointIndex, ev) => {
+                  const ptClient =
+                    'touches' in ev && ev.touches.length > 0
+                      ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY }
+                      : { x: (ev as React.MouseEvent).clientX, y: (ev as React.MouseEvent).clientY };
+                  dragStartPosRef.current = ptClient;
+                  dragMovedRef.current = false;
+                  setDragMoved(false);
+                  setDraggingDrawingPoint({ drawingId, pointIndex });
+                  setSelectedDrawingId(drawingId);
+                }}
+              />
             </g>
           )}
 
@@ -6695,10 +7031,90 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
-        {/* Active Mode Instruction Strip (Shown ONLY during active drawing, point-adding, bottom-picking, or post-edit validation to keep canvas uncluttered) */}
+        {/* TradingView-Style Guided Custom Scenario & Pattern Draw HUD */}
+        <CustomScenarioDrawHud
+          mode={
+            isPatternDrawingTool(drawingTool)
+              ? 'PATTERN_TOOL'
+              : interactionMode === 'DRAW_SCRATCH'
+              ? 'DRAW_SCRATCH'
+              : interactionMode === 'ADD_VERTEX'
+              ? 'ADD_VERTEX'
+              : 'NONE'
+          }
+          activeScenario={activeScenario}
+          activeTemplateId={scratchTemplateId}
+          onSelectTemplate={tplId => {
+            setScratchTemplateId(tplId);
+            const tpl = SCRATCH_SCENARIO_TEMPLATES.find(t => t.id === tplId);
+            if (!tpl) return;
+            if (tpl.patternType !== activeScenario.patternType) {
+              onPatternChange(tpl.patternType);
+            }
+            if (activeScenario.vertices.length > 0 && !activeScenario.isLocked) {
+              const relabeled = activeScenario.vertices.map((v, i) => ({
+                ...v,
+                label: tpl.labels[i] || `W${i}`
+              }));
+              onUpdateVertices(relabeled);
+            }
+          }}
+          onChangeDirection={onDirectionChange}
+          onUndoScenarioPoint={() => {
+            if (activeScenario.isLocked || activeScenario.vertices.length === 0) return;
+            onUpdateVertices(activeScenario.vertices.slice(0, -1));
+          }}
+          onFinishAndValidate={!hideToolbarLockAndReset ? evaluateCurrentCount : undefined}
+          onCancelScenarioDraw={() => onChangeInteractionMode?.('EDIT')}
+          snapToCandleExtreme={snapToCandleExtreme}
+          onToggleSnap={() => setSnapToCandleExtreme(v => !v)}
+          drawingTool={drawingTool}
+          pendingDrawPoints={pendingDrawPoints}
+          stayInDrawMode={stayInDrawMode}
+          onToggleStayInDrawMode={() => setStayInDrawMode(v => !v)}
+          onUndoPendingDrawPoint={() => setPendingDrawPoints(prev => prev.slice(0, -1))}
+          onCancelDrawingTool={() => {
+            setPendingDrawPoints([]);
+            setDrawingTool('SELECT');
+          }}
+          selectedDrawing={drawings.find(d => d.id === selectedDrawingId) || null}
+          onRecolorSelectedDrawing={color => {
+            if (!selectedDrawingId) return;
+            setDrawings(prev =>
+              prev.map(d => (d.id === selectedDrawingId ? { ...d, color } : d))
+            );
+          }}
+          onDeleteSelectedDrawing={() => {
+            if (!selectedDrawingId) return;
+            setDrawings(prev => prev.filter(d => d.id !== selectedDrawingId));
+            setSelectedDrawingId(null);
+          }}
+          onConvertSelectedElliottToScenario={
+            onCreateCustomScenarioWithPattern
+              ? () => {
+                  const sel = drawings.find(d => d.id === selectedDrawingId);
+                  if (!sel) return;
+                  const meta = getPatternToolMeta(sel.kind);
+                  if (!meta || meta.group !== 'ELLIOTT' || !meta.scenarioPattern) return;
+                  const verts = convertDrawingToScenarioVertices(sel.points, meta.pointLabels, candles);
+                  onCreateCustomScenarioWithPattern(meta.scenarioPattern, verts, meta.nameFa);
+                  setDrawings(prev => prev.filter(d => d.id !== sel.id));
+                  setSelectedDrawingId(null);
+                }
+              : undefined
+          }
+          onClearSelectedDrawing={() => setSelectedDrawingId(null)}
+        />
+
+        {/* Active Mode Instruction Strip (Shown only for PICK_BOTTOM, non-pattern tools, or post-edit prompt) */}
         {(() => {
+          const isHudHandling =
+            interactionMode === 'DRAW_SCRATCH' ||
+            interactionMode === 'ADD_VERTEX' ||
+            isPatternDrawingTool(drawingTool);
           const isActiveEditAction =
-            interactionMode !== 'EDIT' || drawingTool !== 'SELECT' || (!hideToolbarLockAndReset && isUserModifiedCount);
+            !isHudHandling &&
+            (interactionMode !== 'EDIT' || drawingTool !== 'SELECT' || (!hideToolbarLockAndReset && isUserModifiedCount));
           if (!isActiveEditAction) return null;
           return (
         <div
@@ -6708,62 +7124,6 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             <>
               <Crosshair className="w-3.5 h-3.5 text-amber-400" />
               <span>انتخاب کندل شروع: روی هر کندل کلیک کنید تا خط افقی کف مطلق و خط عمودی کندل شروع هم‌زمان تنظیم شوند.</span>
-            </>
-          ) : interactionMode === 'ADD_VERTEX' ? (
-            <>
-              <Plus className="w-3.5 h-3.5 text-cyan-400" />
-              <span>حالت افزودن نقطه: روی هر کندل در نمودار کلیک کنید تا پیوت جدید درج شود.</span>
-              {!hideToolbarLockAndReset && (
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    evaluateCurrentCount();
-                  }}
-                  className="mr-1.5 flex items-center gap-1 px-2.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10.5px] font-bold transition-colors"
-                >
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>اتمام و ارزیابی قوانین</span>
-                </button>
-              )}
-              {onChangeInteractionMode && (
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    onChangeInteractionMode('EDIT');
-                  }}
-                  className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-[10px]"
-                >
-                  اتمام
-                </button>
-              )}
-            </>
-          ) : interactionMode === 'DRAW_SCRATCH' ? (
-            <>
-              <PenTool className="w-3.5 h-3.5 text-emerald-400" />
-              <span>حالت ترسیم از صفر: به ترتیب روی نقاط پیوت کلیک کنید ({activeScenario.vertices.length} نقطه ثبت شده).</span>
-              {!hideToolbarLockAndReset && activeScenario.vertices.length >= 2 && (
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    evaluateCurrentCount();
-                  }}
-                  className="mr-1.5 flex items-center gap-1 px-2.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10.5px] font-bold transition-colors"
-                >
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>پایان و ارزیابی قوانین</span>
-                </button>
-              )}
-              {onChangeInteractionMode && (
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    onChangeInteractionMode('EDIT');
-                  }}
-                  className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-[10px] font-medium"
-                >
-                  انصراف/ویرایش
-                </button>
-              )}
             </>
           ) : drawingTool !== 'SELECT' ? (
             <>

@@ -12,6 +12,7 @@ import {
   Candle,
   WaveVertex,
   WaveScenario,
+  WaveDirection,
   PatternFamily,
   FractalNode,
   DrillDownContext,
@@ -1410,6 +1411,207 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setInteractionMode('DRAW_SCRATCH');
   };
 
+  const handleDirectionChange = (newDirection: WaveDirection) => {
+    const targetId = activeScenarioForChart.id;
+    if (step === 2 || (step === 3 && !currentDrill)) {
+      let editedMacro: WaveScenario | null = null;
+      const nextMacro = macroScenarios.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const val = RulesEngine.validateStructure(sc.patternType, sc.vertices, newDirection, 'ROOT', '', highestTfCandles);
+        editedMacro = {
+          ...sc,
+          direction: newDirection,
+          validityScore: val.validityScore,
+          idealnessScore: val.idealnessScore,
+          confidenceScore: val.confidenceScore,
+          invalidationPrice: val.invalidationPrice,
+          targets: val.targets,
+          rulesResults: val.rules,
+          source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+        };
+        return editedMacro;
+      });
+      setMacroScenarios(nextMacro);
+
+      if (step === 3 && editedMacro) {
+        const scObj: WaveScenario = editedMacro;
+        const hardValid = scObj.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+        const topDown = syncFractalHierarchyTopDown({
+          assetId: asset.id,
+          parentScenario: scObj,
+          parentNodeKeyOrId: `node_${scObj.id}`,
+          subScenariosByKey,
+          fractalTreeNodes: fractalTreeNodes.map(n =>
+            n.scenarioId === scObj.id ? { ...n, validityScore: scObj.validityScore, isValid: hardValid } : n
+          )
+        });
+        setSubScenariosByKey(topDown.subScenariosByKey);
+        if (topDown.fractalTreeNodes) setFractalTreeNodes(topDown.fractalTreeNodes);
+      }
+    } else if (step === 3 && currentDrill) {
+      const list = subScenariosByKey[currentDrillKey] || [];
+      let editedChild: WaveScenario | null = null;
+      const updatedList: WaveScenario[] = list.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const val = RulesEngine.validateStructure(
+          sc.patternType,
+          sc.vertices,
+          newDirection,
+          currentDrill.role,
+          currentDrill.waveLabel,
+          activeChartCandles
+        );
+        editedChild = {
+          ...sc,
+          direction: newDirection,
+          validityScore: val.validityScore,
+          idealnessScore: val.idealnessScore,
+          confidenceScore: val.confidenceScore,
+          invalidationPrice: val.invalidationPrice,
+          targets: val.targets,
+          rulesResults: val.rules,
+          source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+        };
+        return editedChild;
+      });
+      const baseSubMap = { ...subScenariosByKey, [currentDrillKey]: updatedList };
+      if (editedChild) {
+        const synced = syncFractalHierarchyBottomUp({
+          assetId: asset.id,
+          highestTimeframe: confirmedHighestTF,
+          highestCandles: highestTfCandles,
+          drillStack,
+          editedScenario: editedChild,
+          subScenariosByKey: baseSubMap,
+          macroScenarios,
+          fractalTreeNodes
+        });
+        setMacroScenarios(synced.macroScenarios);
+        setSubScenariosByKey(synced.subScenariosByKey);
+        setDrillStack(synced.drillStack);
+        if (synced.fractalTreeNodes) setFractalTreeNodes(synced.fractalTreeNodes);
+        const activeDrill = synced.drillStack[synced.drillStack.length - 1] || currentDrill;
+        syncChildrenInTree(activeDrill.nodeId, updatedList, activeDrill, synced.drillStack);
+      } else {
+        setSubScenariosByKey(baseSubMap);
+      }
+    }
+  };
+
+  const handleCreateCustomScenarioWithPattern = (
+    pattern: PatternFamily,
+    vertices: WaveVertex[],
+    customName?: string
+  ) => {
+    if (step < 2) return;
+    const tf = step === 2 || !currentDrill ? confirmedHighestTF : currentDrill.targetTimeframe;
+    const deg = getDegreeForTimeframe(tf);
+    const parentRole = currentDrill?.role || 'ROOT';
+    const safePattern: PatternFamily =
+      currentDrill && !isPatternAllowedForRole(pattern, parentRole)
+        ? parentRole === 'CORRECTIVE'
+          ? 'ZIGZAG'
+          : 'IDEAL_CYCLE'
+        : pattern;
+    const inferDir: WaveDirection =
+      vertices.length >= 2
+        ? vertices[1].price >= vertices[0].price
+          ? 'BULLISH'
+          : 'BEARISH'
+        : currentDrill?.direction || 'BULLISH';
+
+    const count = step === 2 || !currentDrill ? macroScenarios.length : activeSubScenarios.length;
+    const color = SCENARIO_COLORS[count % SCENARIO_COLORS.length];
+    const newId = `sc_tv_${Date.now()}`;
+
+    let finalVerts = vertices;
+    if (step === 3 && currentDrill && vertices.length > 0) {
+      const bounds = resolveWindowCandleBounds(
+        activeChartCandles,
+        currentDrill.startTimestamp,
+        currentDrill.endTimestamp
+      );
+      finalVerts = alignSubwaveToParentInterval(vertices, bounds.startIdx, bounds.endIdx, activeChartCandles);
+    }
+
+    const val = RulesEngine.validateStructure(
+      safePattern,
+      finalVerts,
+      inferDir,
+      parentRole,
+      currentDrill?.waveLabel || '',
+      activeChartCandles
+    );
+
+    const newSc: WaveScenario = RulesEngine.withScenarioValidationMetadata(
+      {
+        id: newId,
+        name: customName ? `${customName} (${count + 1})` : `سناریوی دستی ${count + 1}`,
+        color,
+        isPrimary: false,
+        isLocked: false,
+        isSelectedForTree: true,
+        patternType: safePattern,
+        degree: deg,
+        direction: inferDir,
+        vertices: finalVerts,
+        currentWave: finalVerts.length >= 2 ? 'الگوی ترسیم‌شده' : 'ترسیم دستی کاربر',
+        completionPercentage: finalVerts.length >= 2 ? 75 : 0,
+        validityScore: val.validityScore,
+        idealnessScore: val.idealnessScore,
+        confidenceScore: val.confidenceScore,
+        invalidationPrice: val.invalidationPrice,
+        targets: val.targets,
+        rulesResults: val.rules,
+        source: 'MANUAL_DRAW',
+        timeframe: tf,
+        parentNodeId: currentDrill?.nodeId,
+        parentLegLabel: currentDrill?.waveLabel
+      },
+      val,
+      activeChartCandles
+    );
+
+    if (step === 2 || !currentDrill) {
+      setMacroScenarios(prev => [newSc, ...prev]);
+      setActiveMacroId(newId);
+      if (step === 3) {
+        const newNodeId = `node_${newId}`;
+        const hardValid = newSc.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+        setFractalTreeNodes(prev => [
+          {
+            id: newNodeId,
+            scenarioId: newId,
+            scenarioName: newSc.name,
+            color: newSc.color,
+            timeframe: tf,
+            degree: deg,
+            patternType: newSc.patternType,
+            waveLabel: 'ساختار کلان دستی',
+            role: 'ROOT',
+            startTimestamp: finalVerts[0]?.timestamp ?? highestTfCandles[0]?.timestamp ?? 0,
+            endTimestamp: finalVerts[finalVerts.length - 1]?.timestamp ?? highestTfCandles[highestTfCandles.length - 1]?.timestamp ?? 0,
+            startPrice: finalVerts[0]?.price ?? 0,
+            endPrice: finalVerts[finalVerts.length - 1]?.price ?? 0,
+            vertices: finalVerts,
+            validityScore: newSc.validityScore,
+            isValid: hardValid,
+            children: []
+          },
+          ...prev
+        ]);
+        setActiveRootNodeId(newNodeId);
+      }
+    } else if (step === 3 && currentDrill) {
+      setSubScenariosByKey(prev => ({
+        ...prev,
+        [currentDrillKey]: [newSc, ...(prev[currentDrillKey] || [])]
+      }));
+      setActiveSubIdByKey(prev => ({ ...prev, [currentDrillKey]: newId }));
+    }
+    setInteractionMode(finalVerts.length === 0 ? 'DRAW_SCRATCH' : 'EDIT');
+  };
+
   const handleToggleOverlay = (id: string) => {
     setOverlayIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
@@ -1651,6 +1853,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             overlayScenarios={overlayScenariosForChart}
             onUpdateVertices={handleUpdateVertices}
             onPatternChange={handlePatternChange}
+            onDirectionChange={step >= 2 ? handleDirectionChange : undefined}
             onToggleLock={() => {
               if (step === 2) {
                 setMacroScenarios(prev =>
@@ -1680,6 +1883,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                 : undefined
             }
             onStartScratchDraw={step >= 2 ? handleCreateScratchScenario : undefined}
+            onCreateCustomScenarioWithPattern={step >= 2 ? handleCreateCustomScenarioWithPattern : undefined}
             parentWindowHighlight={parentWindowHighlight}
             hideToolbarLockAndReset={step === 1}
             lowestValidTimeframe={confirmedLowestTF}

@@ -11,6 +11,7 @@ import {
   WaveVertex,
   PatternFamily,
   WaveDegree,
+  WaveDirection,
   WaveRole,
   Candle,
   DrillDownContext,
@@ -1300,6 +1301,155 @@ export default function App() {
     if (scratch) setStudioInteractionMode('DRAW_SCRATCH');
   };
 
+  const handleDirectionChange = (newDirection: WaveDirection) => {
+    const targetId = effectiveActiveScenario.id;
+    if (currentStudioDrill) {
+      const list = studioSubScenariosByKey[currentStudioDrill.key] || [];
+      let editedChild: WaveScenario | null = null;
+      const updatedList = list.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const val = RulesEngine.validateStructure(
+          sc.patternType,
+          sc.vertices,
+          newDirection,
+          currentStudioDrill.role,
+          currentStudioDrill.waveLabel,
+          effectiveCandles
+        );
+        editedChild = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            direction: newDirection,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          effectiveCandles
+        );
+        return editedChild;
+      });
+      if (editedChild) {
+        applyStudioBottomUpSync(editedChild, updatedList);
+      } else {
+        setStudioSubScenariosByKey(prev => ({ ...prev, [currentStudioDrill.key]: updatedList }));
+      }
+      return;
+    }
+
+    let editedRoot: WaveScenario | null = null;
+    const nextRoots = scenarios.map(sc => {
+      if (sc.id !== targetId) return sc;
+      const val = RulesEngine.validateStructure(sc.patternType, sc.vertices, newDirection, 'ROOT', '', candles);
+      editedRoot = RulesEngine.withScenarioValidationMetadata(
+        {
+          ...sc,
+          direction: newDirection,
+          validityScore: val.validityScore,
+          idealnessScore: val.idealnessScore,
+          confidenceScore: val.confidenceScore,
+          invalidationPrice: val.invalidationPrice,
+          targets: val.targets,
+          rulesResults: val.rules,
+          source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+        },
+        val,
+        candles
+      );
+      return editedRoot;
+    });
+    setScenarios(nextRoots);
+    if (editedRoot) {
+      const topDown = syncFractalHierarchyTopDown({
+        assetId: selectedAssetId,
+        parentScenario: editedRoot,
+        parentNodeKeyOrId: 'ROOT',
+        subScenariosByKey: studioSubScenariosByKey
+      });
+      setStudioSubScenariosByKey(topDown.subScenariosByKey);
+    }
+  };
+
+  const handleCreateCustomScenarioWithPattern = (
+    pattern: PatternFamily,
+    vertices: WaveVertex[],
+    customName?: string
+  ) => {
+    if (pattern === 'COMPLEX_COMBINATION' && vertices.length >= 3) {
+      const check = RulesEngine.validateScenarioCreation(
+        { patternType: pattern, vertices },
+        effectiveCandles
+      );
+      if (!check.allowed) {
+        setScenarioCreationError(check.reasonFa);
+        return;
+      }
+    }
+    setScenarioCreationError(null);
+    const parentRole = currentStudioDrill?.role || 'ROOT';
+    const safePattern: PatternFamily =
+      currentStudioDrill && !isPatternAllowedForRole(pattern, parentRole)
+        ? parentRole === 'CORRECTIVE'
+          ? 'ZIGZAG'
+          : 'IDEAL_CYCLE'
+        : pattern;
+    const inferDir: WaveDirection =
+      vertices.length >= 2
+        ? vertices[1].price >= vertices[0].price
+          ? 'BULLISH'
+          : 'BEARISH'
+        : currentStudioDrill?.direction || effectiveActiveScenario.direction || 'BULLISH';
+    const newId = `sc_tv_${Date.now()}`;
+    const val = currentStudioDrill
+      ? RulesEngine.validateStructure(
+          safePattern,
+          vertices,
+          inferDir,
+          parentRole,
+          currentStudioDrill.waveLabel,
+          effectiveCandles
+        )
+      : RulesEngine.validateStructure(safePattern, vertices, inferDir, 'ROOT', '', effectiveCandles);
+    const baseSc: WaveScenario = {
+      id: newId,
+      name: customName
+        ? `${customName} (${effectiveScenarios.length + 1})`
+        : `سناریوی دستی ${effectiveScenarios.length + 1}`,
+      color: SCENARIO_COLORS[effectiveScenarios.length % SCENARIO_COLORS.length],
+      isPrimary: false,
+      isLocked: false,
+      isSelectedForTree: true,
+      patternType: safePattern,
+      degree: getDegreeForTimeframe(effectiveTimeframe),
+      direction: inferDir,
+      vertices,
+      currentWave: vertices.length >= 2 ? 'الگوی ترسیم‌شده' : 'ترسیم نقطه به نقطه',
+      completionPercentage: vertices.length >= 2 ? 75 : 15,
+      validityScore: val.validityScore,
+      idealnessScore: val.idealnessScore,
+      confidenceScore: val.confidenceScore,
+      invalidationPrice: val.invalidationPrice,
+      targets: val.targets,
+      rulesResults: val.rules,
+      source: 'MANUAL_DRAW',
+      timeframe: effectiveTimeframe,
+      parentNodeId: currentStudioDrill?.parentScenarioId,
+      parentLegLabel: currentStudioDrill?.waveLabel
+    };
+    const finalSc = RulesEngine.withScenarioValidationMetadata(baseSc, val, effectiveCandles);
+    updateEffectiveScenarios(prev => [...prev, finalSc]);
+    if (currentStudioDrill) {
+      setStudioActiveSubIdByKey(prev => ({ ...prev, [currentStudioDrill.key]: newId }));
+    } else {
+      setActiveScenarioId(newId);
+    }
+    setStudioInteractionMode(vertices.length === 0 ? 'DRAW_SCRATCH' : 'EDIT');
+  };
+
   return (
     <div
       className="min-h-dvh md:h-dvh w-full bg-[#070b14] text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
@@ -1516,6 +1666,7 @@ export default function App() {
                 overlayScenarios={effectiveScenarios.filter(s => studioOverlayIds.includes(s.id) && s.id !== effectiveActiveScenario.id)}
                 onUpdateVertices={handleUpdateVertices}
                 onPatternChange={handlePatternChange}
+                onDirectionChange={handleDirectionChange}
                 onToggleLock={() => handleToggleLock()}
                 onResetToAI={handleReset}
                 timeframe={effectiveTimeframe}
@@ -1523,6 +1674,7 @@ export default function App() {
                 interactionMode={studioInteractionMode}
                 onChangeInteractionMode={setStudioInteractionMode}
                 onStartScratchDraw={() => handleNewScenario(true)}
+                onCreateCustomScenarioWithPattern={handleCreateCustomScenarioWithPattern}
                 lowestValidTimeframe={boundaryReport.lowestValidTF}
                 validTimeframes={boundaryReport.recommendedTFs}
                 onDoubleClickWaveLeg={handleStudioDoubleClickWaveLeg}

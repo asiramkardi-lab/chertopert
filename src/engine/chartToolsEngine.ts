@@ -17,6 +17,19 @@ export type ChartStyleType =
 
 export type PriceScaleMode = 'LINEAR' | 'LOG' | 'PERCENT';
 
+export type PatternDrawingToolKind =
+  | 'XABCD'
+  | 'CYPHER'
+  | 'HEAD_AND_SHOULDERS'
+  | 'ABCD'
+  | 'TRIANGLE_PATTERN'
+  | 'THREE_DRIVES'
+  | 'ELLIOTT_IMPULSE'
+  | 'ELLIOTT_CORRECTION'
+  | 'ELLIOTT_TRIANGLE'
+  | 'ELLIOTT_DOUBLE_COMBO'
+  | 'ELLIOTT_TRIPLE_COMBO';
+
 export type DrawingToolKind =
   | 'SELECT'
   | 'TRENDLINE'
@@ -32,7 +45,8 @@ export type DrawingToolKind =
   | 'SHORT_POSITION'
   | 'MEASURE'
   | 'BRUSH'
-  | 'TEXT';
+  | 'TEXT'
+  | PatternDrawingToolKind;
 
 export interface DrawingPoint {
   candleIndex: number;
