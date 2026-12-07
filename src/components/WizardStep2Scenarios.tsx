@@ -25,6 +25,7 @@ import { ScenarioQuickToolsBar } from './ScenarioQuickToolsBar';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
+import { RealtimeScenarioAuditDeck } from './RealtimeScenarioAuditDeck';
 import {
   Eye,
   EyeOff,
@@ -49,8 +50,18 @@ import {
   Lock,
   Unlock,
   TrendingUp,
-  TrendingDown
+  TrendingDown,
+  Layers
 } from 'lucide-react';
+
+const WIZARD2_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: string }> = [
+  { key: 'prz', label: 'PRZ' },
+  { key: 'tmv', label: 'TMV' },
+  { key: 'fibLayers', label: 'فیبو' },
+  { key: 'targets', label: 'اهداف' },
+  { key: 'expectedPath', label: 'مسیر' },
+  { key: 'patternGuides', label: 'الگو' }
+];
 
 interface WizardStep2ScenariosProps {
   highestTF: string;
@@ -132,6 +143,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   const [onlyPinnedFilter, setOnlyPinnedFilter] = useState<boolean>(false);
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
   const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
+  const [expandedLayersById, setExpandedLayersById] = useState<Record<string, boolean>>({});
   const activeScenario = scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
   const reportScenario = reportScenarioId
     ? scenarios.find(s => s.id === reportScenarioId) || activeScenario
@@ -387,6 +399,9 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
             candles={candles}
             parentRole="ROOT"
             timeframe={highestTF}
+            overlayFlagsByScenarioId={overlayFlagsByScenarioId}
+            onToggleScenarioOverlay={onToggleScenarioOverlay}
+            onResetScenarioOverlays={onResetScenarioOverlays}
           />
         )}
 
@@ -798,6 +813,30 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                             <span>گزارش</span>
                           </button>
 
+                          {onToggleScenarioOverlay && (() => {
+                            const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                            const activeLayerCount = WIZARD2_LAYER_ITEMS.filter(item => scFlags[item.key]).length;
+                            const isLayersOpen = Boolean(expandedLayersById[sc.id]);
+                            return (
+                              <button
+                                type="button"
+                                data-testid={`wizard2-layers-toggle-${sc.id}`}
+                                onClick={() =>
+                                  setExpandedLayersById(prev => ({ ...prev, [sc.id]: !prev[sc.id] }))
+                                }
+                                title="لایه‌های تحلیلی این سناریو"
+                                className={`flex items-center gap-1 px-2 py-1 rounded-md border font-semibold transition-colors whitespace-nowrap ${
+                                  isLayersOpen || activeLayerCount > 0
+                                    ? 'bg-indigo-600/20 border-indigo-500/50 text-cyan-200'
+                                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                                }`}
+                              >
+                                <Layers className="w-3 h-3" />
+                                <span>{activeLayerCount > 0 ? `لایه‌ها (${activeLayerCount})` : 'لایه‌ها'}</span>
+                              </button>
+                            );
+                          })()}
+
                           <button
                             type="button"
                             onClick={() => onToggleKeepForTree(sc.id)}
@@ -863,6 +902,50 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                           )}
                         </div>
                       </div>
+
+                      {onToggleScenarioOverlay && expandedLayersById[sc.id] && (() => {
+                        const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                        const activeCount = WIZARD2_LAYER_ITEMS.filter(item => scFlags[item.key]).length;
+                        return (
+                          <div
+                            data-testid={`wizard2-layers-drawer-${sc.id}`}
+                            onClick={e => e.stopPropagation()}
+                            className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[10px]">
+                              <span className="text-slate-300 font-semibold">لایه‌های تحلیلی این سناریو روی چارت</span>
+                              {onResetScenarioOverlays && activeCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => onResetScenarioOverlays(sc.id)}
+                                  className="text-slate-400 hover:text-rose-300 font-semibold"
+                                >
+                                  خاموش ({activeCount})
+                                </button>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {WIZARD2_LAYER_ITEMS.map(item => {
+                                const enabled = Boolean(scFlags[item.key]);
+                                return (
+                                  <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => onToggleScenarioOverlay(item.key, sc.id)}
+                                    className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
+                                      enabled
+                                        ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                    }`}
+                                  >
+                                    {item.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {confirmDeleteId === sc.id && onDeleteScenario && scenarios.length > 1 && (
                         <div
@@ -1052,6 +1135,26 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 
         {innerTab === 'CONFIRMATION' && activeScenario && (
           <div className="space-y-2.5">
+            <RealtimeScenarioAuditDeck
+              scenarios={scenarios}
+              activeScenarioId={activeScenario.id}
+              candles={candles}
+              parentRole="ROOT"
+              timeframe={highestTF}
+              onSelectScenario={onSelectScenario}
+              onApplyPattern={(pattern, targetId) =>
+                onApplySuggestedAlternative(pattern, targetId || activeScenario.id)
+              }
+              onApplyVertices={(verts, targetId) =>
+                onUpdateVertices(verts, targetId || activeScenario.id)
+              }
+              onOpenFullReport={id => setReportScenarioId(id)}
+              onAutoValidatedScenario={(id, summary) => {
+                setValidationReportsById(prev => ({ ...prev, [id]: summary }));
+                onValidateScenario?.(id, summary);
+              }}
+            />
+
             <InlineConfirmationReportPanel
               scenario={activeScenario}
               scenarios={scenarios}

@@ -11,7 +11,9 @@ import React, { useMemo, useState } from 'react';
 import {
   Candle,
   WaveRole,
-  WaveScenario
+  WaveScenario,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import {
   PATTERN_LABELS_FA,
@@ -26,6 +28,7 @@ import {
   ClipboardCheck,
   Eye,
   EyeOff,
+  Layers,
   LayoutDashboard,
   Pin,
   TrendingDown,
@@ -46,7 +49,19 @@ interface ScenarioDashboardPanelProps {
   parentRole?: WaveRole;
   parentWaveLabel?: string;
   timeframe?: string;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
 }
+
+const DASHBOARD_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: string }> = [
+  { key: 'prz', label: 'PRZ' },
+  { key: 'tmv', label: 'TMV' },
+  { key: 'fibLayers', label: 'فیبو' },
+  { key: 'targets', label: 'اهداف' },
+  { key: 'expectedPath', label: 'مسیر' },
+  { key: 'patternGuides', label: 'الگو' }
+];
 
 type DashboardFilter = 'ALL' | 'PINNED' | 'CONFIRMED';
 
@@ -86,9 +101,13 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
   candles = [],
   parentRole = 'ROOT',
   parentWaveLabel = '',
-  timeframe = '1D'
+  timeframe = '1D',
+  overlayFlagsByScenarioId = {},
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays
 }) => {
   const [filter, setFilter] = useState<DashboardFilter>('ALL');
+  const [expandedLayersById, setExpandedLayersById] = useState<Record<string, boolean>>({});
 
   const lastClose = candles.length > 0 ? candles[candles.length - 1].close : null;
 
@@ -368,7 +387,7 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Quick Actions: Pin, Overlay Eye, Report */}
+                  {/* Quick Actions: Pin, Analytical Layers, Overlay Eye, Report */}
                   <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                     {onTogglePin && (
                       <button
@@ -385,6 +404,32 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                         <Pin className="w-3.5 h-3.5" />
                       </button>
                     )}
+
+                    {onToggleScenarioOverlay && (() => {
+                      const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                      const activeLayerCount = DASHBOARD_LAYER_ITEMS.filter(item => scFlags[item.key]).length;
+                      const isLayersOpen = Boolean(expandedLayersById[sc.id]);
+                      return (
+                        <button
+                          type="button"
+                          data-testid={`dashboard-layers-toggle-${sc.id}`}
+                          onClick={() =>
+                            setExpandedLayersById(prev => ({ ...prev, [sc.id]: !prev[sc.id] }))
+                          }
+                          title="لایه‌های تحلیلی این سناریو"
+                          className={`px-1.5 py-1.5 rounded-lg border inline-flex items-center gap-1 text-[10px] font-semibold transition-colors ${
+                            isLayersOpen || activeLayerCount > 0
+                              ? 'bg-indigo-500/20 border-indigo-500/50 text-cyan-200'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5 shrink-0" />
+                          {activeLayerCount > 0 && (
+                            <span className="font-mono tabular-nums">{activeLayerCount}</span>
+                          )}
+                        </button>
+                      );
+                    })()}
 
                     {onToggleOverlay && !isActive && (
                       <button
@@ -412,6 +457,50 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {onToggleScenarioOverlay && expandedLayersById[sc.id] && (() => {
+                  const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                  const activeCount = DASHBOARD_LAYER_ITEMS.filter(item => scFlags[item.key]).length;
+                  return (
+                    <div
+                      data-testid={`dashboard-layers-drawer-${sc.id}`}
+                      onClick={e => e.stopPropagation()}
+                      className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px]">
+                        <span className="text-slate-300 font-semibold">لایه‌های تحلیلی این سناریو</span>
+                        {onResetScenarioOverlays && activeCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onResetScenarioOverlays(sc.id)}
+                            className="text-slate-400 hover:text-rose-300 font-semibold"
+                          >
+                            خاموش ({activeCount})
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {DASHBOARD_LAYER_ITEMS.map(item => {
+                          const enabled = Boolean(scFlags[item.key]);
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => onToggleScenarioOverlay(item.key, sc.id)}
+                              className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
+                                enabled
+                                  ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Single-Level Tabular Grid: Entry / Stop-Invalidation / Exit Targets */}
                 <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-slate-800/80 text-[10.5px]">

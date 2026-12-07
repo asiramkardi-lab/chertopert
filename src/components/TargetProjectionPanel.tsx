@@ -11,7 +11,9 @@ import {
   Candle,
   DrillDownContext,
   WaveRole,
-  WaveScenario
+  WaveScenario,
+  ScenarioChartOverlayFlags,
+  DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import { PATTERN_LABELS_FA } from '../engine/rulesEngine';
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
@@ -65,7 +67,19 @@ interface TargetProjectionPanelProps {
   onToggleShowPRZ?: () => void;
   showTMV?: boolean;
   onToggleShowTMV?: () => void;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
 }
+
+const TARGET_PANEL_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: string }> = [
+  { key: 'prz', label: 'PRZ' },
+  { key: 'tmv', label: 'TMV' },
+  { key: 'fibLayers', label: 'فیبو' },
+  { key: 'targets', label: 'اهداف' },
+  { key: 'expectedPath', label: 'مسیر' },
+  { key: 'patternGuides', label: 'الگو' }
+];
 
 export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
   currentLevelScenarios,
@@ -79,9 +93,16 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
   showPRZ,
   onToggleShowPRZ,
   showTMV = true,
-  onToggleShowTMV
+  onToggleShowTMV,
+  overlayFlagsByScenarioId = {},
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays
 }) => {
   const [scope, setScope] = useState<'LEVEL' | 'TREE'>('LEVEL');
+  const activeScShortName = useMemo(() => {
+    const sc = currentLevelScenarios.find(s => s.id === activeScenarioId);
+    return sc ? sc.name.split('(')[0].trim() : 'سناریوی فعال';
+  }, [currentLevelScenarios, activeScenarioId]);
 
   const itemsToRender = useMemo(() => {
     if (scope === 'TREE' && allBranchItems.length > 0) {
@@ -125,11 +146,12 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
           </span>
         </div>
 
-        {/* Independent Horizontal PRZ & Horizontal TMV Switches */}
+        {/* Independent Horizontal PRZ & Horizontal TMV Switches for Active Scenario */}
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={onToggleShowPRZ}
+            title={`تغییر نمایش PRZ برای ${activeScShortName}`}
             className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg border text-[10.5px] font-semibold transition-colors ${
               showPRZ
                 ? 'bg-amber-500/15 border-amber-500/45 text-amber-200'
@@ -138,7 +160,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
           >
             <span className="flex items-center gap-1 min-w-0 truncate">
               {showPRZ ? <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
-              <span className="truncate">PRZ افقی</span>
+              <span className="truncate">PRZ ({activeScShortName})</span>
             </span>
             <span className="font-mono text-[9.5px] shrink-0">{showPRZ ? 'نمایش' : 'مخفی'}</span>
           </button>
@@ -146,6 +168,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
           <button
             type="button"
             onClick={onToggleShowTMV}
+            title={`تغییر نمایش TMV برای ${activeScShortName}`}
             className={`flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg border text-[10.5px] font-semibold transition-colors ${
               showTMV
                 ? 'bg-sky-500/15 border-sky-500/45 text-sky-200'
@@ -154,7 +177,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
           >
             <span className="flex items-center gap-1 min-w-0 truncate">
               {showTMV ? <Eye className="w-3.5 h-3.5 text-sky-400 shrink-0" /> : <EyeOff className="w-3.5 h-3.5 shrink-0" />}
-              <span className="truncate">TMV افقی</span>
+              <span className="truncate">TMV ({activeScShortName})</span>
             </span>
             <span className="font-mono text-[9.5px] shrink-0">{showTMV ? 'نمایش' : 'مخفی'}</span>
           </button>
@@ -255,6 +278,12 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
             scenario.patternType === 'ZIGZAG'
               ? PatternEngines.analyzeZigzag(scenario, item.candlesForBranch)
               : null;
+          const scFlags: ScenarioChartOverlayFlags =
+            overlayFlagsByScenarioId[scenario.id] ??
+            (item.isActiveOnChart
+              ? { ...DEFAULT_SCENARIO_OVERLAY_FLAGS, prz: showPRZ, tmv: showTMV }
+              : DEFAULT_SCENARIO_OVERLAY_FLAGS);
+          const scActiveLayerCount = TARGET_PANEL_LAYER_ITEMS.filter(l => scFlags[l.key]).length;
 
           return (
             <div
@@ -371,12 +400,55 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                 </div>
               )}
 
+              {/* Per-Scenario Independent Chart Overlay Controls */}
+              {onToggleScenarioOverlay && (
+                <div
+                  onClick={e => e.stopPropagation()}
+                  className="p-2 rounded-lg bg-slate-950/85 border border-slate-800/90 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                    <span className="text-slate-300 font-semibold flex items-center gap-1">
+                      <Layers className="w-3 h-3 text-cyan-400 shrink-0" />
+                      <span>لایه‌های تحلیلی این سناریو روی چارت</span>
+                    </span>
+                    {onResetScenarioOverlays && scActiveLayerCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => onResetScenarioOverlays(scenario.id)}
+                        className="text-slate-400 hover:text-rose-300 font-semibold"
+                      >
+                        خاموش ({scActiveLayerCount})
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {TARGET_PANEL_LAYER_ITEMS.map(layerItem => {
+                      const enabled = Boolean(scFlags[layerItem.key]);
+                      return (
+                        <button
+                          key={layerItem.key}
+                          type="button"
+                          onClick={() => onToggleScenarioOverlay(layerItem.key, scenario.id)}
+                          className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
+                            enabled
+                              ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {layerItem.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Horizontal PRZ & Horizontal TMV Summary Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {/* Horizontal PRZ Box */}
                 <div
                   className={`p-2.5 rounded-lg border space-y-1.5 ${
-                    showPRZ
+                    scFlags.prz
                       ? 'bg-amber-950/20 border-amber-500/35'
                       : 'bg-slate-950/60 border-slate-800/80 opacity-75'
                   }`}
@@ -386,7 +458,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                     <span className="font-mono text-[9.5px] text-slate-400">
                       {primaryPrz
                         ? `${primaryPrz.direction === 'BULLISH' ? '↑ حمایت' : '↓ مقاومت'} · ${primaryPrz.confidence}%`
-                        : showPRZ
+                        : scFlags.prz
                         ? 'فعال'
                         : 'مخفی'}
                     </span>
@@ -426,7 +498,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                 {/* Horizontal TMV Box */}
                 <div
                   className={`p-2.5 rounded-lg border space-y-1 ${
-                    showTMV
+                    scFlags.tmv
                       ? 'bg-sky-950/20 border-sky-500/35'
                       : 'bg-slate-950/60 border-slate-800/80 opacity-75'
                   }`}
@@ -434,7 +506,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   <div className="flex items-center justify-between text-[10.5px]">
                     <span className="font-bold text-sky-300">ناحیه افقی هدف حرکت TMV</span>
                     <span className="font-mono text-[9.5px] text-slate-400">
-                      {showTMV ? 'فعال' : 'مخفی'}
+                      {scFlags.tmv ? 'فعال' : 'مخفی'}
                     </span>
                   </div>
                   {primaryTmv ? (

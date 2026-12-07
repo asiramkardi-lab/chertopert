@@ -38,6 +38,7 @@ import { ScenarioQuickToolsBar } from './ScenarioQuickToolsBar';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
+import { RealtimeScenarioAuditDeck, AuditBranchDescriptor } from './RealtimeScenarioAuditDeck';
 import {
   GitBranch,
   ChevronLeft,
@@ -70,6 +71,15 @@ import {
   Lock,
   Unlock
 } from 'lucide-react';
+
+const WIZARD3_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: string }> = [
+  { key: 'prz', label: 'PRZ' },
+  { key: 'tmv', label: 'TMV' },
+  { key: 'fibLayers', label: 'فیبو' },
+  { key: 'targets', label: 'اهداف' },
+  { key: 'expectedPath', label: 'مسیر' },
+  { key: 'patternGuides', label: 'الگو' }
+];
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
 
@@ -190,12 +200,66 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [expandedLayersById, setExpandedLayersById] = useState<Record<string, boolean>>({});
 
   const currentDrill = drillStack.length > 0 ? drillStack[drillStack.length - 1] : null;
   const levelScenariosPool = useMemo(
     () => (currentDrill ? activeSubScenarios : rootScenarios),
     [currentDrill, activeSubScenarios, rootScenarios]
   );
+  const auditTreeBranches = useMemo<AuditBranchDescriptor[]>(() => {
+    const branches: AuditBranchDescriptor[] = [];
+    const seenIds = new Set<string>();
+    const currentPoolIds = new Set(levelScenariosPool.map(s => s.id));
+
+    if (allTreeBranchItems.length > 0) {
+      for (const item of allTreeBranchItems) {
+        if (currentPoolIds.has(item.scenario.id) || seenIds.has(item.scenario.id)) continue;
+        seenIds.add(item.scenario.id);
+        branches.push({
+          scenario: item.scenario,
+          timeframe: item.timeframe,
+          parentRole: item.parentRole,
+          parentWaveLabel: item.parentWaveLabel,
+          branchLabel: item.branchPathLabel,
+          candlesOverride: item.candlesForBranch
+        });
+      }
+      return branches;
+    }
+
+    for (const rootSc of rootScenarios) {
+      if (rootSc.isDiscarded || currentPoolIds.has(rootSc.id) || seenIds.has(rootSc.id)) continue;
+      seenIds.add(rootSc.id);
+      branches.push({
+        scenario: rootSc,
+        timeframe: rootSc.timeframe,
+        parentRole: 'ROOT',
+        parentWaveLabel: '',
+        branchLabel: `سطح کلان (${rootSc.timeframe})`,
+        candlesOverride: candlesByTf?.[rootSc.timeframe] || candles
+      });
+    }
+
+    for (const list of Object.values(subScenariosByKey)) {
+      for (const subSc of list) {
+        if (subSc.isDiscarded || currentPoolIds.has(subSc.id) || seenIds.has(subSc.id)) continue;
+        seenIds.add(subSc.id);
+        branches.push({
+          scenario: subSc,
+          timeframe: subSc.timeframe,
+          parentRole: subSc.parentLegLabel ? inferWaveRole(subSc.parentLegLabel) : 'CORRECTIVE',
+          parentWaveLabel: subSc.parentLegLabel || '',
+          branchLabel: subSc.parentLegLabel
+            ? `شاخه ${subSc.parentLegLabel} (${subSc.timeframe})`
+            : `زیرشاخه (${subSc.timeframe})`,
+          candlesOverride: candlesByTf?.[subSc.timeframe] || candles
+        });
+      }
+    }
+    return branches;
+  }, [allTreeBranchItems, levelScenariosPool, rootScenarios, subScenariosByKey, candlesByTf, candles]);
+
   const subAvailablePatterns = useMemo(
     () => filterPatternsForRole(currentDrill?.role || 'ROOT'),
     [currentDrill?.role]
@@ -929,6 +993,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
             parentRole={currentDrill?.role || 'ROOT'}
             parentWaveLabel={currentDrill?.waveLabel || ''}
             timeframe={currentDrill?.targetTimeframe || activeLevelScenario.timeframe}
+            overlayFlagsByScenarioId={overlayFlagsByScenarioId}
+            onToggleScenarioOverlay={onToggleScenarioOverlay}
+            onResetScenarioOverlays={onResetScenarioOverlays}
           />
         )}
 
@@ -979,8 +1046,12 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               onApplyPattern={(pattern, scId) => onPatternChange(pattern, scId)}
               onApplyVertices={(verts, scId) => onUpdateVertices(verts, scId)}
               candles={candles}
+              candlesByTf={candlesByTf}
               testIdPrefix="wizard-tree"
               assetLabel={assetSymbol}
+              overlayFlagsByScenarioId={overlayFlagsByScenarioId}
+              onToggleScenarioOverlay={onToggleScenarioOverlay}
+              onResetScenarioOverlays={onResetScenarioOverlays}
             />
           </div>
         )}
@@ -1141,8 +1212,12 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 onApplyPattern={(pattern, scId) => onPatternChange(pattern, scId)}
                 onApplyVertices={(verts, scId) => onUpdateVertices(verts, scId)}
                 candles={candles}
+                candlesByTf={candlesByTf}
                 testIdPrefix="wizard-tree"
                 assetLabel={assetSymbol}
+                overlayFlagsByScenarioId={overlayFlagsByScenarioId}
+                onToggleScenarioOverlay={onToggleScenarioOverlay}
+                onResetScenarioOverlays={onResetScenarioOverlays}
               />
             )}
 
@@ -1338,6 +1413,30 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           <span>گزارش</span>
                         </button>
 
+                        {onToggleScenarioOverlay && (() => {
+                          const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                          const activeLayerCount = WIZARD3_LAYER_ITEMS.filter(item => scFlags[item.key]).length;
+                          const isLayersOpen = Boolean(expandedLayersById[sc.id]);
+                          return (
+                            <button
+                              type="button"
+                              data-testid={`wizard3-layers-toggle-${sc.id}`}
+                              onClick={() =>
+                                setExpandedLayersById(prev => ({ ...prev, [sc.id]: !prev[sc.id] }))
+                              }
+                              title="لایه‌های تحلیلی این زیرسناریو"
+                              className={`flex items-center gap-1 px-2 py-1 rounded-md border font-semibold transition-colors whitespace-nowrap ${
+                                isLayersOpen || activeLayerCount > 0
+                                  ? 'bg-indigo-600/20 border-indigo-500/50 text-cyan-200'
+                                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                              }`}
+                            >
+                              <Layers className="w-3 h-3" />
+                              <span>{activeLayerCount > 0 ? `لایه‌ها (${activeLayerCount})` : 'لایه‌ها'}</span>
+                            </button>
+                          );
+                        })()}
+
                         <button
                           type="button"
                           onClick={() => handleValidateScenario(sc)}
@@ -1417,6 +1516,50 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                         )}
                       </div>
                     </div>
+
+                    {onToggleScenarioOverlay && expandedLayersById[sc.id] && (() => {
+                      const scFlags = overlayFlagsByScenarioId[sc.id] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
+                      const activeCount = WIZARD3_LAYER_ITEMS.filter(item => scFlags[item.key]).length;
+                      return (
+                        <div
+                          data-testid={`wizard3-layers-drawer-${sc.id}`}
+                          onClick={e => e.stopPropagation()}
+                          className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[10px]">
+                            <span className="text-slate-300 font-semibold">لایه‌های تحلیلی این زیرسناریو</span>
+                            {onResetScenarioOverlays && activeCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => onResetScenarioOverlays(sc.id)}
+                                className="text-slate-400 hover:text-rose-300 font-semibold"
+                              >
+                                خاموش ({activeCount})
+                              </button>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {WIZARD3_LAYER_ITEMS.map(item => {
+                              const enabled = Boolean(scFlags[item.key]);
+                              return (
+                                <button
+                                  key={item.key}
+                                  type="button"
+                                  onClick={() => onToggleScenarioOverlay(item.key, sc.id)}
+                                  className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
+                                    enabled
+                                      ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                  }`}
+                                >
+                                  {item.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {confirmDeleteId === sc.id && onDeleteScenario && activeSubScenarios.length > 1 && (
                       <div
@@ -1666,6 +1809,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 onToggleShowPRZ={() => onToggleScenarioOverlay?.('prz', activeLevelScenario.id)}
                 showTMV={Boolean(scenarioOverlayFlags?.tmv)}
                 onToggleShowTMV={() => onToggleScenarioOverlay?.('tmv', activeLevelScenario.id)}
+                overlayFlagsByScenarioId={overlayFlagsByScenarioId}
+                onToggleScenarioOverlay={onToggleScenarioOverlay}
+                onResetScenarioOverlays={onResetScenarioOverlays}
               />
             ) : (
               <BahariSession1819Panel
@@ -1818,6 +1964,43 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
         {subTab === 'RULES' && (
           <div className="space-y-2.5">
+            <RealtimeScenarioAuditDeck
+              scenarios={levelScenariosPool}
+              activeScenarioId={activeLevelScenario.id}
+              candles={candles}
+              candlesByTf={candlesByTf}
+              treeBranches={auditTreeBranches}
+              parentRole={currentDrill?.role || 'ROOT'}
+              parentWaveLabel={currentDrill?.waveLabel || ''}
+              timeframe={activeLevelScenario.timeframe}
+              onSelectScenario={id => {
+                const branchMatch = allTreeBranchItems.find(b => b.scenario.id === id);
+                if (branchMatch && !levelScenariosPool.some(s => s.id === id)) {
+                  branchMatch.onActivateBranch();
+                  return;
+                }
+                if (currentDrill) {
+                  onSelectSubScenario(id);
+                } else {
+                  const matchedNode = fractalTreeNodes.find(n => n.scenarioId === id);
+                  if (matchedNode) onSelectRootNode(matchedNode.id);
+                  else onSelectRootScenario?.(id);
+                }
+              }}
+              onApplyPattern={(pattern, targetId) =>
+                onPatternChange(pattern, targetId || activeLevelScenario.id)
+              }
+              onApplyVertices={(verts, targetId) =>
+                onUpdateVertices(verts, targetId || activeLevelScenario.id)
+              }
+              onOpenFullReport={id => setReportScenarioId(id)}
+              onHighlightLeg={onHoverLeg}
+              onAutoValidatedScenario={(id, summary) => {
+                setValidationReportsById(prev => ({ ...prev, [id]: summary }));
+                onValidateScenario?.(id, summary);
+              }}
+            />
+
             <InlineConfirmationReportPanel
               scenario={activeLevelScenario}
               scenarios={levelScenariosPool}

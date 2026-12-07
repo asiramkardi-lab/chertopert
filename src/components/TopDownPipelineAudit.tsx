@@ -51,7 +51,7 @@ export const TopDownPipelineAudit: React.FC<TopDownPipelineAuditProps> = ({
   compact = false
 }) => {
   const [selectedStep, setSelectedStep] = useState<number>(0);
-  const [expanded, setExpanded] = useState<boolean>(!compact);
+  const [expanded, setExpanded] = useState<boolean>(true);
 
   const report = useMemo(
     () =>
@@ -70,6 +70,7 @@ export const TopDownPipelineAudit: React.FC<TopDownPipelineAuditProps> = ({
 
   const activeStep = report.steps.find(s => s.stepNumber === selectedStep) || report.steps[0];
   const passedCount = report.steps.filter(s => s.status === 'PASSED').length;
+  const passPct = report.steps.length > 0 ? Math.round((passedCount / report.steps.length) * 100) : 0;
 
   const statusIcon = (status: string) => {
     if (status === 'PASSED') return <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
@@ -127,13 +128,35 @@ export const TopDownPipelineAudit: React.FC<TopDownPipelineAuditProps> = ({
 
       {expanded && (
         <div className="border-t border-slate-800/90 divide-y divide-slate-800/80">
-          {/* Interactive Stepper Ribbon (Steps 0..11) */}
-          <div className="px-4 py-3 space-y-2">
+          {/* Interactive Stepper Ribbon (Steps 0..11) + Progress Bar */}
+          <div className="px-4 py-3 space-y-2.5">
             <div className="flex items-center justify-between text-[10.5px] text-slate-400">
               <span>انتخاب گام اجرایی (گام ۰ تا ۱۱)</span>
               <span className="font-mono tabular-nums text-cyan-300">
                 شروع {report.startTf} ← درجه {report.reachedDegree}/{report.maxAllowedDegree}
               </span>
+            </div>
+
+            <div className="space-y-1">
+              <div
+                className="h-1.5 rounded-full bg-slate-950 border border-slate-800/90 overflow-hidden"
+                role="progressbar"
+                aria-valuenow={passPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="درصد تکمیل گام‌های خط لوله ممیزی"
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ease-out motion-reduce:transition-none ${
+                    report.overallStatus === 'PASSED'
+                      ? 'bg-emerald-500'
+                      : report.overallStatus === 'WARNING'
+                      ? 'bg-amber-400'
+                      : 'bg-rose-500'
+                  }`}
+                  style={{ width: `${Math.max(4, Math.min(100, passPct))}%` }}
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1">
@@ -159,6 +182,7 @@ export const TopDownPipelineAudit: React.FC<TopDownPipelineAuditProps> = ({
                         : `bg-slate-950/70 hover:bg-slate-900 ${tone}`
                     }`}
                   >
+                    {statusIcon(st.status)}
                     <span>گام {st.stepNumber}</span>
                   </button>
                 );

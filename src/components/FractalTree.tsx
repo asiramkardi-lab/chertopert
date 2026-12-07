@@ -8,7 +8,14 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { Candle, PatternFamily, WaveDegree, WaveScenario, WaveVertex } from '../types/elliott';
+import {
+  Candle,
+  PatternFamily,
+  ScenarioChartOverlayFlags,
+  WaveDegree,
+  WaveScenario,
+  WaveVertex
+} from '../types/elliott';
 import { DEGREE_CONFIGS, FractalEngine } from '../engine/fractalEngine';
 import { RulesEngine, ValidationSummary } from '../engine/rulesEngine';
 import {
@@ -64,6 +71,9 @@ interface FractalTreeProps {
   liveTreeContext?: LiveStudioTreeContext;
   assetLabel?: string;
   onOpenConfirmationReport?: (scenarioId: string) => void;
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
+  onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
+  onResetScenarioOverlays?: (scenarioId?: string) => void;
 }
 
 export const FractalTree: React.FC<FractalTreeProps> = ({
@@ -76,7 +86,10 @@ export const FractalTree: React.FC<FractalTreeProps> = ({
   onPromoteDegree,
   liveTreeContext,
   assetLabel,
-  onOpenConfirmationReport
+  onOpenConfirmationReport,
+  overlayFlagsByScenarioId,
+  onToggleScenarioOverlay,
+  onResetScenarioOverlays
 }) => {
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
 
@@ -295,6 +308,10 @@ export const FractalTree: React.FC<FractalTreeProps> = ({
           liveTreeContext?.onApplyVertices?.(verts, scId);
         }}
         candles={candles}
+        candlesByTf={liveTreeContext?.candlesByTf}
+        overlayFlagsByScenarioId={overlayFlagsByScenarioId}
+        onToggleScenarioOverlay={onToggleScenarioOverlay}
+        onResetScenarioOverlays={onResetScenarioOverlays}
         testIdPrefix="tree"
         assetLabel={assetLabel}
       />

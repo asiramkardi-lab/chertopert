@@ -21,7 +21,7 @@ import {
   WaveDirection
 } from '../types/elliott';
 import { DEGREE_CONFIGS, FractalEngine, calculateProjection } from '../engine/fractalEngine';
-import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary } from '../engine/rulesEngine';
+import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary, inferWaveRole } from '../engine/rulesEngine';
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
 import { TrendStrengthIndicator, TrendSignalLevel } from '../engine/trendStrengthIndicator';
 import { guardManualVertexEdit } from '../engine/waveToleranceLayer';
@@ -169,6 +169,8 @@ interface ChartStudioProps {
   showTMV?: boolean;
   onToggleShowTMV?: () => void;
   scenarioOverlayFlags?: ScenarioChartOverlayFlags;
+  allScenarios?: WaveScenario[];
+  overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
   onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
   onResetScenarioOverlays?: (scenarioId?: string) => void;
   hideZoneControls?: boolean;
@@ -215,6 +217,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   showTMV: controlledShowTMV,
   onToggleShowTMV,
   scenarioOverlayFlags: controlledScenarioOverlays,
+  allScenarios = [],
+  overlayFlagsByScenarioId = {},
   onToggleScenarioOverlay,
   onResetScenarioOverlays,
   hideZoneControls = false,
@@ -940,6 +944,41 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     return TargetProjectionEngine.projectScenario(activeScenario, candles, parentRole, parentWaveLabel);
   }, [hideZoneControls, activeScenario, candles, parentRole, parentWaveLabel]);
 
+  // Independent per-scenario analytical layers for non-active scenarios
+  const secondaryScenarioOverlays = useMemo(() => {
+    if (hideZoneControls || candles.length === 0 || allScenarios.length === 0) return [];
+    const items: Array<{
+      scenario: WaveScenario;
+      flags: ScenarioChartOverlayFlags;
+      report: ReturnType<typeof TargetProjectionEngine.projectScenario>;
+    }> = [];
+    for (const sc of allScenarios) {
+      if (sc.id === activeScenario.id || sc.isDiscarded || sc.vertices.length < 2) continue;
+      const flags = overlayFlagsByScenarioId[sc.id];
+      if (!flags) continue;
+      if (
+        !flags.prz &&
+        !flags.tmv &&
+        !flags.fibLayers &&
+        !flags.targets &&
+        !flags.expectedPath &&
+        !flags.patternGuides
+      ) {
+        continue;
+      }
+      const resolvedRole: WaveRole =
+        parentRole !== 'ROOT'
+          ? parentRole
+          : sc.parentLegLabel
+          ? inferWaveRole(sc.parentLegLabel.split(/[←→]/).pop() || sc.parentLegLabel)
+          : 'ROOT';
+      const resolvedLabel = parentWaveLabel || sc.parentLegLabel || '';
+      const report = TargetProjectionEngine.projectScenario(sc, candles, resolvedRole, resolvedLabel);
+      items.push({ scenario: sc, flags, report });
+    }
+    return items;
+  }, [hideZoneControls, candles, allScenarios, activeScenario.id, overlayFlagsByScenarioId, parentRole, parentWaveLabel]);
+
   // RSI Divergence & Volume-Weighted Momentum per segment and vertex via TrendStrengthIndicator
   const trendStrengthReport = useMemo(() => {
     return TrendStrengthIndicator.analyzeScenario(activeScenario, candles);
@@ -1033,6 +1072,34 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         });
       });
     }
+    if (!viewRange && secondaryScenarioOverlays.length > 0) {
+      secondaryScenarioOverlays.forEach(({ flags, report }) => {
+        if (flags.prz) {
+          report.przZones.slice(0, 1).forEach(z => {
+            if (z.highPrice >= przGuardLow && z.lowPrice <= przGuardHigh) {
+              min = Math.min(min, Math.max(przGuardLow, z.lowPrice));
+              max = Math.max(max, Math.min(przGuardHigh, z.highPrice));
+            }
+          });
+        }
+        if (flags.tmv) {
+          report.tmvZones.slice(0, 1).forEach(z => {
+            if (z.highPrice >= przGuardLow && z.lowPrice <= przGuardHigh) {
+              min = Math.min(min, Math.max(przGuardLow, z.lowPrice));
+              max = Math.max(max, Math.min(przGuardHigh, z.highPrice));
+            }
+          });
+        }
+        if (flags.targets) {
+          report.targets.slice(0, 3).forEach(t => {
+            if (t.price >= guardLow && t.price <= guardHigh) {
+              if (t.price < min) min = t.price;
+              if (t.price > max) max = t.price;
+            }
+          });
+        }
+      });
+    }
     if (absoluteBottom && !viewRange) {
       if (absoluteBottom.price < min) min = absoluteBottom.price;
       if (absoluteBottom.price > max) max = absoluteBottom.price;
@@ -1069,6 +1136,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     effectiveShowTMV,
     effectiveShowFibLayers,
     projectionReport,
+    secondaryScenarioOverlays,
     absoluteBottom,
     priceZoom,
     scaleMode,
@@ -5205,6 +5273,267 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 </g>
               );
             })}
+
+          {/* Independent Analytical Layers for Non-Active Scenarios (PRZ, TMV, Fib, Targets, Expected Path, Pattern Guides) */}
+          {secondaryScenarioOverlays.length > 0 && (
+            <g data-testid="chart-secondary-scenario-layers" pointerEvents="none">
+              {secondaryScenarioOverlays.map(({ scenario: sc, flags, report }) => {
+                const plotTop = padding.top;
+                const plotBottom = height - bottomReserved;
+                const endX = width - padding.right;
+                const scColor = sc.color || '#38bdf8';
+                const scShort = sc.name.split('(')[0].trim();
+                const lastV = sc.vertices[sc.vertices.length - 1];
+                const anchorX = Math.max(
+                  padding.left + 8,
+                  Math.min(endX - 110, getX(lastV.candleIndex))
+                );
+                const bandW = Math.max(64, endX - anchorX);
+                const primaryPrz = report.przZones.find(z => z.isPrimary) || report.przZones[0];
+                const primaryTmv = report.tmvZones?.find(z => z.isPrimary) || report.tmvZones?.[0];
+
+                return (
+                  <g key={`sec-layers-${sc.id}`} opacity="0.88">
+                    {flags.prz && primaryPrz && (() => {
+                      const rawTop = getY(primaryPrz.highPrice);
+                      const rawBot = getY(primaryPrz.lowPrice);
+                      const yTop = Math.max(plotTop + 2, Math.min(plotBottom - 8, rawTop));
+                      const yBot = Math.max(yTop + 8, Math.min(plotBottom - 2, rawBot));
+                      const h = Math.max(8, yBot - yTop);
+                      return (
+                        <g>
+                          <rect
+                            x={anchorX}
+                            y={yTop}
+                            width={bandW}
+                            height={h}
+                            rx="3"
+                            fill={hexToRgba(scColor, 0.11)}
+                            stroke={scColor}
+                            strokeWidth="1.1"
+                            strokeDasharray="5 3"
+                          />
+                          {!isCompactChart && (
+                            <text
+                              x={endX - 6}
+                              y={Math.max(plotTop + 11, yTop + 11)}
+                              textAnchor="end"
+                              fill={scColor}
+                              fontSize="8.5"
+                              fontWeight="700"
+                            >
+                              {scShort} · PRZ {primaryPrz.lowPrice.toLocaleString()}–{primaryPrz.highPrice.toLocaleString()}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })()}
+
+                    {flags.tmv && primaryTmv && (() => {
+                      const rawTop = getY(primaryTmv.highPrice);
+                      const rawBot = getY(primaryTmv.lowPrice);
+                      const yTop = Math.max(plotTop + 2, Math.min(plotBottom - 8, rawTop));
+                      const yBot = Math.max(yTop + 8, Math.min(plotBottom - 2, rawBot));
+                      const idealY = Math.max(plotTop + 4, Math.min(plotBottom - 4, getY(primaryTmv.ideal100Price)));
+                      return (
+                        <g>
+                          <rect
+                            x={anchorX}
+                            y={yTop}
+                            width={bandW}
+                            height={Math.max(8, yBot - yTop)}
+                            rx="3"
+                            fill={hexToRgba(scColor, 0.08)}
+                            stroke={scColor}
+                            strokeWidth="1"
+                            strokeDasharray="6 3"
+                          />
+                          <line
+                            x1={anchorX}
+                            y1={idealY}
+                            x2={endX}
+                            y2={idealY}
+                            stroke={scColor}
+                            strokeWidth="1.35"
+                            strokeDasharray="7 3"
+                          />
+                          {!isCompactChart && (
+                            <text
+                              x={anchorX + 6}
+                              y={Math.max(plotTop + 11, idealY - 4)}
+                              fill={scColor}
+                              fontSize="8.5"
+                              fontWeight="700"
+                            >
+                              {scShort} · TMV {primaryTmv.ideal100Price.toLocaleString()}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })()}
+
+                    {flags.fibLayers &&
+                      (report.extensionLayers || [])
+                        .filter(l => l.tier === 'PRIMARY' || l.tier === 'TMV')
+                        .slice(0, 3)
+                        .map(layer => {
+                          const ly = getY(layer.price);
+                          if (ly < plotTop + 4 || ly > plotBottom - 4) return null;
+                          return (
+                            <g key={`sec-fib-${sc.id}-${layer.id}`}>
+                              <line
+                                x1={anchorX}
+                                y1={ly}
+                                x2={endX}
+                                y2={ly}
+                                stroke={scColor}
+                                strokeWidth="1"
+                                strokeDasharray="4 4"
+                                strokeOpacity="0.72"
+                              />
+                              {!isCompactChart && (
+                                <text
+                                  x={anchorX + 6}
+                                  y={Math.max(plotTop + 10, ly - 3)}
+                                  fill={scColor}
+                                  fontSize="8.5"
+                                  fontFamily="JetBrains Mono, monospace"
+                                >
+                                  {scShort} · {layer.ratioLabel} ({layer.price.toLocaleString()})
+                                </text>
+                              )}
+                            </g>
+                          );
+                        })}
+
+                    {flags.targets &&
+                      (report.targets.length ? report.targets : sc.targets).slice(0, 4).map(tgt => {
+                        const ty = getY(tgt.price);
+                        if (ty < plotTop + 4 || ty > plotBottom - 4) return null;
+                        const col = tgt.isInvalidation ? '#fb7185' : scColor;
+                        return (
+                          <g key={`sec-tgt-${sc.id}-${tgt.id}`}>
+                            <line
+                              x1={padding.left + 8}
+                              y1={ty}
+                              x2={endX}
+                              y2={ty}
+                              stroke={col}
+                              strokeWidth="1"
+                              strokeDasharray={tgt.isInvalidation ? '5 3' : '2 3'}
+                              strokeOpacity="0.72"
+                            />
+                            {!isCompactChart && (
+                              <text
+                                x={endX - 6}
+                                y={Math.max(plotTop + 10, ty - 3)}
+                                textAnchor="end"
+                                fill={col}
+                                fontSize="8.5"
+                                fontFamily="JetBrains Mono, monospace"
+                              >
+                                {scShort} · {tgt.isInvalidation ? 'ابطال' : tgt.ratioLabel} {tgt.price.toLocaleString()}
+                              </text>
+                            )}
+                          </g>
+                        );
+                      })}
+
+                    {flags.expectedPath && (() => {
+                      const prevV = sc.vertices[sc.vertices.length - 2];
+                      const nextDir =
+                        report.nextDirection || (lastV.price >= prevV.price ? 'BULLISH' : 'BEARISH');
+                      const destPrice =
+                        primaryTmv?.ideal100Price ||
+                        primaryPrz?.midPrice ||
+                        lastV.price * (nextDir === 'BULLISH' ? 1.07 : 0.93);
+                      const sx = Math.max(padding.left + 4, Math.min(endX - 40, getX(lastV.candleIndex)));
+                      const sy = Math.max(plotTop + 8, Math.min(plotBottom - 8, getY(lastV.price)));
+                      const ex = Math.min(endX - 10, sx + Math.max(60, (endX - sx) * 0.55));
+                      const ey = Math.max(plotTop + 10, Math.min(plotBottom - 10, getY(destPrice)));
+                      const midX = (sx + ex) / 2;
+                      const ctrlY = sy + (ey - sy) * 0.35;
+                      return (
+                        <g>
+                          <path
+                            d={`M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${ctrlY.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`}
+                            fill="none"
+                            stroke={scColor}
+                            strokeWidth="2"
+                            strokeDasharray="6 3"
+                          />
+                          <circle cx={ex} cy={ey} r="3.5" fill={scColor} />
+                          {!isCompactChart && (
+                            <text
+                              x={ex - 4}
+                              y={Math.max(plotTop + 12, ey - 7)}
+                              textAnchor="end"
+                              fill={scColor}
+                              fontSize="8.5"
+                              fontWeight="700"
+                            >
+                              {scShort} · مسیر پیش‌بینی
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })()}
+
+                    {flags.patternGuides && sc.vertices.length >= 3 && (() => {
+                      const verts = sc.vertices;
+                      if ((sc.patternType === 'TRIANGLE_CONVERGING' || sc.patternType === 'TRIANGLE_EXPANDING') && verts.length >= 5) {
+                        const vA = verts[1];
+                        const vB = verts[2];
+                        const vC = verts[3];
+                        const vD = verts[4];
+                        return (
+                          <g opacity="0.72">
+                            <line
+                              x1={getX(vA.candleIndex)}
+                              y1={getY(vA.price)}
+                              x2={getX(vC.candleIndex)}
+                              y2={getY(vC.price)}
+                              stroke={scColor}
+                              strokeWidth="1.2"
+                              strokeDasharray="4 3"
+                            />
+                            <line
+                              x1={getX(vB.candleIndex)}
+                              y1={getY(vB.price)}
+                              x2={getX(vD.candleIndex)}
+                              y2={getY(vD.price)}
+                              stroke={scColor}
+                              strokeWidth="1.2"
+                              strokeDasharray="4 3"
+                            />
+                          </g>
+                        );
+                      }
+                      const v0 = verts[0];
+                      const v1 = verts[1];
+                      const x0 = getX(v0.candleIndex);
+                      const y0 = getY(v0.price);
+                      const xEnd = getX(lastV.candleIndex) + 12;
+                      return (
+                        <g opacity="0.65">
+                          <line x1={x0} y1={y0} x2={xEnd} y2={y0} stroke={scColor} strokeWidth="1" strokeDasharray="4 3" />
+                          <line
+                            x1={getX(v1.candleIndex)}
+                            y1={getY(v1.price)}
+                            x2={xEnd}
+                            y2={getY(v1.price)}
+                            stroke={scColor}
+                            strokeWidth="1"
+                            strokeDasharray="3 3"
+                          />
+                        </g>
+                      );
+                    })()}
+                  </g>
+                );
+              })}
+            </g>
+          )}
 
           {/* Hovered / Externally Highlighted Wave Leg Candle-Window Preview Band */}
           {(() => {

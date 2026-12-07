@@ -322,7 +322,8 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         nextVerts,
         scenario.direction,
         parentRole,
-        parentWaveLabel
+        parentWaveLabel,
+        candles
       );
       const beforeHardFails = summary.rules.filter(r => r.type === 'HARD' && !r.passed).length;
       const afterHardFails = sim.rules.filter(r => r.type === 'HARD' && !r.passed).length;
@@ -471,7 +472,8 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       nextVerts,
       scenario.direction,
       parentRole,
-      parentWaveLabel
+      parentWaveLabel,
+      candles
     );
     onValidationComplete?.(updatedSummary);
     onHighlightLeg?.(null);
@@ -560,20 +562,16 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       <div className="px-3 py-2 bg-slate-950/90 border-b border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-1">
         {STEP_LABELS.map(item => {
           const isCurrent = activeStep === item.step;
-          const isDisabled = !hasIssues && item.step > 1;
           const isErrorBadge = item.step === 2 && auditResult.strictErrors.length > 0;
           const isFixBadge = item.step === 3 && auditResult.correctiveActions.length > 0;
           return (
             <button
               key={item.step}
               type="button"
-              disabled={isDisabled}
               onClick={() => setActiveStep(item.step)}
               className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[10px] font-semibold transition-colors border ${
                 isCurrent
                   ? 'bg-indigo-600 border-indigo-500 text-white'
-                  : isDisabled
-                  ? 'bg-slate-950 border-slate-900 text-slate-600 cursor-not-allowed'
                   : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-600'
               }`}
             >
@@ -585,6 +583,8 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                     ? 'bg-rose-500/20 text-rose-300'
                     : isFixBadge
                     ? 'bg-amber-500/20 text-amber-300'
+                    : !hasIssues && item.step > 1
+                    ? 'bg-emerald-500/20 text-emerald-300'
                     : 'bg-slate-800 text-slate-400'
                 }`}
               >
@@ -660,38 +660,66 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
               />
             ) : (
               <>
-            {/* Overall Score & Category Summary */}
-            <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-800 flex items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <Activity className="w-4 h-4 text-cyan-400" />
-                  <span>
+            {/* Overall Score & Category Summary with Animated Progress Bar */}
+            <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Activity className="w-4 h-4 text-cyan-400 shrink-0" />
+                    <span>
+                      {auditResult.strictErrors.length > 0
+                        ? `${auditResult.strictErrors.length} خطای سخت‌گیرانه شناسایی شد`
+                        : auditResult.strictWarnings.length > 0
+                        ? `ساختار معتبر است (${auditResult.strictWarnings.length} هشدار هندسی/زمانی)`
+                        : 'سناریوی فعال تمام قوانین سخت‌گیرانه را با موفقیت گذراند'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
                     {auditResult.strictErrors.length > 0
-                      ? `${auditResult.strictErrors.length} خطای سخت‌گیرانه شناسایی شد`
-                      : auditResult.strictWarnings.length > 0
-                      ? `ساختار معتبر است (${auditResult.strictWarnings.length} هشدار هندسی/زمانی)`
-                      : 'سناریوی فعال تمام قوانین سخت‌گیرانه را با موفقیت گذراند'}
-                  </span>
+                      ? 'برای مشاهده جزئیات هر خطا و انتخاب بهترین اقدام اصلاحی، وارد گام بعدی شوید.'
+                      : 'نقاط پیوت، ترتیب زمانی، قوانین سه‌گانه بهاری و تناسب فیبوناچی تایید شدند.'}
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-400">
-                  {auditResult.strictErrors.length > 0
-                    ? 'برای مشاهده جزئیات هر خطا و انتخاب بهترین اقدام اصلاحی، وارد گام بعدی شوید.'
-                    : 'نقاط پیوت، ترتیب زمانی، قوانین سه‌گانه بهاری و تناسب فیبوناچی تایید شدند.'}
-                </p>
+                <div className="text-left shrink-0 font-mono tabular-nums">
+                  <div
+                    className={`text-lg font-black ${
+                      auditResult.strictErrors.length > 0
+                        ? 'text-rose-400'
+                        : auditResult.strictWarnings.length > 0
+                        ? 'text-amber-300'
+                        : 'text-emerald-400'
+                    }`}
+                  >
+                    {auditResult.summary.validityScore}%
+                  </div>
+                  <div className="text-[10px] text-slate-500">نمره اعتبار</div>
+                </div>
               </div>
-              <div className="text-left shrink-0 font-mono tabular-nums">
+
+              <div className="space-y-1">
                 <div
-                  className={`text-lg font-black ${
-                    auditResult.strictErrors.length > 0
-                      ? 'text-rose-400'
-                      : auditResult.strictWarnings.length > 0
-                      ? 'text-amber-300'
-                      : 'text-emerald-400'
-                  }`}
+                  className="h-2 rounded-full bg-slate-950 border border-slate-800/90 overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={auditResult.summary.validityScore}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="نمره اعتبار سناریوی فعال"
                 >
-                  {auditResult.summary.validityScore}%
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ease-out motion-reduce:transition-none ${
+                      auditResult.strictErrors.length > 0
+                        ? 'bg-rose-500'
+                        : auditResult.strictWarnings.length > 0
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${Math.max(4, Math.min(100, auditResult.summary.validityScore))}%` }}
+                  />
                 </div>
-                <div className="text-[10px] text-slate-500">نمره اعتبار</div>
+                <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400">
+                  <span>قوانین پاس‌شده: {auditResult.passedChecks}/{auditResult.totalChecks}</span>
+                  <span>اطمینان: {auditResult.summary.confidenceScore}%</span>
+                </div>
               </div>
             </div>
 
@@ -1197,39 +1225,48 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         {/* STEP 2: Detailed Error Breakdown */}
         {activeStep === 2 && (
           <div className="space-y-2.5">
-            <div className="text-[11px] text-slate-300">
-              خطاها و هشدارهای یافت‌شده (با قرار دادن نشانگر روی هر مورد، یال مرتبط روی چارت روشن می‌شود):
-            </div>
-
-            {[...auditResult.strictErrors, ...auditResult.strictWarnings].map(issue => (
-              <div
-                key={issue.id}
-                onMouseEnter={() => {
-                  if (issue.involvedLegIndex !== undefined) onHighlightLeg?.(issue.involvedLegIndex);
-                }}
-                onMouseLeave={() => onHighlightLeg?.(null)}
-                className={`p-3 rounded-xl border space-y-1.5 ${
-                  issue.severity === 'ERROR'
-                    ? 'bg-rose-950/35 border-rose-500/50 text-rose-100'
-                    : 'bg-amber-950/25 border-amber-500/40 text-amber-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-bold">
-                    {issue.severity === 'ERROR' ? (
-                      <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                    )}
-                    <span>{issue.titleFa}</span>
-                  </div>
-                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
-                    {issue.severity === 'ERROR' ? 'خطای سخت' : 'هشدار'}
-                  </span>
-                </div>
-                <p className="text-[11px] opacity-90 leading-relaxed pr-5">{issue.detailFa}</p>
+            {auditResult.strictErrors.length === 0 && auditResult.strictWarnings.length === 0 ? (
+              <div className="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/40 text-emerald-100 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>هیچ خطا یا هشداری یافت نشد؛ تمامی قوانین سخت‌گیرانه و هندسی تایید شده‌اند.</span>
               </div>
-            ))}
+            ) : (
+              <>
+                <div className="text-[11px] text-slate-300">
+                  خطاها و هشدارهای یافت‌شده (با قرار دادن نشانگر روی هر مورد، یال مرتبط روی چارت روشن می‌شود):
+                </div>
+
+                {[...auditResult.strictErrors, ...auditResult.strictWarnings].map(issue => (
+                  <div
+                    key={issue.id}
+                    onMouseEnter={() => {
+                      if (issue.involvedLegIndex !== undefined) onHighlightLeg?.(issue.involvedLegIndex);
+                    }}
+                    onMouseLeave={() => onHighlightLeg?.(null)}
+                    className={`p-3 rounded-xl border space-y-1.5 ${
+                      issue.severity === 'ERROR'
+                        ? 'bg-rose-950/35 border-rose-500/50 text-rose-100'
+                        : 'bg-amber-950/25 border-amber-500/40 text-amber-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-bold">
+                        {issue.severity === 'ERROR' ? (
+                          <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                        )}
+                        <span>{issue.titleFa}</span>
+                      </div>
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-950/70 border border-slate-700">
+                        {issue.severity === 'ERROR' ? 'خطای سخت' : 'هشدار'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] opacity-90 leading-relaxed pr-5">{issue.detailFa}</p>
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         )}
 
@@ -1355,6 +1392,11 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                   </button>
                 </div>
               </>
+            ) : !hasIssues ? (
+              <div className="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/40 text-emerald-100 text-xs flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>این سناریو هم‌اکنون معتبر است و نیازی به تغییر اجباری ندارد.</span>
+              </div>
             ) : (
               <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-400">
                 ابتدا در مرحله ۳ یک اقدام اصلاحی را انتخاب کنید.

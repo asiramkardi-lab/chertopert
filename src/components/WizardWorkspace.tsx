@@ -1997,6 +1997,16 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             parentWaveLabel={step === 3 && currentDrill ? currentDrill.waveLabel : ''}
             onValidateActiveScenario={handleValidateWizardScenario}
             scenarioOverlayFlags={activeScenarioOverlayFlags}
+            allScenarios={
+              step === 2
+                ? macroScenarios
+                : step === 3 && currentDrill
+                ? activeSubScenarios
+                : step === 3
+                ? macroScenarios
+                : []
+            }
+            overlayFlagsByScenarioId={activeScopeOverlayFlagsByScenarioId}
             onToggleScenarioOverlay={handleToggleScenarioOverlay}
             onResetScenarioOverlays={handleResetScenarioOverlays}
             hideZoneControls={step === 1}

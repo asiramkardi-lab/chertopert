@@ -759,6 +759,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
     isLastSibling: boolean
   ): React.ReactNode => {
     const expanded = isScenarioExpanded(node);
+    const isHighlighted = node.isActive || node.scenarioId === activeScenarioId;
     const scSummary = validationReportsById[node.scenarioId];
     const validatedOk = scSummary
       ? scSummary.isValid && scSummary.rules.filter((r: RuleValidationItem) => r.type === 'HARD' && !r.passed).length === 0
@@ -772,7 +773,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
     const scTooltip = scenarioTooltipById[node.id];
     const scOverlayFlags = overlayFlagsByScenarioId[node.scenarioId] || DEFAULT_SCENARIO_OVERLAY_FLAGS;
     const scActiveLayerCount = Object.values(scOverlayFlags).filter(Boolean).length;
-    const isLayerExpanded = Boolean(expandedLayersByNodeId[node.id]) || scActiveLayerCount > 0;
+    const isLayerExpanded = Boolean(expandedLayersByNodeId[node.id]);
 
     return (
       <div key={node.id} className="relative">
@@ -857,6 +858,32 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+              {onToggleScenarioOverlay && (
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-layers-toggle-${node.scenarioId}`}
+                  onClick={() =>
+                    setExpandedLayersByNodeId(prev => ({
+                      ...prev,
+                      [node.id]: !isLayerExpanded
+                    }))
+                  }
+                  title="لایه های تحلیلی اختصاصی این سناریو"
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                    scActiveLayerCount > 0 || isLayerExpanded
+                      ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200'
+                      : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:border-cyan-500/45 hover:text-cyan-200'
+                  }`}
+                >
+                  <Layers className="w-3 h-3" />
+                  <span>لایه‌ها</span>
+                  {scActiveLayerCount > 0 && (
+                    <span className="font-mono tabular-nums text-[9.5px] text-cyan-300">
+                      ({scActiveLayerCount})
+                    </span>
+                  )}
+                </button>
+              )}
               {onOpenConfirmationReport && (
                 <button
                   type="button"
@@ -975,6 +1002,41 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               )}
             </div>
           )}
+
+          {/* Per-Scenario Analytical Layer Toggles */}
+          {onToggleScenarioOverlay && isLayerExpanded && (
+            <div
+              onClick={e => e.stopPropagation()}
+              className="pt-1.5 border-t border-slate-800/80 flex items-center gap-1 flex-wrap"
+            >
+              {TREE_LAYER_ITEMS.map(item => {
+                const isOn = Boolean(scOverlayFlags[item.key]);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => onToggleScenarioOverlay(item.key, node.scenarioId)}
+                    className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold transition-colors ${
+                      isOn
+                        ? item.activeCls
+                        : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+              {scActiveLayerCount > 0 && onResetScenarioOverlays && (
+                <button
+                  type="button"
+                  onClick={() => onResetScenarioOverlays(node.scenarioId)}
+                  className="px-1.5 py-0.5 rounded border border-slate-800 bg-slate-950/80 text-slate-400 hover:text-rose-300 text-[9.5px] font-semibold transition-colors"
+                >
+                  خاموش
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Inline RuleDiagnosticsPanel if user clicked validate on this scenario */}
@@ -1065,8 +1127,15 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   </svg>
 
                   <div
-                    onMouseEnter={() => onHoverLeg?.(leg.legIndex, node.scenarioId)}
-                    onMouseLeave={() => onHoverLeg?.(null, node.scenarioId)}
+                    data-testid={`${testIdPrefix}-leg-node-${leg.id}`}
+                    onMouseEnter={e => {
+                      onHoverLeg?.(leg.legIndex, node.scenarioId);
+                      showNodeTooltip(e.currentTarget, legTooltipById[leg.id]);
+                    }}
+                    onMouseLeave={() => {
+                      onHoverLeg?.(null, node.scenarioId);
+                      hideNodeTooltip(leg.id);
+                    }}
                     className={`rounded-lg border px-2.5 py-2 transition-colors duration-150 space-y-1.5 ${
                       leg.isOnActiveDrillPath
                         ? 'bg-[#0b182e] border-cyan-500/55'
@@ -1366,10 +1435,37 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     ? '#091120'
                     : '#070b15';
 
+                const graphTooltip =
+                  gNode.kind === 'SCENARIO' && gNode.scenarioNode
+                    ? scenarioTooltipById[gNode.scenarioNode.id]
+                    : (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') && gNode.legBranch
+                    ? legTooltipById[gNode.legBranch.id]
+                    : undefined;
+
                 return (
                   <g
                     key={gNode.id}
                     transform={`translate(${gNode.x}, ${gNode.y})`}
+                    onMouseEnter={e => {
+                      if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
+                        onHoverScenario?.(gNode.scenarioNode.scenarioId);
+                      } else if (
+                        (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
+                        gNode.parentScenarioNode &&
+                        gNode.legBranch
+                      ) {
+                        onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
+                      }
+                      showNodeTooltip(e.currentTarget, graphTooltip);
+                    }}
+                    onMouseLeave={() => {
+                      if (gNode.kind === 'SCENARIO') {
+                        onHoverScenario?.(null);
+                      } else if (gNode.parentScenarioNode) {
+                        onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
+                      }
+                      if (graphTooltip) hideNodeTooltip(graphTooltip.nodeId);
+                    }}
                     onClick={() => {
                       setSelectedGraphNodeId(gNode.id);
                       if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
@@ -1649,6 +1745,134 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           {renderSpatialGraphCanvas(true)}
         </div>
       )}
+
+      {/* Viewport-Clamped Portal Hover Tooltip for Fractal Tree Nodes */}
+      {hoveredTooltip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          (() => {
+            const { rect, payload } = hoveredTooltip;
+            const tooltipWidth = 284;
+            const estimatedHeight = 166;
+            const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+
+            let left = rect.left + rect.width / 2 - tooltipWidth / 2;
+            left = Math.max(10, Math.min(vw - tooltipWidth - 10, left));
+
+            let top = rect.top - estimatedHeight - 10;
+            if (top < 10) {
+              top = Math.min(vh - estimatedHeight - 10, rect.bottom + 10);
+            }
+            top = Math.max(10, top);
+
+            const statusColor =
+              payload.confirmationStatus === 'CONFIRMED'
+                ? 'text-emerald-300'
+                : payload.confirmationStatus === 'CONDITIONAL'
+                ? 'text-amber-300'
+                : 'text-rose-300';
+
+            const statusBarColor =
+              payload.confirmationStatus === 'CONFIRMED'
+                ? 'bg-emerald-500'
+                : payload.confirmationStatus === 'CONDITIONAL'
+                ? 'bg-amber-400'
+                : 'bg-rose-500';
+
+            return (
+              <div
+                data-testid="fractal-tree-node-tooltip"
+                role="tooltip"
+                dir="rtl"
+                style={{ left, top, width: tooltipWidth }}
+                className="fixed z-[9999] pointer-events-none rounded-xl bg-[#091122]/95 border border-slate-700/90 shadow-2xl p-3 space-y-2 text-right backdrop-blur-md"
+              >
+                {/* Header */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-sm shrink-0 mt-1"
+                      style={{ backgroundColor: payload.accentColor }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-white truncate">{payload.title}</div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {payload.subtitle} · {payload.timeframe}
+                        {payload.degreePrefix ? ` · درجه ${payload.degreePrefix}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <span className={`font-mono font-bold text-xs tabular-nums shrink-0 ${statusColor}`}>
+                    {payload.confirmationScore}%
+                  </span>
+                </div>
+
+                {/* Confirmation Status Summary */}
+                <div className="p-2 rounded-lg bg-slate-950/85 border border-slate-800/80 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className={`inline-flex items-center gap-1 font-bold ${statusColor}`}>
+                      {payload.confirmationStatus === 'CONFIRMED' ? (
+                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                      ) : payload.confirmationStatus === 'CONDITIONAL' ? (
+                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                      ) : (
+                        <XCircle className="w-3 h-3 shrink-0" />
+                      )}
+                      <span>{payload.confirmationStatusLabelFa}</span>
+                    </span>
+                    <span className="font-mono text-[9.5px] text-slate-400 tabular-nums">
+                      {payload.rulesPassSummary}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-300 leading-relaxed line-clamp-2">
+                    {payload.confirmationSummaryFa}
+                  </p>
+                </div>
+
+                {/* Invalidation Price & Wave Completion % */}
+                <div className="grid grid-cols-2 gap-2 text-[10.5px]">
+                  <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800/80 space-y-0.5">
+                    <div className="text-[9.5px] text-slate-400">قیمت ابطال</div>
+                    <div
+                      className={`font-mono font-bold tabular-nums ${
+                        payload.isInvalidationBreached ? 'text-rose-400' : 'text-rose-300'
+                      }`}
+                    >
+                      {formatTooltipPrice(payload.invalidationPrice)}
+                    </div>
+                    <div className="text-[9.5px] font-mono tabular-nums text-slate-400">
+                      {payload.isInvalidationBreached
+                        ? 'ابطال فعال شد'
+                        : payload.invalidationDistancePct !== null
+                        ? `${payload.invalidationDistancePct > 0 ? '+' : ''}${payload.invalidationDistancePct}% فاصله`
+                        : '—'}
+                    </div>
+                  </div>
+
+                  <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800/80 space-y-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[9.5px] text-slate-400">تکمیل موج</span>
+                      <span className="font-mono font-bold tabular-nums text-cyan-300">
+                        {payload.waveCompletionPct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${statusBarColor} transition-all duration-200`}
+                        style={{ width: `${Math.max(4, Math.min(100, payload.waveCompletionPct))}%` }}
+                      />
+                    </div>
+                    <div className="text-[9.5px] text-slate-400 truncate">
+                      {payload.waveCompletionLabelFa}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )}
     </div>
   );
 };

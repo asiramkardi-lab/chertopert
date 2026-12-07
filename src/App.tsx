@@ -1724,6 +1724,8 @@ export default function App() {
                 parentWaveLabel={currentStudioDrill?.waveLabel || ''}
                 onValidateActiveScenario={handleValidateScenario}
                 scenarioOverlayFlags={activeStudioOverlayFlags}
+                allScenarios={effectiveScenarios}
+                overlayFlagsByScenarioId={effectiveScopeOverlayFlagsByScenarioId}
                 onToggleScenarioOverlay={handleToggleStudioOverlay}
                 onResetScenarioOverlays={handleResetStudioOverlays}
               />

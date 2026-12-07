@@ -113,7 +113,7 @@ export const InlineConfirmationReportPanel: React.FC<InlineConfirmationReportPan
       </div>
 
       {/* Verdict & Key KPI Strip */}
-      <div className={`p-3 rounded-xl border space-y-2 ${statusToneCls}`}>
+      <div className={`p-3 rounded-xl border space-y-2 transition-colors duration-300 motion-reduce:transition-none ${statusToneCls}`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <StatusIcon className="w-4 h-4 shrink-0" />
@@ -122,6 +122,26 @@ export const InlineConfirmationReportPanel: React.FC<InlineConfirmationReportPan
           <span className="font-mono font-bold text-sm tabular-nums shrink-0">
             {report.confirmationScore}٪
           </span>
+        </div>
+
+        <div
+          className="h-2 rounded-full bg-slate-950/90 border border-slate-800/90 overflow-hidden"
+          role="progressbar"
+          aria-valuenow={report.confirmationScore}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="نمره تأییدیه سناریو"
+        >
+          <div
+            className={`h-full rounded-full transition-all duration-500 ease-out motion-reduce:transition-none ${
+              report.confirmationStatus === 'CONFIRMED'
+                ? 'bg-emerald-500'
+                : report.confirmationStatus === 'CONDITIONAL'
+                ? 'bg-amber-400'
+                : 'bg-rose-500'
+            }`}
+            style={{ width: `${Math.max(4, Math.min(100, report.confirmationScore))}%` }}
+          />
         </div>
 
         <p className="text-[11px] text-slate-200/90 leading-relaxed">{report.summaryVerdictFa}</p>
