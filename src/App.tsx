@@ -286,6 +286,10 @@ export default function App() {
   studioCacheRef.current = studioCacheByAssetTf;
   const scenariosRef = useRef(scenarios);
   scenariosRef.current = scenarios;
+  const studioSubScenariosByKeyRef = useRef(studioSubScenariosByKey);
+  studioSubScenariosByKeyRef.current = studioSubScenariosByKey;
+  const studioDrillStackRef = useRef(studioDrillStack);
+  studioDrillStackRef.current = studioDrillStack;
   const activeScenarioIdRef = useRef(activeScenarioId);
   activeScenarioIdRef.current = activeScenarioId;
   const studioOverlayFlagsRef = useRef(studioOverlayFlagsByScenarioId);
@@ -895,38 +899,45 @@ export default function App() {
     }));
 
   const applyStudioBottomUpSync = (editedChild: WaveScenario, updatedSubList: WaveScenario[]) => {
-    if (!currentStudioDrill) return;
+    const stackSnapshot = studioDrillStackRef.current;
+    const drillEntry = stackSnapshot.length > 0 ? stackSnapshot[stackSnapshot.length - 1] : currentStudioDrill;
+    if (!drillEntry) return;
     const synced = syncFractalHierarchyBottomUp({
       assetId: selectedAssetId,
       highestTimeframe: selectedTimeframe,
       highestCandles: candles,
-      drillStack: toDrillContexts(studioDrillStack),
+      drillStack: toDrillContexts(stackSnapshot),
       editedScenario: editedChild,
       subScenariosByKey: {
-        ...studioSubScenariosByKey,
-        [currentStudioDrill.key]: updatedSubList
+        ...studioSubScenariosByKeyRef.current,
+        [drillEntry.key]: updatedSubList
       },
-      macroScenarios: scenarios
+      macroScenarios: scenariosRef.current
     });
+    scenariosRef.current = synced.macroScenarios;
+    studioSubScenariosByKeyRef.current = synced.subScenariosByKey;
+    const nextStack = stackSnapshot.map((item, idx) =>
+      synced.drillStack[idx]
+        ? {
+            ...item,
+            startTimestamp: synced.drillStack[idx].startTimestamp,
+            endTimestamp: synced.drillStack[idx].endTimestamp
+          }
+        : item
+    );
+    studioDrillStackRef.current = nextStack;
     setScenarios(synced.macroScenarios);
     setStudioSubScenariosByKey(synced.subScenariosByKey);
-    setStudioDrillStack(prev =>
-      prev.map((item, idx) =>
-        synced.drillStack[idx]
-          ? {
-              ...item,
-              startTimestamp: synced.drillStack[idx].startTimestamp,
-              endTimestamp: synced.drillStack[idx].endTimestamp
-            }
-          : item
-      )
-    );
+    setStudioDrillStack(nextStack);
   };
 
   const handleUpdateVertices = (newVertices: WaveVertex[], targetScenarioId?: string) => {
     const targetId = targetScenarioId || effectiveActiveScenario?.id;
-    if (currentStudioDrill) {
-      const list = studioSubScenariosByKey[currentStudioDrill.key] || [];
+    const latestRoots = scenariosRef.current;
+    const latestSubMap = studioSubScenariosByKeyRef.current;
+
+    if (currentStudioDrill && (latestSubMap[currentStudioDrill.key] || []).some(s => s.id === targetId)) {
+      const list = latestSubMap[currentStudioDrill.key] || [];
       const bounds = resolveWindowCandleBounds(
         effectiveCandles,
         currentStudioDrill.startTimestamp,
@@ -974,61 +985,89 @@ export default function App() {
       if (editedChild && !skipSyncForScratch) {
         applyStudioBottomUpSync(editedChild, updatedList);
       } else {
-        setStudioSubScenariosByKey(prev => ({ ...prev, [currentStudioDrill.key]: updatedList }));
+        const nextSub = { ...latestSubMap, [currentStudioDrill.key]: updatedList };
+        studioSubScenariosByKeyRef.current = nextSub;
+        setStudioSubScenariosByKey(nextSub);
       }
       return;
     }
 
-    let editedRoot: WaveScenario | null = null;
-    const nextRoots = scenarios.map(sc => {
-      if (sc.id !== targetId) return sc;
-      const val = RulesEngine.validateStructure(sc.patternType, newVertices, sc.direction, 'ROOT', '', candles);
-      editedRoot = RulesEngine.withScenarioValidationMetadata(
-        {
-          ...sc,
-          vertices: newVertices,
-          validityScore: val.validityScore,
-          idealnessScore: val.idealnessScore,
-          confidenceScore: val.confidenceScore,
-          invalidationPrice: val.invalidationPrice,
-          targets: val.targets,
-          rulesResults: val.rules,
-          source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
-        },
-        val,
-        candles
-      );
-      return editedRoot;
-    });
-    setScenarios(nextRoots);
-    if (editedRoot) {
-      const topDown = syncFractalHierarchyTopDown({
-        assetId: selectedAssetId,
-        parentScenario: editedRoot,
-        parentNodeKeyOrId: 'ROOT',
-        subScenariosByKey: studioSubScenariosByKey
+    if (latestRoots.some(s => s.id === targetId)) {
+      let editedRoot: WaveScenario | null = null;
+      const nextRoots = latestRoots.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const val = RulesEngine.validateStructure(sc.patternType, newVertices, sc.direction, 'ROOT', '', candles);
+        editedRoot = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            vertices: newVertices,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          candles
+        );
+        return editedRoot;
       });
-      setStudioSubScenariosByKey(topDown.subScenariosByKey);
+      scenariosRef.current = nextRoots;
+      setScenarios(nextRoots);
+      if (editedRoot) {
+        const topDown = syncFractalHierarchyTopDown({
+          assetId: selectedAssetId,
+          parentScenario: editedRoot,
+          parentNodeKeyOrId: 'ROOT',
+          subScenariosByKey: latestSubMap
+        });
+        studioSubScenariosByKeyRef.current = topDown.subScenariosByKey;
+        setStudioSubScenariosByKey(topDown.subScenariosByKey);
+      }
+      return;
+    }
+
+    // Fallback: targetScenarioId lives in another drilled sub-branch
+    for (const [key, list] of Object.entries(latestSubMap)) {
+      if (!list.some(s => s.id === targetId)) continue;
+      const updatedList = list.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const branchCandles = multiTfData[sc.timeframe] || effectiveCandles;
+        const role = sc.parentLegLabel ? inferWaveRole(sc.parentLegLabel.split(/[←→]/).pop() || sc.parentLegLabel) : 'ROOT';
+        const val = RulesEngine.validateStructure(sc.patternType, newVertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            vertices: newVertices,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          branchCandles
+        );
+      });
+      const nextSub = { ...latestSubMap, [key]: updatedList };
+      studioSubScenariosByKeyRef.current = nextSub;
+      setStudioSubScenariosByKey(nextSub);
+      return;
     }
   };
 
   const handlePatternChange = (newPattern: PatternFamily, targetScenarioId?: string) => {
     const targetId = targetScenarioId || effectiveActiveScenario.id;
-    const targetSc = effectiveScenarios.find(s => s.id === targetId);
-    if (targetSc && newPattern === 'COMPLEX_COMBINATION' && targetSc.vertices.length >= 3) {
-      const xCreationCheck = RulesEngine.validateScenarioCreation(
-        { patternType: newPattern, vertices: targetSc.vertices },
-        effectiveCandles
-      );
-      if (!xCreationCheck.allowed) {
-        setScenarioCreationError(xCreationCheck.reasonFa);
-        return;
-      }
-    }
+    const latestRoots = scenariosRef.current;
+    const latestSubMap = studioSubScenariosByKeyRef.current;
     setScenarioCreationError(null);
-    if (currentStudioDrill) {
-      if (!isPatternAllowedForRole(newPattern, currentStudioDrill.role)) return;
-      const list = studioSubScenariosByKey[currentStudioDrill.key] || [];
+
+    if (currentStudioDrill && (latestSubMap[currentStudioDrill.key] || []).some(s => s.id === targetId)) {
+      const list = latestSubMap[currentStudioDrill.key] || [];
       let editedChild: WaveScenario | null = null;
       const updatedList = list.map(sc => {
         if (sc.id !== targetId) return sc;
@@ -1060,13 +1099,15 @@ export default function App() {
       if (editedChild) {
         applyStudioBottomUpSync(editedChild, updatedList);
       } else {
-        setStudioSubScenariosByKey(prev => ({ ...prev, [currentStudioDrill.key]: updatedList }));
+        const nextSub = { ...latestSubMap, [currentStudioDrill.key]: updatedList };
+        studioSubScenariosByKeyRef.current = nextSub;
+        setStudioSubScenariosByKey(nextSub);
       }
       return;
     }
 
-    setScenarios(prev =>
-      prev.map(sc => {
+    if (latestRoots.some(s => s.id === targetId)) {
+      const nextRoots = latestRoots.map(sc => {
         if (sc.id !== targetId) return sc;
         const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, 'ROOT', '', candles);
         return RulesEngine.withScenarioValidationMetadata(
@@ -1084,13 +1125,49 @@ export default function App() {
           val,
           candles
         );
-      })
-    );
+      });
+      scenariosRef.current = nextRoots;
+      setScenarios(nextRoots);
+      return;
+    }
+
+    // Fallback: targetScenarioId lives in another drilled sub-branch
+    for (const [key, list] of Object.entries(latestSubMap)) {
+      if (!list.some(s => s.id === targetId)) continue;
+      const updatedList = list.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const branchCandles = multiTfData[sc.timeframe] || effectiveCandles;
+        const role = sc.parentLegLabel ? inferWaveRole(sc.parentLegLabel.split(/[←→]/).pop() || sc.parentLegLabel) : 'ROOT';
+        const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: newPattern,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: 'USER_EDITED'
+          },
+          val,
+          branchCandles
+        );
+      });
+      const nextSub = { ...latestSubMap, [key]: updatedList };
+      studioSubScenariosByKeyRef.current = nextSub;
+      setStudioSubScenariosByKey(nextSub);
+      return;
+    }
   };
 
   const handleValidateScenario = (id: string, summary: ValidationSummary) => {
-    if (currentStudioDrill) {
-      const list = studioSubScenariosByKey[currentStudioDrill.key] || [];
+    const latestRoots = scenariosRef.current;
+    const latestSubMap = studioSubScenariosByKeyRef.current;
+
+    if (currentStudioDrill && (latestSubMap[currentStudioDrill.key] || []).some(s => s.id === id)) {
+      const list = latestSubMap[currentStudioDrill.key] || [];
       let validatedChild: WaveScenario | null = null;
       const updatedList = list.map(sc => {
         if (sc.id !== id) return sc;
@@ -1113,13 +1190,15 @@ export default function App() {
       if (validatedChild) {
         applyStudioBottomUpSync(validatedChild, updatedList);
       } else {
-        setStudioSubScenariosByKey(prev => ({ ...prev, [currentStudioDrill.key]: updatedList }));
+        const nextSub = { ...latestSubMap, [currentStudioDrill.key]: updatedList };
+        studioSubScenariosByKeyRef.current = nextSub;
+        setStudioSubScenariosByKey(nextSub);
       }
       return;
     }
 
-    setScenarios(prev =>
-      prev.map(sc =>
+    if (latestRoots.some(s => s.id === id)) {
+      const nextRoots = latestRoots.map(sc =>
         sc.id === id
           ? RulesEngine.withScenarioValidationMetadata(
               {
@@ -1136,8 +1215,37 @@ export default function App() {
               candles
             )
           : sc
-      )
-    );
+      );
+      scenariosRef.current = nextRoots;
+      setScenarios(nextRoots);
+      return;
+    }
+
+    for (const [key, list] of Object.entries(latestSubMap)) {
+      if (!list.some(s => s.id === id)) continue;
+      const updatedList = list.map(sc => {
+        if (sc.id !== id) return sc;
+        const branchCandles = multiTfData[sc.timeframe] || effectiveCandles;
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: summary.patternType,
+            validityScore: summary.validityScore,
+            idealnessScore: summary.idealnessScore,
+            confidenceScore: summary.confidenceScore,
+            invalidationPrice: summary.invalidationPrice,
+            targets: summary.targets,
+            rulesResults: summary.rules
+          },
+          summary,
+          branchCandles
+        );
+      });
+      const nextSub = { ...latestSubMap, [key]: updatedList };
+      studioSubScenariosByKeyRef.current = nextSub;
+      setStudioSubScenariosByKey(nextSub);
+      return;
+    }
   };
 
   const handleToggleLock = (id?: string) => {

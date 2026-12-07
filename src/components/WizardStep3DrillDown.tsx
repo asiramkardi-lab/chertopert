@@ -609,20 +609,31 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               onApplyPattern={pattern => {
                 if (node.id !== activeRootNodeId) onSelectRootNode(node.id);
                 onPatternChange(pattern, nodeScenario.id);
-                const updated = RulesEngine.validateStructure(pattern, nodeScenario.vertices, nodeScenario.direction);
+                const updated = RulesEngine.validateStructure(
+                  pattern,
+                  nodeScenario.vertices,
+                  nodeScenario.direction,
+                  'ROOT',
+                  '',
+                  candles
+                );
                 setValidationReportsById(prev => ({ ...prev, [nodeScenario.id]: updated }));
-                onValidateScenario?.(nodeScenario.id, updated);
               }}
               onApplyVertices={verts => {
                 if (node.id !== activeRootNodeId) onSelectRootNode(node.id);
                 onUpdateVertices(verts, nodeScenario.id);
-                const updated = RulesEngine.validateStructure(
-                  nodeScenario.patternType,
-                  verts,
-                  nodeScenario.direction
-                );
-                setValidationReportsById(prev => ({ ...prev, [nodeScenario.id]: updated }));
-                onValidateScenario?.(nodeScenario.id, updated);
+                setValidationReportsById(prev => {
+                  const pat = prev[nodeScenario.id]?.patternType ?? nodeScenario.patternType;
+                  const updated = RulesEngine.validateStructure(
+                    pat,
+                    verts,
+                    nodeScenario.direction,
+                    'ROOT',
+                    '',
+                    candles
+                  );
+                  return { ...prev, [nodeScenario.id]: updated };
+                });
               }}
               onRevalidate={() => handleValidateScenario(nodeScenario)}
               onClose={() =>
@@ -760,7 +771,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   });
 
   const failedHardRules = activeLevelScenario.rulesResults.filter(r => r.type === 'HARD' && !r.passed);
-  const solvableAlt = failedHardRules.find(r => r.canBeSolvedByAlternate)?.canBeSolvedByAlternate;
+  const solvableAlt = failedHardRules.find(
+    r => r.canBeSolvedByAlternate && r.canBeSolvedByAlternate !== activeLevelScenario.patternType
+  )?.canBeSolvedByAlternate;
   const primaryPrz = activeProjection?.przZones.find(z => z.isPrimary) || activeProjection?.przZones[0];
 
   const renderValidationBanner = () => {
@@ -774,28 +787,31 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         parentRole={currentDrill?.role || 'ROOT'}
         parentWaveLabel={currentDrill?.waveLabel || ''}
         onApplyPattern={pattern => {
-          onPatternChange(pattern);
+          onPatternChange(pattern, activeLevelScenario.id);
           const updated = RulesEngine.validateStructure(
             pattern,
             activeLevelScenario.vertices,
             activeLevelScenario.direction,
             currentDrill?.role || 'ROOT',
-            currentDrill?.waveLabel || ''
+            currentDrill?.waveLabel || '',
+            candles
           );
           setValidationReportsById(prev => ({ ...prev, [activeLevelScenario.id]: updated }));
-          onValidateScenario?.(activeLevelScenario.id, updated);
         }}
         onApplyVertices={verts => {
-          onUpdateVertices(verts);
-          const updated = RulesEngine.validateStructure(
-            activeLevelScenario.patternType,
-            verts,
-            activeLevelScenario.direction,
-            currentDrill?.role || 'ROOT',
-            currentDrill?.waveLabel || ''
-          );
-          setValidationReportsById(prev => ({ ...prev, [activeLevelScenario.id]: updated }));
-          onValidateScenario?.(activeLevelScenario.id, updated);
+          onUpdateVertices(verts, activeLevelScenario.id);
+          setValidationReportsById(prev => {
+            const pat = prev[activeLevelScenario.id]?.patternType ?? activeLevelScenario.patternType;
+            const updated = RulesEngine.validateStructure(
+              pat,
+              verts,
+              activeLevelScenario.direction,
+              currentDrill?.role || 'ROOT',
+              currentDrill?.waveLabel || '',
+              candles
+            );
+            return { ...prev, [activeLevelScenario.id]: updated };
+          });
         }}
         onRevalidate={() => handleValidateScenario(activeLevelScenario)}
         onClose={() =>
@@ -1024,7 +1040,17 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   return next;
                 })
               }
-              onApplyPattern={(pattern, scId) => onPatternChange(pattern, scId)}
+              onApplyPattern={(pattern, scId) => {
+                onPatternChange(pattern, scId);
+                setValidationReportsById(prev => {
+                  if (!prev[scId]) return prev;
+                  const scMatch = allTreeBranchItems.find(b => b.scenario.id === scId)?.scenario || levelScenariosPool.find(s => s.id === scId);
+                  if (!scMatch) return prev;
+                  const role = scMatch.parentLegLabel ? inferWaveRole(scMatch.parentLegLabel.split(/[←→]/).pop() || scMatch.parentLegLabel) : 'ROOT';
+                  const updated = RulesEngine.validateStructure(pattern, scMatch.vertices, scMatch.direction, role, scMatch.parentLegLabel || '', candles);
+                  return { ...prev, [scId]: updated };
+                });
+              }}
               onApplyVertices={(verts, scId) => onUpdateVertices(verts, scId)}
               candles={candles}
               candlesByTf={candlesByTf}
@@ -1190,7 +1216,17 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     return next;
                   })
                 }
-                onApplyPattern={(pattern, scId) => onPatternChange(pattern, scId)}
+                onApplyPattern={(pattern, scId) => {
+                  onPatternChange(pattern, scId);
+                  setValidationReportsById(prev => {
+                    if (!prev[scId]) return prev;
+                    const scMatch = allTreeBranchItems.find(b => b.scenario.id === scId)?.scenario || levelScenariosPool.find(s => s.id === scId);
+                    if (!scMatch) return prev;
+                    const role = scMatch.parentLegLabel ? inferWaveRole(scMatch.parentLegLabel.split(/[←→]/).pop() || scMatch.parentLegLabel) : 'ROOT';
+                    const updated = RulesEngine.validateStructure(pattern, scMatch.vertices, scMatch.direction, role, scMatch.parentLegLabel || '', candles);
+                    return { ...prev, [scId]: updated };
+                  });
+                }}
                 onApplyVertices={(verts, scId) => onUpdateVertices(verts, scId)}
                 candles={candles}
                 candlesByTf={candlesByTf}
@@ -1586,23 +1622,26 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           sc.vertices,
                           sc.direction,
                           currentDrill.role,
-                          currentDrill.waveLabel
+                          currentDrill.waveLabel,
+                          candles
                         );
                         setValidationReportsById(prev => ({ ...prev, [sc.id]: updated }));
-                        onValidateScenario?.(sc.id, updated);
                       }}
                       onApplyVertices={verts => {
                         if (!isActive) onSelectSubScenario(sc.id);
                         onUpdateVertices(verts, sc.id);
-                        const updated = RulesEngine.validateStructure(
-                          sc.patternType,
-                          verts,
-                          sc.direction,
-                          currentDrill.role,
-                          currentDrill.waveLabel
-                        );
-                        setValidationReportsById(prev => ({ ...prev, [sc.id]: updated }));
-                        onValidateScenario?.(sc.id, updated);
+                        setValidationReportsById(prev => {
+                          const pat = prev[sc.id]?.patternType ?? sc.patternType;
+                          const updated = RulesEngine.validateStructure(
+                            pat,
+                            verts,
+                            sc.direction,
+                            currentDrill.role,
+                            currentDrill.waveLabel,
+                            candles
+                          );
+                          return { ...prev, [sc.id]: updated };
+                        });
                       }}
                       onRevalidate={() => handleValidateScenario(sc)}
                       onClose={() =>
@@ -1722,22 +1761,22 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
         {subTab === 'TARGETS' && (
           <div className="space-y-3 min-w-0">
-            <div className="flex flex-wrap sm:grid sm:grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px]">
+            <div className="grid grid-cols-3 gap-1 bg-slate-950/90 border border-slate-800/80 rounded-lg p-1 text-[10.5px]">
               <button
                 type="button"
                 onClick={() => setTargetsViewMode('ANGLE_RADAR')}
-                className={`flex-1 min-w-[100px] py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap truncate transition-colors ${
                   targetsViewMode === 'ANGLE_RADAR'
-                    ? 'bg-cyan-600 text-white'
+                    ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                رادار زوایا و نفوذ
+                رادار زوایا
               </button>
               <button
                 type="button"
                 onClick={() => setTargetsViewMode('PRZ_TMV')}
-                className={`flex-1 min-w-[85px] py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap truncate transition-colors ${
                   targetsViewMode === 'PRZ_TMV'
                     ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -1748,9 +1787,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               <button
                 type="button"
                 onClick={() => setTargetsViewMode('SESSION_18_19')}
-                className={`flex-1 min-w-[85px] py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap truncate transition-colors ${
                   targetsViewMode === 'SESSION_18_19'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -1929,6 +1968,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   onValidateScenario?.(activeLevelScenario.id, summary);
                 }}
                 onHighlightLeg={onHoverLeg}
+                onUnlock={onToggleLock ? () => onToggleLock(activeLevelScenario.id) : undefined}
                 variant="panel"
               />
             </CollapsibleSection>

@@ -55,11 +55,8 @@ import {
   TradingViewCanvasBridge
 } from './TradingViewLightweightCanvas';
 import { TradingViewAdvancedWidget } from './TradingViewAdvancedWidget';
-import { ChartThemeManagerPopover } from './ChartThemeManagerPopover';
-import {
-  TradingViewPatternFlyout,
-  PatternSchematicIcon
-} from './TradingViewPatternFlyout';
+import { ChartToolbarControls } from './ChartToolbarControls';
+import { ChartDrawingDock } from './ChartDrawingDock';
 import { TradingViewPatternSvgLayer } from './TradingViewPatternSvgLayer';
 import { CustomScenarioDrawHud } from './CustomScenarioDrawHud';
 import {
@@ -70,7 +67,6 @@ import {
   getNextVertexLabel,
   getPatternToolMeta,
   getScratchTemplateForPattern,
-  isElliottPatternTool,
   isPatternDrawingTool,
   relabelVerticesChronologically,
   resolveFreeCandleIndex,
@@ -95,42 +91,20 @@ import {
   Trash2,
   Edit3,
   Layers,
-  Anchor,
   X,
   GitBranch,
   ChevronLeft,
   CornerDownLeft,
   ShieldCheck,
   Activity,
-  ZoomIn,
-  ZoomOut,
-  MousePointer2,
   TrendingUp,
-  TrendingDown,
-  ArrowUpRight,
-  Minus,
-  Ruler,
   Type,
   CandlestickChart,
-  SlidersHorizontal,
-  Undo2,
-  Redo2,
-  Columns2,
-  Sparkles,
   Camera,
   Maximize2,
   Minimize2,
-  Eye,
-  EyeOff,
-  Magnet,
-  Brush,
-  Compass,
-  FlipVertical,
-  ArrowLeftRight,
   Globe,
-  Scan,
-  Pin,
-  Palette,
+  RefreshCw,
   ChevronUp,
   ChevronDown,
   ChevronRight
@@ -567,7 +541,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         setShowIndicatorsMenu(false);
         setShowThemeMenu(false);
         setShowMobileToolsBar(false);
+        setShowMobileDrawDock(false);
         setEditingNoteDraft(null);
+        setValidatorHighlightLeg(null);
+        setDiagnosticOpenById(prev =>
+          prev[activeScenario.id] ? { ...prev, [activeScenario.id]: false } : prev
+        );
+        setValidatorOpenById(prev =>
+          prev[activeScenario.id] ? { ...prev, [activeScenario.id]: false } : prev
+        );
         return;
       }
 
@@ -593,6 +575,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activeScenario.id,
+    activeScenario.isLocked,
+    activeScenario.vertices,
     drawingTool,
     pendingDrawPoints,
     drawColor,
@@ -839,22 +824,29 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     return () => window.clearTimeout(t);
   }, [revertedToastMsg]);
 
+  const latestScenarioForEvalRef = useRef(activeScenario);
+  latestScenarioForEvalRef.current = activeScenario;
+  const latestCandlesForEvalRef = useRef(candles);
+  latestCandlesForEvalRef.current = candles;
+
   const evaluateCurrentCount = () => {
     if ((interactionMode === 'DRAW_SCRATCH' || interactionMode === 'ADD_VERTEX') && onChangeInteractionMode) {
       onChangeInteractionMode('EDIT');
     }
+    const latestSc = latestScenarioForEvalRef.current;
+    const latestCandles = latestCandlesForEvalRef.current;
     const summary = RulesEngine.validateStructure(
-      activeScenario.patternType,
-      activeScenario.vertices,
-      activeScenario.direction,
+      latestSc.patternType,
+      latestSc.vertices,
+      latestSc.direction,
       parentRole,
       parentWaveLabel,
-      candles
+      latestCandles
     );
-    setDiagnosticSummaryById(prev => ({ ...prev, [activeScenario.id]: summary }));
-    setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-    setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: true }));
-    onValidateActiveScenario?.(activeScenario.id, summary);
+    setDiagnosticSummaryById(prev => ({ ...prev, [latestSc.id]: summary }));
+    setValidatorOpenById(prev => ({ ...prev, [latestSc.id]: false }));
+    setDiagnosticOpenById(prev => ({ ...prev, [latestSc.id]: true }));
+    onValidateActiveScenario?.(latestSc.id, summary);
   };
 
   const activeHardFailsCount = activeScenario.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
@@ -2892,7 +2884,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
-                  <SlidersHorizontal className="w-3 h-3" />
+                  <Layers className="w-3 h-3" />
                   <span>ابزار چارت</span>
                 </button>
                 <button
@@ -2906,7 +2898,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       : 'bg-cyan-600/20 border-cyan-500/50 text-cyan-200'
                   }`}
                 >
-                  <SlidersHorizontal className="w-3 h-3" />
+                  <Layers className="w-3 h-3" />
                   <span>{showDesktopToolsBar ? 'نوار ابزار' : 'نمایش ابزار'}</span>
                 </button>
               </>
@@ -2925,8 +2917,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       evaluateCurrentCount();
                     }
                   }}
-                  title="ارزیابی قوانین بهاری، تشخیص خودکار اصلاح و ممیزی ۴مرحله‌ای ساختار"
-                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
+                  title="ارزیابی قوانین، تشخیص خودکار اصلاح و ممیزی ۴مرحله‌ای ساختار"
+                  className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
                     diagnosticOpen || validatorOpen
                       ? 'bg-cyan-600 text-white border-cyan-500'
                       : activeHardFailsCount > 0
@@ -2936,12 +2928,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
                   }`}
                 >
-                  <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                  <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                   <span className="hidden sm:inline">ارزیابی و ممیزی</span>
                   <span className="sm:hidden">ممیزی</span>
                   {activeHardFailsCount > 0 && (
-                    <span className="px-1 rounded-full bg-rose-500 text-white text-[9px] font-mono tabular-nums">
-                      {activeHardFailsCount}
+                    <span className="text-[10px] font-mono tabular-nums text-rose-300 font-bold">
+                      · {activeHardFailsCount}
                     </span>
                   )}
                 </button>
@@ -3008,569 +3000,98 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Desktop Inline Secondary Bar / Mobile Slide-Up Bottom Sheet */}
+        {/* Row 2: Categorized Chart Workspace Toolbar & Mobile Tools Sheet */}
         {chartEngineMode === 'LIGHTWEIGHT_PRO' && (
-          <>
-            {showMobileToolsBar && (
-              <div
-                onClick={() => setShowMobileToolsBar(false)}
-                className="md:hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-[2px]"
-              />
-            )}
-            <div
-              data-testid="chart-studio-secondary-toolbar"
-              onClick={e => e.stopPropagation()}
-              className={
-                showMobileToolsBar
-                  ? `fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] flex flex-col bg-[#091020] border-t border-slate-700 rounded-t-3xl shadow-2xl fei-sheet-up pb-safe md:pb-0 md:static md:inset-auto md:z-auto md:max-h-none md:rounded-none md:shadow-none md:border-t md:border-slate-800/80 ${showDesktopToolsBar ? 'md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-1.5 md:px-3 md:py-1.5' : 'md:hidden'}`
-                  : `${showDesktopToolsBar ? 'hidden md:flex' : 'hidden'} relative px-3 py-1.5 bg-[#091020] border-t border-slate-800/80 flex-wrap items-center justify-between gap-1.5`
+          <ChartToolbarControls
+            showDesktopToolsBar={showDesktopToolsBar}
+            showMobileToolsBar={showMobileToolsBar}
+            onCloseMobileToolsBar={() => setShowMobileToolsBar(false)}
+            hideToolbarLockAndReset={hideToolbarLockAndReset}
+            hideZoneControls={hideZoneControls}
+            activeScenario={activeScenario}
+            interactionMode={interactionMode}
+            onChangeInteractionMode={onChangeInteractionMode}
+            onStartScratchDraw={onStartScratchDraw}
+            hasAbsoluteBottomHandler={Boolean(onUpdateAbsoluteBottom)}
+            ruleGuardEnabled={ruleGuardEnabled}
+            onToggleRuleGuard={() => setRuleGuardEnabled(prev => !prev)}
+            onToggleLock={onToggleLock}
+            onResetToAI={onResetToAI}
+            onDownloadScreenshot={handleDownloadScreenshot}
+            effectiveShowPRZ={effectiveShowPRZ}
+            effectiveShowTMV={effectiveShowTMV}
+            effectiveShowFibLayers={effectiveShowFibLayers}
+            effectiveShowTargets={effectiveShowTargets}
+            effectiveShowExpectedPath={effectiveShowExpectedPath}
+            effectiveShowPatternGuides={effectiveShowPatternGuides}
+            hasAnyActiveOverlayLayer={hasAnyActiveOverlayLayer}
+            onToggleOverlayLayer={toggleOverlayLayer}
+            onResetAllOverlays={resetAllOverlaysForActiveScenario}
+            tmvSpanMode={tmvSpanMode}
+            tmvCustomRatio={tmvCustomRatio}
+            onChangeTmvSpanMode={mode => {
+              setTmvCustomRatio(null);
+              setTmvSpanMode(mode);
+            }}
+            chartStyle={chartStyle}
+            onChangeChartStyle={setChartStyle}
+            scaleMode={scaleMode}
+            onChangeScaleMode={setScaleMode}
+            invertScale={invertScale}
+            onToggleInvertScale={() => setInvertScale(v => !v)}
+            autoScale={autoScale}
+            hasCustomViewRange={viewRange !== null}
+            priceZoom={priceZoom}
+            tvEngineAvailable={tvEngineAvailable}
+            onFitContent={handleFitContent}
+            onZoomIn={() => {
+              if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
+                tvBridgeRef.current.zoomIn();
+              } else {
+                setPriceZoom(z => Math.min(2.4, Math.round((z + 0.15) * 100) / 100));
               }
-            >
-              {/* Mobile Bottom Sheet Handle & Header */}
-              {showMobileToolsBar && (
-                <div className="md:hidden shrink-0 border-b border-slate-800 px-4 pt-2.5 pb-2.5">
-                  <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto mb-2.5" />
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                        <span>ابزارهای چارت و لایه‌های تحلیلی</span>
-                      </h4>
-                      <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-400 font-mono tabular-nums">
-                        <span
-                          className={
-                            marketTrend.regime === 'IMPULSE'
-                              ? 'text-emerald-400 font-semibold font-sans'
-                              : marketTrend.regime === 'CORRECTION'
-                              ? 'text-amber-300 font-semibold font-sans'
-                              : 'text-slate-300 font-sans'
-                          }
-                        >
-                          {marketTrend.shortLabelFa}
-                        </span>
-                        {hudInfo && (
-                          <>
-                            <span>·</span>
-                            <span>موج۲: {hudInfo.retrace2Pct}%</span>
-                            <span>·</span>
-                            <span>۳/۱: {hudInfo.w3Ratio}x</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowMobileToolsBar(false)}
-                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white"
-                      title="بستن"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className={showMobileToolsBar ? 'flex-1 overflow-y-auto px-3.5 py-3 space-y-3 md:contents' : 'contents'}>
-                {/* Mobile Quick Scenario Actions (Lock / Reset / PNG) */}
-                {!hideToolbarLockAndReset && (
-                  <div className="sm:hidden w-full grid grid-cols-3 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={onToggleLock}
-                      className={`min-h-[40px] flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-medium rounded-xl border transition-colors whitespace-nowrap ${
-                        activeScenario.isLocked
-                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                          : 'bg-slate-900 text-slate-200 border-slate-800'
-                      }`}
-                    >
-                      {activeScenario.isLocked ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Unlock className="w-3.5 h-3.5 text-slate-400" />}
-                      <span>{activeScenario.isLocked ? 'باز کردن قفل' : 'قفل سناریو'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onResetToAI}
-                      className="min-h-[40px] flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] text-slate-200 bg-slate-900 border border-slate-800 rounded-xl whitespace-nowrap"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>بازنشانی</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDownloadScreenshot}
-                      className="min-h-[40px] flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] text-cyan-300 bg-slate-900 border border-slate-800 rounded-xl whitespace-nowrap"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      <span>ذخیره PNG</span>
-                    </button>
-                  </div>
-                )}
-
-            {/* Interaction & Rule Guard + Elliott Zones */}
-            <div className="flex items-center gap-2 md:gap-1.5 flex-wrap max-w-full">
-              {onChangeInteractionMode && (
-                <div className="flex items-center flex-wrap sm:flex-nowrap bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
-                  <button
-                    onClick={() => onChangeInteractionMode('EDIT')}
-                    className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-md transition-colors whitespace-nowrap ${
-                      interactionMode === 'EDIT'
-                        ? 'bg-indigo-600 text-white font-semibold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                    title="جابجایی، تغییر نام و حذف نقاط"
-                  >
-                    <Move className="w-3 h-3" />
-                    <span>ویرایش</span>
-                  </button>
-                  <button
-                    onClick={() => onChangeInteractionMode('ADD_VERTEX')}
-                    disabled={activeScenario.isLocked}
-                    className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-md transition-colors disabled:opacity-40 whitespace-nowrap ${
-                      interactionMode === 'ADD_VERTEX'
-                        ? 'bg-cyan-600 text-white font-semibold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                    title="کلیک روی نمودار برای افزودن نقطه موج"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>افزودن نقطه</span>
-                  </button>
-                  {onStartScratchDraw && (
-                    <button
-                      onClick={() => {
-                        onStartScratchDraw();
-                        onChangeInteractionMode('DRAW_SCRATCH');
-                      }}
-                      className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-md transition-colors whitespace-nowrap ${
-                        interactionMode === 'DRAW_SCRATCH'
-                          ? 'bg-emerald-600 text-white font-semibold'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                      title="شروع سناریوی جدید و ترسیم نقطه به نقطه روی نمودار"
-                    >
-                      <PenTool className="w-3 h-3" />
-                      <span>ترسیم از صفر</span>
-                    </button>
-                  )}
-                  {onUpdateAbsoluteBottom && (
-                    <button
-                      onClick={() => onChangeInteractionMode('PICK_BOTTOM')}
-                      className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-md transition-colors whitespace-nowrap ${
-                        interactionMode === 'PICK_BOTTOM'
-                          ? 'bg-amber-600 text-white font-semibold'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                      title="انتخاب یا اصلاح کف مطلق روی نمودار"
-                    >
-                      <Anchor className="w-3 h-3" />
-                      <span>کف مطلق</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <button
-                onClick={() => setRuleGuardEnabled(prev => !prev)}
-                className={`px-2 py-1 text-[10.5px] rounded-lg border whitespace-nowrap transition-colors ${
-                  ruleGuardEnabled
-                    ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200 font-semibold'
-                    : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
-                }`}
-                title="جلوگیری خودکار از نقض قوانین سه‌گانه بنیادین هنگام جابه‌جایی دستی نقاط موج در چارت"
-              >
-                محافظ قوانین
-              </button>
-
-              {!hideZoneControls && (
-                <>
-                  <div
-                    className="flex items-center flex-wrap sm:flex-nowrap bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0 max-w-full"
-                    title={`لایه‌های تحلیلی اختصاصی سناریوی «${activeScenario.name}» (هر سناریو مستقل است و پیش‌فرض خاموش می‌باشد)`}
-                  >
-                    <span
-                      className="hidden xl:inline-flex items-center gap-1 px-1.5 py-0.5 text-[9.5px] text-slate-400 border-l border-slate-800 ml-0.5 max-w-[115px] truncate"
-                      title={`لایه‌های اختصاصی: ${activeScenario.name}`}
-                    >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: activeScenario.color }}
-                      />
-                      <span className="truncate">{activeScenario.name.split('(')[0].trim()}</span>
-                    </span>
-                    <button
-                      type="button"
-                      data-testid="overlay-toggle-prz"
-                      onClick={() => toggleOverlayLayer('prz')}
-                      title="نمایش یا مخفی کردن ناحیه پتانسیل بازگشتی (PRZ) برای این سناریو"
-                      className={`px-2 py-1 text-[10.5px] font-mono font-bold rounded-md whitespace-nowrap transition-colors ${
-                        effectiveShowPRZ
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      PRZ
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="overlay-toggle-tmv"
-                      onClick={() => toggleOverlayLayer('tmv')}
-                      title="نمایش یا مخفی کردن محدوده هدف زمانی/قیمتی (TMV) برای این سناریو"
-                      className={`px-2 py-1 text-[10.5px] font-mono font-bold rounded-md whitespace-nowrap transition-colors ${
-                        effectiveShowTMV
-                          ? 'bg-sky-500/20 text-sky-300'
-                          : 'text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      TMV
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="overlay-toggle-fib"
-                      onClick={() => toggleOverlayLayer('fibLayers')}
-                      title="نمایش یا مخفی کردن لایه‌های اکستنشن فیبوناچی برای این سناریو"
-                      className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
-                        effectiveShowFibLayers
-                          ? 'bg-emerald-500/20 text-emerald-200 font-semibold'
-                          : 'text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      فیبو
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="overlay-toggle-targets"
-                      onClick={() => toggleOverlayLayer('targets')}
-                      title="نمایش یا مخفی کردن خطوط هدف و سطح ابطال برای این سناریو"
-                      className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
-                        effectiveShowTargets
-                          ? 'bg-indigo-500/25 text-indigo-200 font-semibold'
-                          : 'text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      اهداف
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="overlay-toggle-path"
-                      onClick={() => toggleOverlayLayer('expectedPath')}
-                      title="نمایش یا مخفی کردن مسیر پیش‌بینی برای این سناریو"
-                      className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
-                        effectiveShowExpectedPath
-                          ? 'bg-cyan-500/25 text-cyan-200 font-semibold'
-                          : 'text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      مسیر پیش‌بینی
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="overlay-toggle-guides"
-                      onClick={() => toggleOverlayLayer('patternGuides')}
-                      title="نمایش یا مخفی کردن خطوط راهنمای الگوهای اصلاحی (مثلث، فلت، کانال زیگزاگ) برای این سناریو"
-                      className={`px-2 py-1 text-[10.5px] rounded-md whitespace-nowrap transition-colors ${
-                        effectiveShowPatternGuides
-                          ? 'bg-violet-500/25 text-violet-200 font-semibold'
-                          : 'text-slate-500 hover:text-slate-300'
-                      }`}
-                    >
-                      خطوط الگو
-                    </button>
-                    {hasAnyActiveOverlayLayer && (
-                      <button
-                        type="button"
-                        data-testid="overlay-reset-all"
-                        onClick={resetAllOverlaysForActiveScenario}
-                        title="خاموش کردن همه لایه‌های تحلیلی این سناریو"
-                        className="px-1.5 py-1 text-[10px] text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 rounded-md whitespace-nowrap transition-colors"
-                      >
-                        خاموش همه
-                      </button>
-                    )}
-                  </div>
-
-                  {effectiveShowTMV && (
-                    <div
-                      className="hidden xl:flex items-center bg-slate-950 border border-sky-500/25 rounded-lg p-0.5 shrink-0"
-                      title="تنظیم عرض افقی نوار TMV متناسب با بازه زمانی تحلیل (یا با کشیدن لبه چپ نوار روی چارت)"
-                    >
-                      <span className="px-1.5 text-[10px] text-sky-300/80 whitespace-nowrap">عرض TMV:</span>
-                      {(
-                        [
-                          { id: 'COMPACT', label: 'کوتاه' },
-                          { id: 'ANALYSIS', label: 'بازه تحلیل' },
-                          { id: 'FULL', label: 'کامل' }
-                        ] as const
-                      ).map(opt => {
-                        const isActive = tmvCustomRatio === null && tmvSpanMode === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            onClick={() => {
-                              setTmvCustomRatio(null);
-                              setTmvSpanMode(opt.id);
-                            }}
-                            className={`px-1.5 py-0.5 text-[10px] rounded-md whitespace-nowrap transition-colors ${
-                              isActive
-                                ? 'bg-sky-500/25 text-sky-200 font-semibold'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* TradingView Chart Controls: Style, Scale, Indicators, Volume, TrendStrength, Zoom */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-1.5 py-0.5">
-                <CandlestickChart className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                <select
-                  value={chartStyle}
-                  onChange={e => setChartStyle(e.target.value as ChartStyleType)}
-                  title="نوع نمایش چارت قیمت (TradingView Chart Styles)"
-                  className="bg-transparent text-[10.5px] text-slate-200 font-medium py-0.5 focus:outline-none cursor-pointer"
-                >
-                  <option value="CANDLES" className="bg-slate-900">شمعی</option>
-                  <option value="HOLLOW" className="bg-slate-900">توخالی</option>
-                  <option value="HEIKIN_ASHI" className="bg-slate-900">هیکین‌آشی</option>
-                  <option value="BARS" className="bg-slate-900">میله‌ای OHLC</option>
-                  <option value="LINE" className="bg-slate-900">خطی</option>
-                  <option value="AREA" className="bg-slate-900">مساحتی</option>
-                  <option value="BASELINE" className="bg-slate-900">خط مبنا (Baseline)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5" title="مقیاس محور قیمت TradingView">
-                {(
-                  [
-                    { id: 'LINEAR', label: 'عادی' },
-                    { id: 'LOG', label: 'لگ' },
-                    { id: 'PERCENT', label: '٪' }
-                  ] as const
-                ).map(m => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setScaleMode(m.id)}
-                    className={`px-1.5 py-0.5 text-[10px] font-mono rounded-md transition-colors ${
-                      scaleMode === m.id
-                        ? 'bg-indigo-600 text-white font-bold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-                <div className="w-px h-3.5 bg-slate-800 mx-0.5" />
-                <button
-                  type="button"
-                  onClick={() => setInvertScale(v => !v)}
-                  title="معکوس کردن محور عمودی قیمت (Invert Scale)"
-                  className={`flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded-md transition-colors ${
-                    invertScale
-                      ? 'bg-amber-500/20 text-amber-300 font-bold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <FlipVertical className="w-3 h-3" />
-                  <span className="hidden sm:inline">معکوس</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleFitContent}
-                  title="تنظیم خودکار نمای کل چارت"
-                  className={`flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] rounded-md transition-colors ${
-                    autoScale && viewRange === null && priceZoom === 1
-                      ? 'text-cyan-300 hover:bg-slate-800'
-                      : 'bg-cyan-500/20 text-cyan-200 font-semibold'
-                  }`}
-                >
-                  <Scan className="w-3 h-3" />
-                  <span className="hidden sm:inline">خودکار</span>
-                </button>
-              </div>
-
-              <div className="sm:relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowThemeMenu(false);
-                    setShowIndicatorsMenu(prev => !prev);
-                  }}
-                  className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
-                    showEMA20 || showEMA50 || showEMA200 || showSMA20 || showBB || showVWAP || showRSI || showMACD
-                      ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200 font-semibold'
-                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
-                  }`}
-                  title="اندیکاتورهای تکنیکال TradingView (EMA, SMA, Bollinger, VWAP, RSI, MACD)"
-                >
-                  <SlidersHorizontal className="w-3 h-3" />
-                  <span>اندیکاتورها</span>
-                </button>
-                {showIndicatorsMenu && (
-                  <>
-                    <div
-                      onClick={() => setShowIndicatorsMenu(false)}
-                      className="sm:hidden fixed inset-0 z-[55] bg-slate-950/70 backdrop-blur-[2px]"
-                    />
-                    <div
-                      onClick={e => e.stopPropagation()}
-                      className="fixed inset-x-0 bottom-0 z-[60] max-h-[75dvh] rounded-t-3xl p-3 pb-safe fei-sheet-up sm:pb-2 sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-1.5 sm:w-56 sm:max-w-[calc(100vw-1.5rem)] sm:max-h-[min(320px,58vh)] sm:rounded-xl sm:p-2 sm:z-40 overflow-y-auto overflow-x-hidden bg-[#0b1326] border border-slate-700 shadow-2xl space-y-1.5 sm:space-y-1 text-xs sm:text-[11px]"
-                    >
-                      <div className="sm:hidden flex items-center justify-between pb-2 mb-1 border-b border-slate-800">
-                        <span className="font-bold text-white text-xs">اندیکاتورهای تکنیکال</span>
-                        <button
-                          type="button"
-                          onClick={() => setShowIndicatorsMenu(false)}
-                          className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      {[
-                        { label: 'EMA (20)', active: showEMA20, toggle: () => setShowEMA20(v => !v), color: 'text-amber-300' },
-                        { label: 'EMA (50)', active: showEMA50, toggle: () => setShowEMA50(v => !v), color: 'text-sky-300' },
-                        { label: 'EMA (200)', active: showEMA200, toggle: () => setShowEMA200(v => !v), color: 'text-pink-300' },
-                        { label: 'SMA (20)', active: showSMA20, toggle: () => setShowSMA20(v => !v), color: 'text-teal-300' },
-                        { label: 'Bollinger (20, 2)', active: showBB, toggle: () => setShowBB(v => !v), color: 'text-indigo-300' },
-                        { label: 'VWAP', active: showVWAP, toggle: () => setShowVWAP(v => !v), color: 'text-orange-300' },
-                        { label: 'RSI (14) زیرچارت', active: showRSI, toggle: () => setShowRSI(v => !v), color: 'text-violet-300' },
-                        { label: 'MACD (12, 26, 9) زیرچارت', active: showMACD, toggle: () => setShowMACD(v => !v), color: 'text-cyan-300' }
-                      ].map(ind => (
-                        <button
-                          key={ind.label}
-                          type="button"
-                          onClick={ind.toggle}
-                          className={`w-full min-h-[42px] sm:min-h-0 flex items-center justify-between px-3 sm:px-2 py-2 sm:py-1.5 rounded-xl sm:rounded-lg border transition-colors ${
-                            ind.active
-                              ? 'bg-slate-800 border-cyan-500/40 text-white'
-                              : 'bg-slate-950/60 border-transparent text-slate-400 hover:bg-slate-900'
-                          }`}
-                        >
-                          <span className={`font-mono ${ind.active ? ind.color : ''}`}>{ind.label}</span>
-                          <span className="text-xs sm:text-[10px]">{ind.active ? '✓' : ''}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <div className="sm:relative">
-                <button
-                  type="button"
-                  data-testid="chart-theme-manager-toggle"
-                  onClick={() => {
-                    setShowIndicatorsMenu(false);
-                    setShowThemeMenu(prev => !prev);
-                  }}
-                  className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
-                    showThemeMenu || chartTheme.presetId !== 'minimal-dark'
-                      ? 'bg-indigo-500/15 border-indigo-500/45 text-indigo-200 font-semibold'
-                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
-                  }`}
-                  title="مدیریت تم رنگی مجزا برای پرایس‌اکشن، امواج الیوت و لایه‌های تحلیلی"
-                >
-                  <Palette className="w-3 h-3" />
-                  <span>تم چارت</span>
-                </button>
-                {showThemeMenu && (
-                  <ChartThemeManagerPopover
-                    theme={chartTheme}
-                    onChangeTheme={handleUpdateChartTheme}
-                    onClose={() => setShowThemeMenu(false)}
-                  />
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowVolume(!showVolume)}
-                className={`px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
-                  showVolume
-                    ? 'bg-slate-800 border-slate-700 text-slate-200'
-                    : 'bg-slate-900 border-slate-800 text-slate-500'
-                }`}
-              >
-                حجم
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowTrendStrength(prev => !prev)}
-                title="نمایش یا مخفی کردن آیکون قدرت روند (واگرایی RSI و مومنتوم وزنی حجم) کنار هر رأس موج"
-                className={`flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
-                  showTrendStrength
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 font-medium'
-                    : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <Activity className="w-3 h-3" />
-                <span>قدرت روند</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowChartHud(prev => !prev)}
-                title="نمایش یا مخفی کردن کادر اطلاعات روند و OHLC روی نمودار"
-                className={`hidden md:flex items-center gap-1 px-2 py-1 text-[10.5px] rounded-lg border transition-colors whitespace-nowrap ${
-                  showChartHud
-                    ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200 font-medium'
-                    : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
-                }`}
-              >
-                <span>اطلاعات روند</span>
-              </button>
-
-              <div
-                className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0"
-                title="تغییر اسکیل و زوم چارت TradingView"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
-                      tvBridgeRef.current.zoomOut();
-                    } else {
-                      setPriceZoom(z => Math.max(0.6, Math.round((z - 0.15) * 100) / 100));
-                    }
-                  }}
-                  className="p-1 text-slate-400 hover:text-white rounded-md transition-colors"
-                  title="کوچک‌نمایی (Zoom Out)"
-                >
-                  <ZoomOut className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleFitContent}
-                  className="px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-slate-300 hover:text-white whitespace-nowrap"
-                  title="بازنشانی زوم و تنظیم خودکار چارت"
-                >
-                  {tvEngineAvailable ? 'کل' : `${Math.round(priceZoom * 100)}%`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
-                      tvBridgeRef.current.zoomIn();
-                    } else {
-                      setPriceZoom(z => Math.min(2.4, Math.round((z + 0.15) * 100) / 100));
-                    }
-                  }}
-                  className="p-1 text-slate-400 hover:text-white rounded-md transition-colors"
-                  title="بزرگ‌نمایی (Zoom In)"
-                >
-                  <ZoomIn className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-              </div>
-            </div>
-          </>
+            }}
+            onZoomOut={() => {
+              if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
+                tvBridgeRef.current.zoomOut();
+              } else {
+                setPriceZoom(z => Math.max(0.6, Math.round((z - 0.15) * 100) / 100));
+              }
+            }}
+            showEMA20={showEMA20}
+            onToggleEMA20={() => setShowEMA20(v => !v)}
+            showEMA50={showEMA50}
+            onToggleEMA50={() => setShowEMA50(v => !v)}
+            showEMA200={showEMA200}
+            onToggleEMA200={() => setShowEMA200(v => !v)}
+            showSMA20={showSMA20}
+            onToggleSMA20={() => setShowSMA20(v => !v)}
+            showBB={showBB}
+            onToggleBB={() => setShowBB(v => !v)}
+            showVWAP={showVWAP}
+            onToggleVWAP={() => setShowVWAP(v => !v)}
+            showRSI={showRSI}
+            onToggleRSI={() => setShowRSI(v => !v)}
+            showMACD={showMACD}
+            onToggleMACD={() => setShowMACD(v => !v)}
+            showVolume={showVolume}
+            onToggleVolume={() => setShowVolume(v => !v)}
+            showTrendStrength={showTrendStrength}
+            onToggleTrendStrength={() => setShowTrendStrength(v => !v)}
+            showChartHud={showChartHud}
+            onToggleChartHud={() => setShowChartHud(v => !v)}
+            showIndicatorsMenu={showIndicatorsMenu}
+            onSetShowIndicatorsMenu={setShowIndicatorsMenu}
+            showThemeMenu={showThemeMenu}
+            onSetShowThemeMenu={setShowThemeMenu}
+            onCloseOtherMenus={() => setShowPatternMenu(false)}
+            chartTheme={chartTheme}
+            onChangeChartTheme={handleUpdateChartTheme}
+            marketTrendRegime={marketTrend.regime}
+            marketTrendLabelFa={marketTrend.shortLabelFa}
+            hudRetrace2Pct={hudInfo?.retrace2Pct}
+            hudW3Ratio={hudInfo?.w3Ratio}
+          />
         )}
       </div>
       )}
@@ -3750,306 +3271,111 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         </div>
       ) : (
       <div className="flex-1 flex min-h-[220px] sm:min-h-[300px] lg:min-h-[380px] relative overflow-hidden">
-        {/* Left-Edge TradingView Drawing & Patterns Vertical Toolbar */}
-        <div
-          className={`${
-            showMobileDrawDock || drawingTool !== 'SELECT' ? 'flex' : 'hidden sm:flex'
-          } w-11 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1.5 sm:gap-1 shrink-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain`}
-          title="ابزارهای ترسیم و الگوهای TradingView (کلیک روی چارت)"
-        >
-          {showMobileDrawDock && (
-            <button
-              type="button"
-              onClick={() => setShowMobileDrawDock(false)}
-              title="بستن نوار ابزار رسم"
-              className="sm:hidden w-9 h-8 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 mb-0.5"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-
-          {/* TradingView Patterns & Elliott Waves Group Trigger */}
-          <button
-            type="button"
-            data-testid="tv-patterns-menu-trigger"
-            onClick={e => {
-              e.stopPropagation();
-              setShowPatternMenu(prev => !prev);
-            }}
-            title="الگوهای هارمونیک و امواج الیوت TradingView (XABCD، Cypher، سر و شانه، 12345، ABC، WXYXZ)"
-            className={`relative w-9 h-9 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-              showPatternMenu || isPatternDrawingTool(drawingTool)
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'text-cyan-300/90 hover:text-white hover:bg-slate-800/85'
-            }`}
-          >
-            <PatternSchematicIcon
-              kind={isPatternDrawingTool(drawingTool) ? drawingTool : lastPatternTool}
-              className="w-4 h-4"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute right-0.5 bottom-0.5 w-1.5 h-1.5 border-r border-b border-current opacity-80"
-            />
-          </button>
-
-          {/* Pinned Favorite Pattern Quick Buttons */}
-          {favoritePatternTools.slice(0, 3).map(favId => {
-            const meta = getPatternToolMeta(favId);
-            if (!meta) return null;
-            const active = drawingTool === favId;
-            return (
-              <button
-                key={`fav-${favId}`}
-                type="button"
-                onClick={() => {
-                  setLastPatternTool(favId);
-                  setShowPatternMenu(false);
-                  if (
-                    elliottDrawsAsScenario &&
-                    isElliottPatternTool(favId) &&
-                    (onCreateCustomScenarioWithPattern || onStartScratchDraw)
-                  ) {
-                    if (onCreateCustomScenarioWithPattern) {
-                      onCreateCustomScenarioWithPattern(meta.scenarioPattern || 'IDEAL_CYCLE', [], meta.nameFa);
-                    } else {
-                      onStartScratchDraw?.();
-                    }
-                    onChangeInteractionMode?.('DRAW_SCRATCH');
-                    setScratchTemplateId(favId as ScratchScenarioTemplateId);
-                    setDrawingTool('SELECT');
-                    setPendingDrawPoints([]);
-                  } else {
-                    setDrawingTool(favId);
-                    setPendingDrawPoints([]);
-                    onChangeInteractionMode?.('EDIT');
-                  }
-                }}
-                title={`${meta.nameEn} — ${meta.nameFa}`}
-                className={`w-9 h-9 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-                  active
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80'
-                }`}
-              >
-                <PatternSchematicIcon kind={favId} className="w-3.5 h-3.5" />
-              </button>
+        {/* Left-Edge Categorized TradingView Drawing & Patterns Dock */}
+        <ChartDrawingDock
+          drawingTool={drawingTool}
+          onSelectDrawingTool={tool => {
+            setDrawingTool(tool);
+            setPendingDrawPoints([]);
+            setShowPatternMenu(false);
+          }}
+          showMobileDrawDock={showMobileDrawDock}
+          onCloseMobileDrawDock={() => setShowMobileDrawDock(false)}
+          showPatternMenu={showPatternMenu}
+          onSetShowPatternMenu={setShowPatternMenu}
+          lastPatternTool={lastPatternTool}
+          favoritePatternTools={favoritePatternTools}
+          onToggleFavoritePattern={toolId => {
+            setFavoritePatternTools(prev =>
+              prev.includes(toolId)
+                ? prev.filter(id => id !== toolId)
+                : [...prev, toolId].slice(-6)
             );
-          })}
-
-          <div className="w-5 h-px bg-slate-800 my-0.5 shrink-0" />
-
-          {(
-            [
-              { id: 'SELECT', icon: MousePointer2, title: 'انتخاب و جابجایی / پن (Esc)' },
-              { id: 'TRENDLINE', icon: TrendingUp, title: 'خط روند (۲ کلیک)' },
-              { id: 'RAY', icon: ArrowUpRight, title: 'پرتو روند ممتد (۲ کلیک)' },
-              { id: 'EXTENDED_LINE', icon: ArrowLeftRight, title: 'خط ممتد دوطرفه (۲ کلیک)' },
-              { id: 'HLINE', icon: Minus, title: 'خط حمایت / مقاومت افقی (۱ کلیک)' },
-              { id: 'VLINE', icon: Columns2, title: 'خط عمودی زمانی (۱ کلیک)' },
-              { id: 'CHANNEL', icon: GitBranch, title: 'کانال موازی (۲ کلیک)' },
-              { id: 'PITCHFORK', icon: Compass, title: 'چنگال اندروز Pitchfork (۳ کلیک)' },
-              { id: 'FIB_RETRACE', icon: Layers, title: 'فیبوناچی اصلاحی (۲ کلیک)' },
-              { id: 'FIB_EXTENSION', icon: Sparkles, title: 'فیبوناچی اکستنشن ۳ نقطه‌ای (۳ کلیک)' },
-              { id: 'LONG_POSITION', icon: TrendingUp, title: 'پوزیشن خرید Long R:R (۲ کلیک)' },
-              { id: 'SHORT_POSITION', icon: TrendingDown, title: 'پوزیشن فروش Short R:R (۲ کلیک)' },
-              { id: 'MEASURE', icon: Ruler, title: 'خط‌کش قیمت و زمان (۲ کلیک)' },
-              { id: 'BRUSH', icon: Brush, title: 'براش ترسیم آزاد (چند کلیک + Esc/ثبت)' },
-              { id: 'TEXT', icon: Type, title: 'یادداشت قیمتی قابل ویرایش (۱ کلیک)' }
-            ] as const
-          ).map(tool => {
-            const Icon = tool.icon;
-            const active = drawingTool === tool.id;
-            return (
-              <button
-                key={tool.id}
-                type="button"
-                onClick={() => {
-                  setDrawingTool(tool.id);
-                  setPendingDrawPoints([]);
-                  setShowPatternMenu(false);
-                }}
-                title={tool.title}
-                className={`w-9 h-9 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-                  active
-                    ? 'bg-cyan-600 text-white shadow-sm'
-                    : tool.id === 'LONG_POSITION'
-                    ? 'text-emerald-400/80 hover:text-emerald-300 hover:bg-slate-800/80'
-                    : tool.id === 'SHORT_POSITION'
-                    ? 'text-rose-400/80 hover:text-rose-300 hover:bg-slate-800/80'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-              </button>
-            );
-          })}
-
-          <div className="w-5 h-px bg-slate-800 my-0.5 shrink-0" />
-
-          {/* Color Cycler */}
-          <button
-            type="button"
-            onClick={() => {
-              const palette = ['#38bdf8', '#fbbf24', '#10b981', '#f43f5e', '#c084fc', '#f8fafc'];
-              const idx = palette.indexOf(drawColor);
-              setDrawColor(palette[(idx + 1) % palette.length]);
-            }}
-            title="تغییر رنگ ابزار ترسیم"
-            className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center hover:bg-slate-800/80"
-          >
-            <span
-              className="w-3.5 h-3.5 rounded-full border border-white/60"
-              style={{ backgroundColor: drawColor }}
-            />
-          </button>
-
-          {/* Magnet Toggle */}
-          <button
-            type="button"
-            onClick={() => setSnapToCandleExtreme(v => !v)}
-            title="آهنربای اسنپ روی High/Low کندل"
-            className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-              snapToCandleExtreme
-                ? 'bg-cyan-500/20 text-cyan-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            <Magnet className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Stay in Draw Mode Toggle */}
-          <button
-            type="button"
-            onClick={() => setStayInDrawMode(v => !v)}
-            title="ماندن پیوسته در ابزار ترسیم پس از ثبت"
-            className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-              stayInDrawMode
-                ? 'bg-indigo-500/25 text-indigo-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            <Pin className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Hide All Drawings Toggle */}
-          <button
-            type="button"
-            onClick={() => setHideDrawings(v => !v)}
-            title={hideDrawings ? 'نمایش مجدد ترسیم‌ها' : 'مخفی کردن تمام ترسیم‌ها'}
-            className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-              hideDrawings
-                ? 'bg-amber-500/20 text-amber-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            {hideDrawings ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          </button>
-
-          {/* Lock Drawings Toggle */}
-          <button
-            type="button"
-            onClick={() => setLockDrawings(v => !v)}
-            title={lockDrawings ? 'باز کردن قفل ترسیم‌ها' : 'قفل کردن ترسیم‌ها'}
-            className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-              lockDrawings
-                ? 'bg-amber-500/20 text-amber-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            {lockDrawings ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-          </button>
-
-          <div className="w-5 h-px bg-slate-800 my-0.5 shrink-0" />
-
-          <button
-            type="button"
-            disabled={drawings.length === 0 && pendingDrawPoints.length === 0}
-            onClick={() => {
-              if (pendingDrawPoints.length > 0) {
-                setPendingDrawPoints(prev => prev.slice(0, -1));
-              } else if (drawings.length > 0) {
-                const popped = drawings[drawings.length - 1];
-                setDrawings(prev => prev.slice(0, -1));
-                setRedoStack(prev => [...prev, popped]);
+          }}
+          elliottDrawsAsScenario={elliottDrawsAsScenario}
+          canDrawScenario={Boolean(onCreateCustomScenarioWithPattern || onStartScratchDraw)}
+          onChangeElliottDrawsAsScenario={setElliottDrawsAsScenario}
+          onSelectPatternMeta={meta => {
+            setLastPatternTool(meta.id);
+            if (
+              elliottDrawsAsScenario &&
+              meta.group === 'ELLIOTT' &&
+              (onCreateCustomScenarioWithPattern || onStartScratchDraw)
+            ) {
+              if (onCreateCustomScenarioWithPattern) {
+                onCreateCustomScenarioWithPattern(meta.scenarioPattern || 'IDEAL_CYCLE', [], meta.nameFa);
+              } else {
+                onStartScratchDraw?.();
               }
-            }}
-            title="واگرد آخرین ترسیم (Undo)"
-            className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 disabled:opacity-30"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={redoStack.length === 0}
-            onClick={() => {
-              if (redoStack.length === 0) return;
-              const restored = redoStack[redoStack.length - 1];
-              setRedoStack(prev => prev.slice(0, -1));
-              setDrawings(prev => [...prev, restored]);
-            }}
-            title="بازانجام ترسیم (Redo)"
-            className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 disabled:opacity-30"
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={drawings.length === 0 && pendingDrawPoints.length === 0}
-            onClick={() => {
-              setDrawings([]);
-              setRedoStack([]);
+              onChangeInteractionMode?.('DRAW_SCRATCH');
+              setScratchTemplateId(meta.id as ScratchScenarioTemplateId);
+              setDrawingTool('SELECT');
               setPendingDrawPoints([]);
-              setEditingNoteDraft(null);
-            }}
-            title="پاک کردن تمام ترسیم‌ها"
-            className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 disabled:opacity-30"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {/* TradingView Patterns & Elliott Waves Flyout Popover */}
-        {showPatternMenu && (
-          <TradingViewPatternFlyout
-            activeTool={drawingTool}
-            elliottDrawsAsScenario={elliottDrawsAsScenario}
-            canDrawScenario={Boolean(onCreateCustomScenarioWithPattern || onStartScratchDraw)}
-            favoriteTools={favoritePatternTools}
-            onToggleFavorite={toolId => {
-              setFavoritePatternTools(prev =>
-                prev.includes(toolId)
-                  ? prev.filter(id => id !== toolId)
-                  : [...prev, toolId].slice(-6)
-              );
-            }}
-            onChangeElliottDrawsAsScenario={setElliottDrawsAsScenario}
-            onSelectTool={meta => {
-              setLastPatternTool(meta.id);
-              if (
-                elliottDrawsAsScenario &&
-                meta.group === 'ELLIOTT' &&
-                (onCreateCustomScenarioWithPattern || onStartScratchDraw)
-              ) {
-                if (onCreateCustomScenarioWithPattern) {
-                  onCreateCustomScenarioWithPattern(meta.scenarioPattern || 'IDEAL_CYCLE', [], meta.nameFa);
-                } else {
-                  onStartScratchDraw?.();
-                }
-                onChangeInteractionMode?.('DRAW_SCRATCH');
-                setScratchTemplateId(meta.id as ScratchScenarioTemplateId);
-                setDrawingTool('SELECT');
-                setPendingDrawPoints([]);
-                return;
+              return;
+            }
+            setDrawingTool(meta.id);
+            setPendingDrawPoints([]);
+            setSelectedDrawingId(null);
+            onChangeInteractionMode?.('EDIT');
+          }}
+          onQuickSelectFavoritePattern={(favId, meta) => {
+            setLastPatternTool(favId);
+            setShowPatternMenu(false);
+            if (
+              elliottDrawsAsScenario &&
+              meta.group === 'ELLIOTT' &&
+              (onCreateCustomScenarioWithPattern || onStartScratchDraw)
+            ) {
+              if (onCreateCustomScenarioWithPattern) {
+                onCreateCustomScenarioWithPattern(meta.scenarioPattern || 'IDEAL_CYCLE', [], meta.nameFa);
+              } else {
+                onStartScratchDraw?.();
               }
-              setDrawingTool(meta.id);
+              onChangeInteractionMode?.('DRAW_SCRATCH');
+              setScratchTemplateId(favId as ScratchScenarioTemplateId);
+              setDrawingTool('SELECT');
               setPendingDrawPoints([]);
-              setSelectedDrawingId(null);
+            } else {
+              setDrawingTool(favId);
+              setPendingDrawPoints([]);
               onChangeInteractionMode?.('EDIT');
-            }}
-            onClose={() => setShowPatternMenu(false)}
-          />
-        )}
+            }
+          }}
+          drawColor={drawColor}
+          onChangeDrawColor={setDrawColor}
+          snapToCandleExtreme={snapToCandleExtreme}
+          onToggleSnap={() => setSnapToCandleExtreme(v => !v)}
+          stayInDrawMode={stayInDrawMode}
+          onToggleStayInDrawMode={() => setStayInDrawMode(v => !v)}
+          hideDrawings={hideDrawings}
+          onToggleHideDrawings={() => setHideDrawings(v => !v)}
+          lockDrawings={lockDrawings}
+          onToggleLockDrawings={() => setLockDrawings(v => !v)}
+          drawingsCount={drawings.length}
+          pendingPointsCount={pendingDrawPoints.length}
+          canRedo={redoStack.length > 0}
+          onUndo={() => {
+            if (pendingDrawPoints.length > 0) {
+              setPendingDrawPoints(prev => prev.slice(0, -1));
+            } else if (drawings.length > 0) {
+              const popped = drawings[drawings.length - 1];
+              setDrawings(prev => prev.slice(0, -1));
+              setRedoStack(prev => [...prev, popped]);
+            }
+          }}
+          onRedo={() => {
+            if (redoStack.length === 0) return;
+            const restored = redoStack[redoStack.length - 1];
+            setRedoStack(prev => prev.slice(0, -1));
+            setDrawings(prev => [...prev, restored]);
+          }}
+          onClearAll={() => {
+            setDrawings([]);
+            setRedoStack([]);
+            setPendingDrawPoints([]);
+            setEditingNoteDraft(null);
+          }}
+        />
 
         {/* Main Chart Canvas: TradingView Lightweight Charts HTML5 Engine + Interactive Elliott Overlay */}
         {(() => {
@@ -7776,21 +7102,97 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
-        {/* Unified Rule Diagnostics & 4-Stage Pattern Audit Drawer (Mobile Bottom Sheet + Desktop Drawer) */}
+        {/* Unified Evaluation & 4-Stage Audit Window (Single-Elevation, Zero Double Header) */}
         {(diagnosticOpen || validatorOpen) && (
           <div
             onClick={e => e.stopPropagation()}
-            className="fixed inset-x-0 bottom-0 top-12 sm:top-3 sm:left-3 sm:bottom-3 md:bottom-14 sm:right-auto sm:inset-auto sm:absolute z-50 sm:z-30 sm:w-[min(445px,calc(100%-1.5rem))] sm:max-w-[calc(100%-1rem)] sm:max-h-[calc(100%-1rem)] flex flex-col justify-end sm:justify-start pointer-events-auto"
+            className="fixed inset-x-0 bottom-0 top-10 sm:top-3 sm:left-3 sm:bottom-3 md:bottom-12 sm:right-auto sm:inset-auto sm:absolute z-50 sm:z-30 sm:w-[min(490px,calc(100%-1.5rem))] sm:max-w-[calc(100%-1rem)] sm:max-h-[calc(100%-1rem)] flex flex-col justify-end sm:justify-start pointer-events-auto"
           >
-            <div className="flex flex-col min-h-0 max-h-full rounded-t-3xl sm:rounded-2xl overflow-hidden bg-[#0a101f] border border-slate-700/80 shadow-2xl fei-sheet-up sm:animate-none pb-safe sm:pb-0">
+            <div className="flex flex-col min-h-0 max-h-full rounded-t-2xl sm:rounded-xl overflow-hidden bg-[#080d1a] border border-slate-700/80 shadow-2xl fei-sheet-up sm:animate-none pb-safe sm:pb-0">
+              {/* Mobile Drag Handle */}
               <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2 shrink-0" />
-              <div className="flex items-center justify-between gap-2 px-2.5 py-2 sm:py-1.5 bg-[#080e1d] border-b border-slate-800 shrink-0">
-                <div className="grid grid-cols-2 gap-1 flex-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]">
+
+              {/* Single Unified Header: Scenario Telemetry + Revalidate + Close + Mode Switcher */}
+              <div className="bg-[#070b16] border-b border-slate-800/90 px-3 pt-2.5 pb-2 space-y-2 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: activeScenario.color }}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs font-bold text-slate-100 truncate">
+                          {activeScenario.name}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono tabular-nums font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                            activeHardFailsCount > 0
+                              ? 'bg-rose-500/15 text-rose-300'
+                              : 'bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          {activeScenario.validityScore}%
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {PATTERN_LABELS_FA[activeScenario.patternType] || activeScenario.patternType}
+                        {activeHardFailsCount > 0 ? ` · ${activeHardFailsCount} خطای بنیادین` : ' · هم‌تراز قوانین'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const latestSc = latestScenarioForEvalRef.current;
+                        const latestCandles = latestCandlesForEvalRef.current;
+                        const summary = RulesEngine.validateStructure(
+                          latestSc.patternType,
+                          latestSc.vertices,
+                          latestSc.direction,
+                          parentRole,
+                          parentWaveLabel,
+                          latestCandles
+                        );
+                        setDiagnosticSummaryById(prev => ({ ...prev, [latestSc.id]: summary }));
+                        onValidateActiveScenario?.(latestSc.id, summary);
+                        if (!validatorOpen) {
+                          setDiagnosticOpenById(prev => ({ ...prev, [latestSc.id]: true }));
+                        }
+                      }}
+                      title="ارزیابی مجدد قوانین و امتیاز سناریو"
+                      className="min-h-[32px] sm:min-h-[28px] px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-cyan-300 flex items-center gap-1 text-[10.5px] font-medium transition-colors"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      <span className="hidden sm:inline">بررسی مجدد</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setValidatorHighlightLeg(null);
+                        setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+                        setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+                      }}
+                      title="بستن پنجره ارزیابی (Esc)"
+                      aria-label="بستن پنجره ارزیابی"
+                      className="min-h-[32px] min-w-[32px] sm:min-h-[28px] sm:min-w-[28px] flex items-center justify-center rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Primary Mode Switcher */}
+                <div className="grid grid-cols-2 gap-1 bg-slate-950/90 border border-slate-800/90 rounded-lg p-0.5 text-[11px]">
                   <button
                     type="button"
                     onClick={() => evaluateCurrentCount()}
-                    className={`min-h-[36px] sm:min-h-0 py-1 px-2 rounded-md font-semibold transition-colors ${
-                      !validatorOpen ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                    className={`min-h-[34px] sm:min-h-[28px] py-1 px-2.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
+                      !validatorOpen
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     تشخیص و اصلاح سریع
@@ -7801,28 +7203,19 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
                       setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: true }));
                     }}
-                    className={`min-h-[36px] sm:min-h-0 py-1 px-2 rounded-md font-semibold transition-colors ${
-                      validatorOpen ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                    className={`min-h-[34px] sm:min-h-[28px] py-1 px-2.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
+                      validatorOpen
+                        ? 'bg-cyan-600 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    ممیزی ۴مرحله‌ای الگو
+                    ممیزی ۴ مرحله‌ای الگو
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setValidatorHighlightLeg(null);
-                    setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                    setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                  }}
-                  title="بستن"
-                  className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-colors"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto">
+              {/* Scrollable Embedded Content */}
+              <div className="flex-1 overflow-y-auto overscroll-contain">
                 {validatorOpen ? (
                   <PatternValidator
                     scenario={activeScenario}
@@ -7839,11 +7232,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
                     }}
                     variant="panel"
+                    embedded
                   />
-                ) : diagnosticSummary ? (
+                ) : (diagnosticSummary || liveValidationForHud) ? (
                   <RuleDiagnosticsPanel
                     scenario={activeScenario}
-                    summary={diagnosticSummary}
+                    summary={diagnosticSummary || liveValidationForHud}
                     candles={candles}
                     parentRole={parentRole}
                     parentWaveLabel={parentWaveLabel}
@@ -7857,6 +7251,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
                     }}
                     variant="inline"
+                    embedded
                   />
                 ) : null}
               </div>

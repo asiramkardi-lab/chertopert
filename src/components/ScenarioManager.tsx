@@ -1301,13 +1301,13 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                             sc.vertices,
                             sc.direction,
                             sc.parentNodeId || resolvedRole !== 'ROOT' ? resolvedRole : 'ROOT',
-                            resolvedLabel
+                            resolvedLabel,
+                            candles
                           );
                           setValidationReportsById(prev => ({
                             ...prev,
                             [sc.id]: updatedSummary
                           }));
-                          onValidateScenario?.(sc.id, updatedSummary);
                         }
                       : undefined
                   }
@@ -1316,18 +1316,21 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       ? verts => {
                           if (sc.id !== activeScenarioId) onSelectScenario(sc.id);
                           onUpdateVertices(verts, sc.id);
-                          const updatedSummary = RulesEngine.validateStructure(
-                            sc.patternType,
-                            verts,
-                            sc.direction,
-                            sc.parentNodeId || resolvedRole !== 'ROOT' ? resolvedRole : 'ROOT',
-                            resolvedLabel
-                          );
-                          setValidationReportsById(prev => ({
-                            ...prev,
-                            [sc.id]: updatedSummary
-                          }));
-                          onValidateScenario?.(sc.id, updatedSummary);
+                          setValidationReportsById(prev => {
+                            const pat = prev[sc.id]?.patternType ?? sc.patternType;
+                            const updatedSummary = RulesEngine.validateStructure(
+                              pat,
+                              verts,
+                              sc.direction,
+                              sc.parentNodeId || resolvedRole !== 'ROOT' ? resolvedRole : 'ROOT',
+                              resolvedLabel,
+                              candles
+                            );
+                            return {
+                              ...prev,
+                              [sc.id]: updatedSummary
+                            };
+                          });
                         }
                       : undefined
                   }

@@ -211,6 +211,15 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     )
   );
 
+  const macroScenariosRef = React.useRef(macroScenarios);
+  macroScenariosRef.current = macroScenarios;
+  const subScenariosByKeyRef = React.useRef(subScenariosByKey);
+  subScenariosByKeyRef.current = subScenariosByKey;
+  const drillStackRef = React.useRef(drillStack);
+  drillStackRef.current = drillStack;
+  const fractalTreeNodesRef = React.useRef(fractalTreeNodes);
+  fractalTreeNodesRef.current = fractalTreeNodes;
+
   const prevResetDepsRef = React.useRef({ assetId: asset.id, resetSignal });
   const savedDraftByAssetRef = React.useRef(savedDraftByAsset);
   savedDraftByAssetRef.current = savedDraftByAsset;
@@ -469,6 +478,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       };
     });
 
+    fractalTreeNodesRef.current = nodes;
     setFractalTreeNodes(nodes);
     setActiveRootNodeId(nodes[0].id);
     setActiveMacroId(kept[0].id);
@@ -536,7 +546,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           return node;
         });
 
-      setFractalTreeNodes(prev => attachRecursively(prev));
+      const nextNodes = attachRecursively(fractalTreeNodesRef.current);
+      fractalTreeNodesRef.current = nextNodes;
+      setFractalTreeNodes(nextNodes);
     },
     []
   );
@@ -715,6 +727,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       });
 
       const rootId = `node_${currentActive.id}`;
+      fractalTreeNodesRef.current = nodes;
       setFractalTreeNodes(nodes);
       setActiveRootNodeId(rootId);
       setStep(3);
@@ -1034,62 +1047,32 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     return pool.find(s => s.id === hoveredWizardScenarioId) || null;
   }, [step, hoveredWizardScenarioId, currentDrill, macroScenarios, activeSubScenarios]);
 
+  const updateFractalTreeNodeRecursively = (
+    nodes: FractalNode[],
+    scenarioId: string,
+    updater: (node: FractalNode) => FractalNode
+  ): FractalNode[] =>
+    nodes.map(n => ({
+      ...(n.scenarioId === scenarioId ? updater(n) : n),
+      children: n.children.length > 0 ? updateFractalTreeNodeRecursively(n.children, scenarioId, updater) : n.children
+    }));
+
   // Update vertices handler (works for Step 2 macro, Step 3 Level 1, OR Step 3 drilled-down sub-scenario)
   const handleUpdateVertices = (newVertices: WaveVertex[], targetScenarioId?: string) => {
     const targetId = targetScenarioId || activeScenarioForChart.id;
-    if (step === 2 || (step === 3 && !currentDrill)) {
-      let editedMacro: WaveScenario | null = null;
-      const nextMacro = macroScenarios.map(sc => {
-        if (sc.id !== targetId) return sc;
-        const val = RulesEngine.validateStructure(sc.patternType, newVertices, sc.direction, 'ROOT', '', highestTfCandles);
-        editedMacro = {
-          ...sc,
-          vertices: newVertices,
-          validityScore: val.validityScore,
-          idealnessScore: val.idealnessScore,
-          confidenceScore: val.confidenceScore,
-          invalidationPrice: val.invalidationPrice,
-          targets: val.targets,
-          rulesResults: val.rules,
-          source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
-        };
-        return editedMacro;
-      });
-      setMacroScenarios(nextMacro);
+    const latestRoots = macroScenariosRef.current;
+    const latestSubMap = subScenariosByKeyRef.current;
+    const latestDrillStack = drillStackRef.current;
+    const latestTree = fractalTreeNodesRef.current;
+    const activeDrillCtx = latestDrillStack.length > 0 ? latestDrillStack[latestDrillStack.length - 1] : currentDrill;
+    const activeDrillKey = activeDrillCtx?.nodeId || currentDrillKey;
 
-      if (step === 3 && editedMacro) {
-        const scObj: WaveScenario = editedMacro;
-        const hardValid = scObj.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
-        const updatedTree = fractalTreeNodes.map(n =>
-          n.scenarioId === scObj.id
-            ? {
-                ...n,
-                vertices: newVertices,
-                startPrice: newVertices[0]?.price ?? n.startPrice,
-                endPrice: newVertices[newVertices.length - 1]?.price ?? n.endPrice,
-                startTimestamp: newVertices[0]?.timestamp ?? n.startTimestamp,
-                endTimestamp: newVertices[newVertices.length - 1]?.timestamp ?? n.endTimestamp,
-                validityScore: scObj.validityScore,
-                isValid: hardValid
-              }
-            : n
-        );
-        const topDown = syncFractalHierarchyTopDown({
-          assetId: asset.id,
-          parentScenario: scObj,
-          parentNodeKeyOrId: `node_${scObj.id}`,
-          subScenariosByKey,
-          fractalTreeNodes: updatedTree
-        });
-        setSubScenariosByKey(topDown.subScenariosByKey);
-        setFractalTreeNodes(topDown.fractalTreeNodes || updatedTree);
-      }
-    } else if (step === 3 && currentDrill) {
-      const list = subScenariosByKey[currentDrillKey] || [];
+    if (step === 3 && activeDrillCtx && (latestSubMap[activeDrillKey] || []).some(s => s.id === targetId)) {
+      const list = latestSubMap[activeDrillKey] || [];
       const bounds = resolveWindowCandleBounds(
         activeChartCandles,
-        currentDrill.startTimestamp,
-        currentDrill.endTimestamp
+        activeDrillCtx.startTimestamp,
+        activeDrillCtx.endTimestamp
       );
       let editedChild: WaveScenario | null = null;
       let skipSyncForScratch = false;
@@ -1110,70 +1093,192 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           sc.patternType,
           alignedVerts,
           sc.direction,
-          currentDrill.role,
-          currentDrill.waveLabel,
+          activeDrillCtx.role,
+          activeDrillCtx.waveLabel,
           activeChartCandles
         );
-        editedChild = {
-          ...sc,
-          vertices: alignedVerts,
-          validityScore: val.validityScore,
-          idealnessScore: val.idealnessScore,
-          confidenceScore: val.confidenceScore,
-          invalidationPrice: val.invalidationPrice,
-          targets: val.targets,
-          rulesResults: val.rules,
-          source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
-        };
+        editedChild = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            vertices: alignedVerts,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          activeChartCandles
+        );
         return editedChild;
       });
 
-      const baseSubMap = { ...subScenariosByKey, [currentDrillKey]: updatedList };
+      const baseSubMap = { ...latestSubMap, [activeDrillKey]: updatedList };
       if (editedChild && !skipSyncForScratch) {
         const synced = syncFractalHierarchyBottomUp({
           assetId: asset.id,
           highestTimeframe: confirmedHighestTF,
           highestCandles: highestTfCandles,
-          drillStack,
+          drillStack: latestDrillStack,
           editedScenario: editedChild,
           subScenariosByKey: baseSubMap,
-          macroScenarios,
-          fractalTreeNodes
+          macroScenarios: latestRoots,
+          fractalTreeNodes: latestTree
         });
+        macroScenariosRef.current = synced.macroScenarios;
+        subScenariosByKeyRef.current = synced.subScenariosByKey;
+        drillStackRef.current = synced.drillStack;
+        if (synced.fractalTreeNodes) {
+          fractalTreeNodesRef.current = synced.fractalTreeNodes;
+          setFractalTreeNodes(synced.fractalTreeNodes);
+        }
         setMacroScenarios(synced.macroScenarios);
         setSubScenariosByKey(synced.subScenariosByKey);
         setDrillStack(synced.drillStack);
-        if (synced.fractalTreeNodes) {
-          setFractalTreeNodes(synced.fractalTreeNodes);
-        }
-        const activeDrill = synced.drillStack[synced.drillStack.length - 1] || currentDrill;
+        const activeDrill = synced.drillStack[synced.drillStack.length - 1] || activeDrillCtx;
         syncChildrenInTree(activeDrill.nodeId, updatedList, activeDrill, synced.drillStack);
       } else {
+        subScenariosByKeyRef.current = baseSubMap;
         setSubScenariosByKey(baseSubMap);
-        syncChildrenInTree(currentDrill.nodeId, updatedList, currentDrill, drillStack);
+        syncChildrenInTree(activeDrillCtx.nodeId, updatedList, activeDrillCtx, latestDrillStack);
       }
+      return;
+    }
+
+    if (latestRoots.some(s => s.id === targetId)) {
+      let editedMacro: WaveScenario | null = null;
+      const nextMacro = latestRoots.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const val = RulesEngine.validateStructure(sc.patternType, newVertices, sc.direction, 'ROOT', '', highestTfCandles);
+        editedMacro = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            vertices: newVertices,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          highestTfCandles
+        );
+        return editedMacro;
+      });
+      macroScenariosRef.current = nextMacro;
+      setMacroScenarios(nextMacro);
+
+      if (step === 3 && editedMacro) {
+        const scObj: WaveScenario = editedMacro;
+        const hardValid = scObj.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+        const updatedTree = latestTree.map(n =>
+          n.scenarioId === scObj.id
+            ? {
+                ...n,
+                vertices: newVertices,
+                startPrice: newVertices[0]?.price ?? n.startPrice,
+                endPrice: newVertices[newVertices.length - 1]?.price ?? n.endPrice,
+                startTimestamp: newVertices[0]?.timestamp ?? n.startTimestamp,
+                endTimestamp: newVertices[newVertices.length - 1]?.timestamp ?? n.endTimestamp,
+                validityScore: scObj.validityScore,
+                isValid: hardValid
+              }
+            : n
+        );
+        const topDown = syncFractalHierarchyTopDown({
+          assetId: asset.id,
+          parentScenario: scObj,
+          parentNodeKeyOrId: `node_${scObj.id}`,
+          subScenariosByKey: latestSubMap,
+          fractalTreeNodes: updatedTree
+        });
+        const nextTree = topDown.fractalTreeNodes || updatedTree;
+        subScenariosByKeyRef.current = topDown.subScenariosByKey;
+        fractalTreeNodesRef.current = nextTree;
+        setSubScenariosByKey(topDown.subScenariosByKey);
+        setFractalTreeNodes(nextTree);
+      }
+      return;
+    }
+
+    // Cross-scope fallback: targetScenarioId lives in another drilled sub-branch
+    for (const [key, list] of Object.entries(latestSubMap)) {
+      if (!list.some(s => s.id === targetId)) continue;
+      let updatedChild: WaveScenario | null = null;
+      const updatedList = list.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const branchCandles = dataByTf[sc.timeframe] || activeChartCandles;
+        const role = sc.parentLegLabel ? inferWaveRole(sc.parentLegLabel.split(/[←→]/).pop() || sc.parentLegLabel) : 'ROOT';
+        const val = RulesEngine.validateStructure(sc.patternType, newVertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
+        updatedChild = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            vertices: newVertices,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          branchCandles
+        );
+        return updatedChild;
+      });
+      const nextSubMap = { ...latestSubMap, [key]: updatedList };
+      subScenariosByKeyRef.current = nextSubMap;
+      setSubScenariosByKey(nextSubMap);
+      if (step === 3 && updatedChild) {
+        const scObj: WaveScenario = updatedChild;
+        const hardValid = scObj.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+        const nextTree = updateFractalTreeNodeRecursively(latestTree, scObj.id, n => ({
+          ...n,
+          vertices: newVertices,
+          startPrice: newVertices[0]?.price ?? n.startPrice,
+          endPrice: newVertices[newVertices.length - 1]?.price ?? n.endPrice,
+          startTimestamp: newVertices[0]?.timestamp ?? n.startTimestamp,
+          endTimestamp: newVertices[newVertices.length - 1]?.timestamp ?? n.endTimestamp,
+          validityScore: scObj.validityScore,
+          isValid: hardValid
+        }));
+        fractalTreeNodesRef.current = nextTree;
+        setFractalTreeNodes(nextTree);
+      }
+      return;
     }
   };
 
-  // Update pattern handler (works for Step 2, Step 3 Level 1, and Step 3 drilled-down)
+  // Update pattern handler (works for Step 2, Step 3 Level 1, and Step 3 drilled-down or cross-branch)
   const handlePatternChange = (newPattern: PatternFamily, targetScenarioId?: string) => {
     const targetId = targetScenarioId || activeScenarioForChart.id;
-    if (step === 2 || (step === 3 && !currentDrill)) {
-      setMacroScenarios(prev =>
-        prev.map(sc => {
-          if (sc.id !== targetId) return sc;
-          const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, 'ROOT', '', highestTfCandles);
-          if (step === 3) {
-            const hardValid = val.rules.filter(r => r.type === 'HARD').every(r => r.passed);
-            setFractalTreeNodes(nodes =>
-              nodes.map(n =>
-                n.scenarioId === sc.id
-                  ? { ...n, patternType: newPattern, validityScore: val.validityScore, isValid: hardValid }
-                  : n
-              )
-            );
-          }
-          return {
+    const latestRoots = macroScenariosRef.current;
+    const latestSubMap = subScenariosByKeyRef.current;
+    const latestDrillStack = drillStackRef.current;
+    const latestTree = fractalTreeNodesRef.current;
+    const activeDrillCtx = latestDrillStack.length > 0 ? latestDrillStack[latestDrillStack.length - 1] : currentDrill;
+    const activeDrillKey = activeDrillCtx?.nodeId || currentDrillKey;
+
+    if (step === 3 && activeDrillCtx && (latestSubMap[activeDrillKey] || []).some(s => s.id === targetId)) {
+      const list = latestSubMap[activeDrillKey] || [];
+      let editedChild: WaveScenario | null = null;
+      const updatedList: WaveScenario[] = list.map((sc): WaveScenario => {
+        if (sc.id !== targetId) return sc;
+        const val = RulesEngine.validateStructure(
+          newPattern,
+          sc.vertices,
+          sc.direction,
+          activeDrillCtx.role,
+          activeDrillCtx.waveLabel,
+          activeChartCandles
+        );
+        editedChild = RulesEngine.withScenarioValidationMetadata(
+          {
             ...sc,
             patternType: newPattern,
             validityScore: val.validityScore,
@@ -1183,72 +1288,194 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             targets: val.targets,
             rulesResults: val.rules,
             source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
-          };
-        })
-      );
-    } else if (step === 3 && currentDrill) {
-      if (!isPatternAllowedForRole(newPattern, currentDrill.role)) {
-        return;
-      }
-      const list = subScenariosByKey[currentDrillKey] || [];
-      let editedChild: WaveScenario | null = null;
-      const updatedList: WaveScenario[] = list.map((sc): WaveScenario => {
-        if (sc.id !== targetId) return sc;
-        const val = RulesEngine.validateStructure(
-          newPattern,
-          sc.vertices,
-          sc.direction,
-          currentDrill.role,
-          currentDrill.waveLabel,
+          },
+          val,
           activeChartCandles
         );
-        editedChild = {
-          ...sc,
-          patternType: newPattern,
-          validityScore: val.validityScore,
-          idealnessScore: val.idealnessScore,
-          confidenceScore: val.confidenceScore,
-          invalidationPrice: val.invalidationPrice,
-          targets: val.targets,
-          rulesResults: val.rules,
-          source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
-        };
         return editedChild;
       });
-      const baseSubMap = { ...subScenariosByKey, [currentDrillKey]: updatedList };
+      const baseSubMap = { ...latestSubMap, [activeDrillKey]: updatedList };
       if (editedChild) {
         const synced = syncFractalHierarchyBottomUp({
           assetId: asset.id,
           highestTimeframe: confirmedHighestTF,
           highestCandles: highestTfCandles,
-          drillStack,
+          drillStack: latestDrillStack,
           editedScenario: editedChild,
           subScenariosByKey: baseSubMap,
-          macroScenarios,
-          fractalTreeNodes
+          macroScenarios: latestRoots,
+          fractalTreeNodes: latestTree
         });
+        macroScenariosRef.current = synced.macroScenarios;
+        subScenariosByKeyRef.current = synced.subScenariosByKey;
+        drillStackRef.current = synced.drillStack;
+        if (synced.fractalTreeNodes) {
+          fractalTreeNodesRef.current = synced.fractalTreeNodes;
+          setFractalTreeNodes(synced.fractalTreeNodes);
+        }
         setMacroScenarios(synced.macroScenarios);
         setSubScenariosByKey(synced.subScenariosByKey);
         setDrillStack(synced.drillStack);
-        if (synced.fractalTreeNodes) {
-          setFractalTreeNodes(synced.fractalTreeNodes);
-        }
-        const activeDrill = synced.drillStack[synced.drillStack.length - 1] || currentDrill;
+        const activeDrill = synced.drillStack[synced.drillStack.length - 1] || activeDrillCtx;
         syncChildrenInTree(activeDrill.nodeId, updatedList, activeDrill, synced.drillStack);
       } else {
+        subScenariosByKeyRef.current = baseSubMap;
         setSubScenariosByKey(baseSubMap);
-        syncChildrenInTree(currentDrill.nodeId, updatedList, currentDrill, drillStack);
+        syncChildrenInTree(activeDrillCtx.nodeId, updatedList, activeDrillCtx, latestDrillStack);
       }
+      return;
+    }
+
+    if (latestRoots.some(s => s.id === targetId)) {
+      let editedRoot: WaveScenario | null = null;
+      const nextRoots = latestRoots.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, 'ROOT', '', highestTfCandles);
+        editedRoot = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: newPattern,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          highestTfCandles
+        );
+        return editedRoot;
+      });
+      macroScenariosRef.current = nextRoots;
+      setMacroScenarios(nextRoots);
+      if (step === 3 && editedRoot) {
+        const scObj: WaveScenario = editedRoot;
+        const hardValid = scObj.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+        const nextTree = latestTree.map(n =>
+          n.scenarioId === scObj.id
+            ? { ...n, patternType: newPattern, validityScore: scObj.validityScore, isValid: hardValid }
+            : n
+        );
+        fractalTreeNodesRef.current = nextTree;
+        setFractalTreeNodes(nextTree);
+      }
+      return;
+    }
+
+    // Cross-scope fallback: targetScenarioId lives in another drilled sub-branch
+    for (const [key, list] of Object.entries(latestSubMap)) {
+      if (!list.some(s => s.id === targetId)) continue;
+      let editedChild: WaveScenario | null = null;
+      const updatedList = list.map(sc => {
+        if (sc.id !== targetId) return sc;
+        const branchCandles = dataByTf[sc.timeframe] || activeChartCandles;
+        const role = sc.parentLegLabel ? inferWaveRole(sc.parentLegLabel.split(/[←→]/).pop() || sc.parentLegLabel) : 'ROOT';
+        const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
+        editedChild = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: newPattern,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: sc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          branchCandles
+        );
+        return editedChild;
+      });
+      const nextSubMap = { ...latestSubMap, [key]: updatedList };
+      subScenariosByKeyRef.current = nextSubMap;
+      setSubScenariosByKey(nextSubMap);
+      if (step === 3 && editedChild) {
+        const scObj: WaveScenario = editedChild;
+        const hardValid = scObj.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+        const nextTree = updateFractalTreeNodeRecursively(latestTree, scObj.id, n => ({
+          ...n,
+          patternType: newPattern,
+          validityScore: scObj.validityScore,
+          isValid: hardValid
+        }));
+        fractalTreeNodesRef.current = nextTree;
+        setFractalTreeNodes(nextTree);
+      }
+      return;
     }
   };
 
   const handleValidateWizardScenario = (scenarioId: string, summary: ValidationSummary) => {
     const hardValid = summary.rules.filter(r => r.type === 'HARD').every(r => r.passed);
-    if (step === 2 || (step === 3 && !currentDrill)) {
-      setMacroScenarios(prev =>
-        prev.map(sc =>
-          sc.id === scenarioId
-            ? {
+    const latestRoots = macroScenariosRef.current;
+    const latestSubMap = subScenariosByKeyRef.current;
+    const latestDrillStack = drillStackRef.current;
+    const latestTree = fractalTreeNodesRef.current;
+    const activeDrillCtx = latestDrillStack.length > 0 ? latestDrillStack[latestDrillStack.length - 1] : currentDrill;
+    const activeDrillKey = activeDrillCtx?.nodeId || currentDrillKey;
+
+    if (step === 3 && activeDrillCtx && (latestSubMap[activeDrillKey] || []).some(s => s.id === scenarioId)) {
+      const list = latestSubMap[activeDrillKey] || [];
+      let validatedChild: WaveScenario | null = null;
+      const updatedList: WaveScenario[] = list.map(sc => {
+        if (sc.id !== scenarioId) return sc;
+        validatedChild = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: summary.patternType,
+            validityScore: summary.validityScore,
+            idealnessScore: summary.idealnessScore,
+            confidenceScore: summary.confidenceScore,
+            invalidationPrice: summary.invalidationPrice,
+            targets: summary.targets,
+            rulesResults: summary.rules
+          },
+          summary,
+          activeChartCandles
+        );
+        return validatedChild;
+      });
+      const baseSubMap = { ...latestSubMap, [activeDrillKey]: updatedList };
+      if (validatedChild) {
+        const synced = syncFractalHierarchyBottomUp({
+          assetId: asset.id,
+          highestTimeframe: confirmedHighestTF,
+          highestCandles: highestTfCandles,
+          drillStack: latestDrillStack,
+          editedScenario: validatedChild,
+          subScenariosByKey: baseSubMap,
+          macroScenarios: latestRoots,
+          fractalTreeNodes: latestTree
+        });
+        macroScenariosRef.current = synced.macroScenarios;
+        subScenariosByKeyRef.current = synced.subScenariosByKey;
+        drillStackRef.current = synced.drillStack;
+        if (synced.fractalTreeNodes) {
+          fractalTreeNodesRef.current = synced.fractalTreeNodes;
+          setFractalTreeNodes(synced.fractalTreeNodes);
+        }
+        setMacroScenarios(synced.macroScenarios);
+        setSubScenariosByKey(synced.subScenariosByKey);
+        setDrillStack(synced.drillStack);
+        const activeDrill = synced.drillStack[synced.drillStack.length - 1] || activeDrillCtx;
+        syncChildrenInTree(activeDrill.nodeId, updatedList, activeDrill, synced.drillStack);
+      } else {
+        subScenariosByKeyRef.current = baseSubMap;
+        setSubScenariosByKey(baseSubMap);
+        syncChildrenInTree(activeDrillCtx.nodeId, updatedList, activeDrillCtx, latestDrillStack);
+      }
+      return;
+    }
+
+    if (latestRoots.some(s => s.id === scenarioId)) {
+      const nextRoots = latestRoots.map(sc =>
+        sc.id === scenarioId
+          ? RulesEngine.withScenarioValidationMetadata(
+              {
                 ...sc,
                 patternType: summary.patternType,
                 validityScore: summary.validityScore,
@@ -1257,60 +1484,61 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                 invalidationPrice: summary.invalidationPrice,
                 targets: summary.targets,
                 rulesResults: summary.rules
-              }
-            : sc
-        )
+              },
+              summary,
+              highestTfCandles
+            )
+          : sc
       );
+      macroScenariosRef.current = nextRoots;
+      setMacroScenarios(nextRoots);
       if (step === 3) {
-        setFractalTreeNodes(nodes =>
-          nodes.map(n =>
-            n.scenarioId === scenarioId
-              ? { ...n, patternType: summary.patternType, validityScore: summary.validityScore, isValid: hardValid }
-              : n
-          )
+        const nextTree = latestTree.map(n =>
+          n.scenarioId === scenarioId
+            ? { ...n, patternType: summary.patternType, validityScore: summary.validityScore, isValid: hardValid }
+            : n
         );
+        fractalTreeNodesRef.current = nextTree;
+        setFractalTreeNodes(nextTree);
       }
-    } else if (step === 3 && currentDrill) {
-      const list = subScenariosByKey[currentDrillKey] || [];
-      let validatedChild: WaveScenario | null = null;
-      const updatedList: WaveScenario[] = list.map(sc => {
+      return;
+    }
+
+    // Cross-scope fallback: scenarioId lives in another drilled sub-branch
+    for (const [key, list] of Object.entries(latestSubMap)) {
+      if (!list.some(s => s.id === scenarioId)) continue;
+      const updatedList = list.map(sc => {
         if (sc.id !== scenarioId) return sc;
-        validatedChild = {
-          ...sc,
+        const branchCandles = dataByTf[sc.timeframe] || activeChartCandles;
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: summary.patternType,
+            validityScore: summary.validityScore,
+            idealnessScore: summary.idealnessScore,
+            confidenceScore: summary.confidenceScore,
+            invalidationPrice: summary.invalidationPrice,
+            targets: summary.targets,
+            rulesResults: summary.rules
+          },
+          summary,
+          branchCandles
+        );
+      });
+      const nextSubMap = { ...latestSubMap, [key]: updatedList };
+      subScenariosByKeyRef.current = nextSubMap;
+      setSubScenariosByKey(nextSubMap);
+      if (step === 3) {
+        const nextTree = updateFractalTreeNodeRecursively(latestTree, scenarioId, n => ({
+          ...n,
           patternType: summary.patternType,
           validityScore: summary.validityScore,
-          idealnessScore: summary.idealnessScore,
-          confidenceScore: summary.confidenceScore,
-          invalidationPrice: summary.invalidationPrice,
-          targets: summary.targets,
-          rulesResults: summary.rules
-        };
-        return validatedChild;
-      });
-      const baseSubMap = { ...subScenariosByKey, [currentDrillKey]: updatedList };
-      if (validatedChild) {
-        const synced = syncFractalHierarchyBottomUp({
-          assetId: asset.id,
-          highestTimeframe: confirmedHighestTF,
-          highestCandles: highestTfCandles,
-          drillStack,
-          editedScenario: validatedChild,
-          subScenariosByKey: baseSubMap,
-          macroScenarios,
-          fractalTreeNodes
-        });
-        setMacroScenarios(synced.macroScenarios);
-        setSubScenariosByKey(synced.subScenariosByKey);
-        setDrillStack(synced.drillStack);
-        if (synced.fractalTreeNodes) {
-          setFractalTreeNodes(synced.fractalTreeNodes);
-        }
-        const activeDrill = synced.drillStack[synced.drillStack.length - 1] || currentDrill;
-        syncChildrenInTree(activeDrill.nodeId, updatedList, activeDrill, synced.drillStack);
-      } else {
-        setSubScenariosByKey(baseSubMap);
-        syncChildrenInTree(currentDrill.nodeId, updatedList, currentDrill, drillStack);
+          isValid: hardValid
+        }));
+        fractalTreeNodesRef.current = nextTree;
+        setFractalTreeNodes(nextTree);
       }
+      return;
     }
   };
 

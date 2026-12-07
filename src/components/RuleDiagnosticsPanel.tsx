@@ -2,8 +2,11 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * Rule Diagnostics & Interactive Auto-Fix Panel
- * Evaluates wave counts against Bahari Elliott Wave rules, simulates after-fix scores,
- * pinpoints violations, and applies pattern morphs + candle-snapped vertex fixes reliably.
+ * Clean, single-elevation diagnostic workspace:
+ * - Action-first fixes with before/after score projection
+ * - Unclipped rule failure spotlights with chart leg hover sync
+ * - Structured wave geometry & Fibonacci compliance breakdown
+ * - 15-pattern comparison matrix
  */
 
 import React, { useMemo, useState } from 'react';
@@ -46,6 +49,7 @@ interface RuleDiagnosticsPanelProps {
   onHighlightLeg?: (legIndex: number | null) => void;
   onClose?: () => void;
   variant?: 'overlay' | 'inline';
+  embedded?: boolean;
 }
 
 type DiagnosticsViewTab = 'FIXES' | 'RULES' | 'PATTERNS';
@@ -90,7 +94,8 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
   onUnlock,
   onHighlightLeg,
   onClose,
-  variant = 'overlay'
+  variant = 'overlay',
+  embedded = false
 }) => {
   const [innerTab, setInnerTab] = useState<DiagnosticsViewTab>('FIXES');
   const [appliedBanner, setAppliedBanner] = useState<string | null>(null);
@@ -227,7 +232,6 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
     const didVertices = Boolean(fix.updatedVertices && fix.updatedVertices.length > 0 && onApplyVertices);
     if (!didPattern && !didVertices) return;
 
-    // Apply BOTH pattern morph and vertex adjustments together when present
     if (didPattern && fix.targetPattern) {
       onApplyPattern!(fix.targetPattern);
     }
@@ -235,27 +239,19 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
       onApplyVertices!(fix.updatedVertices);
     }
     setAppliedBanner(fix.titleFa);
-    if (onRevalidate) {
-      setTimeout(() => onRevalidate(), 0);
-    }
   };
 
   // SVG Radial Score Ring math
-  const radius = 24;
+  const radius = 19;
   const circumference = 2 * Math.PI * radius;
   const strokeOffset = circumference * (1 - Math.max(0, Math.min(100, summary.validityScore)) / 100);
   const ringStroke = isFullyValid ? (hasWarnings ? '#f59e0b' : '#10b981') : '#f43f5e';
 
-  const containerClasses =
-    variant === 'overlay'
-      ? 'bg-[#080f1e]/95 backdrop-blur-xl border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82%]'
-      : 'border rounded-2xl overflow-hidden flex flex-col bg-[#080f1e]/95';
-
-  const borderTone = isFullyValid
-    ? hasWarnings
-      ? 'border-amber-500/45 shadow-amber-950/30'
-      : 'border-emerald-500/50 shadow-emerald-950/30'
-    : 'border-rose-500/55 shadow-rose-950/40';
+  const containerClasses = embedded
+    ? 'flex flex-col flex-1 min-h-0 bg-transparent'
+    : variant === 'overlay'
+    ? 'bg-[#090f1d] border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82%]'
+    : 'bg-[#090f1d] border border-slate-800 rounded-xl overflow-hidden flex flex-col';
 
   const formatDeltaLen = (n: number) => {
     if (n >= 1000) return Math.round(n).toLocaleString();
@@ -265,144 +261,139 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
 
   return (
     <div
-      className={`${containerClasses} ${borderTone}`}
+      className={containerClasses}
       onMouseLeave={() => onHighlightLeg?.(null)}
       data-testid="rule-diagnostics-panel"
     >
-      {/* Hero Verdict Header */}
-      <div
-        className={`px-3 sm:px-3.5 py-2.5 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 shrink-0 ${
-          isFullyValid
-            ? hasWarnings
-              ? 'bg-gradient-to-l from-amber-950/45 via-slate-900/90 to-slate-900/90 border-amber-500/25'
-              : 'bg-gradient-to-l from-emerald-950/50 via-slate-900/90 to-slate-900/90 border-emerald-500/25'
-            : 'bg-gradient-to-l from-rose-950/55 via-slate-900/90 to-slate-900/90 border-rose-500/30'
-        }`}
-      >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
-            <svg className="w-full h-full -rotate-90" viewBox="0 0 60 60">
-              <circle cx="30" cy="30" r={radius} fill="none" stroke="#1e293b" strokeWidth="4.5" />
-              <circle
-                cx="30"
-                cy="30"
-                r={radius}
-                fill="none"
-                stroke={ringStroke}
-                strokeWidth="4.5"
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeOffset}
-                style={{ transition: 'stroke-dashoffset 350ms cubic-bezier(0.22, 1, 0.36, 1)' }}
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+      {/* Standalone Header (hidden when embedded inside ChartStudio unified Audit Window) */}
+      {!embedded && (
+        <div className="px-3.5 py-2.5 bg-[#0b1326] border-b border-slate-800/90 flex items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">
+              <svg className="w-full h-full -rotate-90" viewBox="0 0 48 48" aria-hidden="true">
+                <circle cx="24" cy="24" r={radius} fill="none" stroke="#1e293b" strokeWidth="4" />
+                <circle
+                  cx="24"
+                  cy="24"
+                  r={radius}
+                  fill="none"
+                  stroke={ringStroke}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={strokeOffset}
+                  style={{ transition: 'stroke-dashoffset 250ms cubic-bezier(0.16, 1, 0.3, 1)' }}
+                />
+              </svg>
               <span
-                className={`text-xs font-black font-mono tabular-nums ${
+                className={`absolute text-[11px] font-black font-mono tabular-nums ${
                   isFullyValid ? (hasWarnings ? 'text-amber-300' : 'text-emerald-300') : 'text-rose-300'
                 }`}
               >
                 {summary.validityScore}%
               </span>
             </div>
-          </div>
 
-          <div className="min-w-0 space-y-0.5">
-            <div className="flex items-center gap-1.5">
-              {isFullyValid ? (
-                hasWarnings ? (
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {isFullyValid ? (
+                  hasWarnings ? (
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  ) : (
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  )
                 ) : (
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                )
-              ) : (
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-              )}
-              <h3
-                className={`text-xs font-bold leading-snug truncate ${
-                  isFullyValid ? (hasWarnings ? 'text-amber-200' : 'text-emerald-200') : 'text-rose-200'
-                }`}
-              >
-                {isFullyValid
-                  ? hasWarnings
-                    ? `ساختار معتبر (${softFails.length} هشدار هندسی)`
-                    : 'ساختار کاملاً معتبر (قوانین بهاری)'
-                  : `${hardFails.length} خطای بنیادین در ساختار`}
-              </h3>
-            </div>
-
-            <div className="flex items-center gap-1.5 text-[10.5px] text-slate-300 flex-wrap">
-              <span className="font-semibold text-white truncate max-w-[135px]">
-                {scenario.name.split('(')[0].trim()}
-              </span>
-              <span className="text-slate-600">·</span>
-              <span className="text-cyan-300 font-medium">
-                {PATTERN_LABELS_FA[summary.patternType].split('(')[0].trim()}
-              </span>
-              <span className="text-slate-600">·</span>
-              <span className="font-mono tabular-nums text-slate-400">
-                اطمینان {summary.confidenceScore}%
-              </span>
-              {summary.nonIdealPatternFlag?.isNonIdeal && (
-                <span
-                  data-testid="non-ideal-pattern-badge"
-                  className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${
-                    summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
-                      ? 'bg-fuchsia-950/60 border-fuchsia-500/50 text-fuchsia-200'
-                      : 'bg-amber-950/60 border-amber-500/50 text-amber-200'
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                )}
+                <h3
+                  className={`text-xs font-bold leading-snug truncate ${
+                    isFullyValid ? (hasWarnings ? 'text-amber-200' : 'text-emerald-200') : 'text-rose-200'
                   }`}
                 >
-                  {summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
-                    ? 'آنتی‌قطری'
-                    : summary.nonIdealPatternFlag.category === 'DIAGONAL'
-                    ? 'قطری'
-                    : 'غیرایده‌آل'}
+                  {isFullyValid
+                    ? hasWarnings
+                      ? `ساختار معتبر · ${softFails.length} هشدار هندسی`
+                      : 'ساختار کاملاً معتبر (قوانین بهاری)'
+                    : `${hardFails.length} خطای بنیادین در ساختار`}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 truncate">
+                <span className="font-medium text-slate-200 truncate max-w-[140px]">
+                  {scenario.name.split('(')[0].trim()}
                 </span>
-              )}
+                <span aria-hidden="true">·</span>
+                <span className="text-cyan-300 font-medium whitespace-nowrap">
+                  {PATTERN_LABELS_FA[summary.patternType].split('(')[0].trim()}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  اطمینان {summary.confidenceScore}%
+                </span>
+                {summary.nonIdealPatternFlag?.isNonIdeal && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      data-testid="non-ideal-pattern-badge"
+                      className={`font-semibold whitespace-nowrap ${
+                        summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
+                          ? 'text-fuchsia-300'
+                          : 'text-amber-300'
+                      }`}
+                    >
+                      {summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
+                        ? 'آنتی‌قطری'
+                        : summary.nonIdealPatternFlag.category === 'DIAGONAL'
+                        ? 'قطری'
+                        : 'غیرایده‌آل'}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {onRevalidate && (
-            <button
-              type="button"
-              onClick={onRevalidate}
-              title="ارزیابی مجدد قوانین"
-              className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          )}
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              title="بستن پنل ارزیابی"
-              className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <div className="flex items-center gap-1 shrink-0">
+            {onRevalidate && (
+              <button
+                type="button"
+                onClick={onRevalidate}
+                title="ارزیابی مجدد قوانین"
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="بستن پنل ارزیابی"
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Sub-Tabs for Clean Progressive Disclosure */}
-      <div className="px-3 py-1.5 bg-slate-950/90 border-b border-slate-800 grid grid-cols-3 gap-1 shrink-0 text-[10.5px]">
+      {/* Clean Single-Row Segmented Tabs */}
+      <div className="px-3 py-1.5 bg-[#080d1a] border-b border-slate-800/90 grid grid-cols-3 gap-1 shrink-0 text-[11px]">
         <button
           type="button"
           onClick={() => setInnerTab('FIXES')}
-          className={`py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1 transition-colors ${
+          className={`min-h-[34px] sm:min-h-0 py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             innerTab === 'FIXES'
               ? 'bg-indigo-600 text-white'
-              : 'bg-slate-900/70 text-slate-400 hover:text-slate-200'
+              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
           }`}
         >
-          <Wand2 className="w-3 h-3 shrink-0" />
-          <span className="truncate">اصلاح و تشخیص</span>
+          <Wand2 className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">تشخیص و اصلاح</span>
           {simulatedSuggestions.length > 0 && (
-            <span className="font-mono text-[9.5px] bg-amber-500/25 text-amber-200 px-1 rounded tabular-nums">
-              {simulatedSuggestions.length}
+            <span className="font-mono text-[10px] tabular-nums opacity-85">
+              · {simulatedSuggestions.length}
             </span>
           )}
         </button>
@@ -410,64 +401,65 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
         <button
           type="button"
           onClick={() => setInnerTab('RULES')}
-          className={`py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1 transition-colors ${
+          className={`min-h-[34px] sm:min-h-0 py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             innerTab === 'RULES'
               ? 'bg-indigo-600 text-white'
-              : 'bg-slate-900/70 text-slate-400 hover:text-slate-200'
+              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
           }`}
         >
-          <ShieldCheck className="w-3 h-3 shrink-0" />
-          <span className="truncate">
-            قوانین ({summary.rules.filter(r => r.passed).length}/{summary.rules.length})
+          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate font-mono tabular-nums">
+            قوانین {summary.rules.filter(r => r.passed).length}/{summary.rules.length}
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setInnerTab('PATTERNS')}
-          className={`py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1 transition-colors ${
+          className={`min-h-[34px] sm:min-h-0 py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             innerTab === 'PATTERNS'
               ? 'bg-indigo-600 text-white'
-              : 'bg-slate-900/70 text-slate-400 hover:text-slate-200'
+              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
           }`}
         >
-          <GitCompare className="w-3 h-3 shrink-0" />
-          <span className="truncate">۱۵ الگو</span>
+          <GitCompare className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">مقایسه ۱۵ الگو</span>
         </button>
       </div>
 
-      {/* Scrollable Diagnostic Body */}
-      <div className="overflow-y-auto p-3 sm:p-3.5 space-y-3 flex-1 min-h-0">
+      {/* Scrollable Workspace Body */}
+      <div className="overflow-y-auto p-3.5 space-y-4 flex-1 min-h-0">
         {appliedBanner && (
-          <div className="p-2.5 rounded-xl bg-emerald-950/45 border border-emerald-500/45 text-emerald-100 text-[11px] flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 min-w-0">
+          <div className="px-3 py-2 rounded-xl bg-emerald-950/35 border border-emerald-500/40 text-emerald-100 text-xs flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="truncate">اصلاح «{appliedBanner}» روی چارت اعمال و بازشماری شد.</span>
+              <span className="truncate">اصلاح «{appliedBanner}» اعمال و بازشماری شد.</span>
             </span>
             <button
               type="button"
               onClick={() => setAppliedBanner(null)}
-              className="text-emerald-300 hover:text-white shrink-0"
+              className="p-1 text-emerald-300 hover:text-white shrink-0"
+              title="بستن اعلان"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}
 
-        {/* Locked Scenario Guard Notice with 1-Click Unlock */}
+        {/* Locked Scenario Guard Notice */}
         {scenario.isLocked && (
-          <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/40 text-amber-200 text-[11px] flex items-center justify-between gap-2">
+          <div className="px-3 py-2.5 rounded-xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 min-w-0">
               <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>سناریو قفل است؛ برای اعمال خودکار اصلاح‌ها قفل را باز کنید.</span>
+              <span>سناریو قفل است؛ برای اعمال اصلاح‌ها قفل را باز کنید.</span>
             </span>
             {onUnlock && (
               <button
                 type="button"
                 onClick={onUnlock}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/50 text-amber-100 text-[10.5px] font-bold shrink-0"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 text-[11px] font-bold shrink-0 whitespace-nowrap"
               >
-                <Unlock className="w-3 h-3" />
+                <Unlock className="w-3.5 h-3.5" />
                 <span>باز کردن قفل</span>
               </button>
             )}
@@ -475,106 +467,138 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
         )}
 
         {innerTab === 'FIXES' && (
-          <>
-            {/* Violated Rules Spotlight (so user immediately sees WHY it failed before fixing) */}
-            {(hardFails.length > 0 || softFails.length > 0) && (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-300 flex items-center justify-between">
-                  <span>موارد نیازمند توجه</span>
-                  <span className="font-mono text-[10px] text-rose-300 tabular-nums">
-                    {hardFails.length} خطا · {softFails.length} هشدار
-                  </span>
+          <div className="space-y-4">
+            {/* Compact 3-Metric Verdict Strip (Single Flat Hairline Grid) */}
+            <div className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-800 border border-slate-800 rounded-xl bg-slate-950/60">
+              <div className="px-3 py-2 text-center">
+                <div className="text-[10px] text-slate-400">امتیاز ساختار</div>
+                <div
+                  className={`text-sm font-black font-mono tabular-nums mt-0.5 ${
+                    isFullyValid ? (hasWarnings ? 'text-amber-300' : 'text-emerald-300') : 'text-rose-300'
+                  }`}
+                >
+                  {summary.validityScore}%
                 </div>
-                {[...hardFails, ...softFails].map(rule => {
-                  const legIdx = getLegIndexForRuleId(rule.ruleId);
-                  return (
-                    <div
-                      key={`fail-${rule.ruleId}`}
-                      onMouseEnter={() => {
-                        if (legIdx !== null) onHighlightLeg?.(legIdx);
-                      }}
-                      onMouseLeave={() => onHighlightLeg?.(null)}
-                      className={`p-2.5 rounded-xl border text-[11px] space-y-1 ${
-                        rule.type === 'HARD'
-                          ? 'bg-rose-950/35 border-rose-500/45 text-rose-100'
-                          : 'bg-amber-950/25 border-amber-500/35 text-amber-100'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 font-bold">
-                        <span className="flex items-center gap-1.5 min-w-0">
-                          {rule.type === 'HARD' ? (
-                            <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                          ) : (
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          )}
-                          <span className="truncate">{rule.nameFa}</span>
-                        </span>
-                        {rule.conceptId && (
-                          <span className="px-1.5 py-0.5 rounded bg-slate-950/80 border border-slate-700 text-[9.5px] font-mono shrink-0">
-                            {rule.conceptId}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[10.5px] opacity-90 leading-relaxed pr-5">{rule.messageFa}</p>
+              </div>
+              <div className="px-3 py-2 text-center">
+                <div className="text-[10px] text-slate-400">خطای بنیادین</div>
+                <div
+                  className={`text-sm font-black font-mono tabular-nums mt-0.5 ${
+                    hardFails.length > 0 ? 'text-rose-300' : 'text-emerald-300'
+                  }`}
+                >
+                  {hardFails.length}
+                </div>
+              </div>
+              <div className="px-3 py-2 text-center">
+                <div className="text-[10px] text-slate-400">هشدار هندسی</div>
+                <div
+                  className={`text-sm font-black font-mono tabular-nums mt-0.5 ${
+                    softFails.length > 0 ? 'text-amber-300' : 'text-slate-300'
+                  }`}
+                >
+                  {softFails.length}
+                </div>
+              </div>
+            </div>
+
+            {/* Non-Ideal Pattern Quick Conversion (Prioritized right at top if detected) */}
+            {summary.nonIdealPatternFlag?.isNonIdeal && (
+              <div
+                data-testid="non-ideal-pattern-spotlight"
+                className="p-3 rounded-xl border border-amber-500/40 bg-slate-900/70 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>{summary.nonIdealPatternFlag.labelFa}</span>
+                  </span>
+                  {summary.nonIdealPatternFlag.isDetected33333Diagonal && (
+                    <span className="text-[10.5px] font-mono tabular-nums text-amber-300">
+                      3-3-3-3-3
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  {summary.nonIdealPatternFlag.reasonFa}
+                </p>
+                {summary.nonIdealPatternFlag.suggestedPattern &&
+                  summary.nonIdealPatternFlag.suggestedPattern !== scenario.patternType &&
+                  onApplyPattern && (
+                    <div className="flex justify-end pt-0.5">
+                      <button
+                        type="button"
+                        disabled={scenario.isLocked}
+                        onClick={() => {
+                          const target = summary.nonIdealPatternFlag!.suggestedPattern!;
+                          onApplyPattern(target);
+                          setAppliedBanner(PATTERN_LABELS_FA[target].split('(')[0].trim());
+                        }}
+                        className="min-h-[34px] px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-[11px] font-bold transition-colors whitespace-nowrap"
+                      >
+                        تبدیل به {PATTERN_LABELS_FA[summary.nonIdealPatternFlag.suggestedPattern].split('(')[0].trim()}
+                      </button>
                     </div>
-                  );
-                })}
+                  )}
               </div>
             )}
 
-            {/* Executable Smart Auto-Fix Proposals with Real Before -> After Simulation */}
-            {simulatedSuggestions.length > 0 ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                    <Wand2 className="w-4 h-4 text-amber-400" />
-                    <span>اصلاح‌های قابل اعمال روی چارت ({simulatedSuggestions.length})</span>
-                  </div>
-                </div>
+            {/* Recommended Auto-Fixes (Action-First) */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                  <Wand2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>اصلاح‌های پیشنهادی روی چارت</span>
+                </h4>
+                {simulatedSuggestions.length > 0 && (
+                  <span className="text-[10.5px] font-mono tabular-nums text-slate-400">
+                    {simulatedSuggestions.length} راهکار
+                  </span>
+                )}
+              </div>
 
-                <div className="space-y-2">
+              {simulatedSuggestions.length > 0 ? (
+                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
                   {simulatedSuggestions.map(fix => (
-                    <div
-                      key={fix.id}
-                      className={`p-3 rounded-xl border transition-colors space-y-2 ${
-                        fix.projectedValid
-                          ? 'bg-gradient-to-l from-emerald-950/30 via-slate-900/95 to-slate-900/95 border-emerald-500/45'
-                          : 'bg-gradient-to-l from-amber-950/25 via-slate-900/95 to-slate-900/95 border-amber-500/35'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                    <div key={fix.id} className="p-3 space-y-2 hover:bg-slate-900/40 transition-colors">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-1.5">
                             {fix.kind === 'MORPH_PATTERN' ? (
                               <GitCompare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                             ) : (
                               <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                             )}
-                            <h4 className="text-xs font-bold text-white">{fix.titleFa}</h4>
+                            <h5 className="text-xs font-bold text-white leading-snug">{fix.titleFa}</h5>
                           </div>
-                          <p className="text-[10.5px] text-slate-300 leading-relaxed">{fix.descriptionFa}</p>
+                          <p className="text-[11px] text-slate-300 leading-relaxed">
+                            {fix.descriptionFa}
+                          </p>
                         </div>
 
-                        <div className="text-left font-mono tabular-nums shrink-0 bg-slate-950/90 border border-slate-800 rounded-lg px-2 py-1">
-                          <div className="text-[11px] font-black text-emerald-300">
+                        <div className="text-left font-mono tabular-nums shrink-0">
+                          <div
+                            className={`text-xs font-black ${
+                              fix.projectedValid ? 'text-emerald-300' : 'text-amber-300'
+                            }`}
+                          >
                             {fix.projectedScore}%
                           </div>
-                          <div className="text-[9.5px] text-slate-400">
-                            {fix.deltaScore > 0 ? `+${fix.deltaScore}%` : fix.projectedValid ? 'معتبر' : 'شبیه‌سازی'}
+                          <div className="text-[10px] text-slate-400">
+                            {fix.deltaScore > 0 ? `+${fix.deltaScore}%` : fix.projectedValid ? 'معتبر' : 'بهبود'}
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 flex-wrap">
-                        <span className="text-[10px] font-mono tabular-nums text-cyan-300 bg-slate-950/80 border border-slate-800 px-2 py-0.5 rounded-md truncate max-w-full">
+                      <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                        <span className="text-[10.5px] font-mono tabular-nums text-cyan-300 leading-relaxed">
                           {fix.previewDiffFa}
                         </span>
-
                         <button
                           type="button"
                           disabled={scenario.isLocked}
                           onClick={() => handleApplyFix(fix)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[11px] font-bold transition-colors shadow-lg shrink-0"
+                          className="min-h-[36px] flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[11px] font-bold transition-colors shrink-0 whitespace-nowrap"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>اعمال اصلاح</span>
@@ -584,110 +608,116 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                     </div>
                   ))}
                 </div>
-              </div>
-            ) : !isFullyValid ? (
-              <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
-                برای رفع این خطا، نقاط موج را مستقیماً روی چارت جابجا کنید یا از تب «۱۵ الگو» الگوی سازگارتر را انتخاب نمایید.
-              </div>
-            ) : (
-              <div className="p-3 rounded-xl bg-emerald-950/25 border border-emerald-500/35 text-emerald-100 text-[11px] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>تمامی قوانین بنیادین پاس شده‌اند؛ نیازی به تغییر اجباری نیست.</span>
-              </div>
-            )}
-
-            {/* Non-Ideal Pattern Spotlight */}
-            {summary.nonIdealPatternFlag?.isNonIdeal && (
-              <div
-                data-testid="non-ideal-pattern-spotlight"
-                className={`p-3 rounded-xl border text-[11px] space-y-2 ${
-                  summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
-                    ? 'bg-fuchsia-950/30 border-fuchsia-500/45 text-fuchsia-100'
-                    : 'bg-amber-950/30 border-amber-500/45 text-amber-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap font-bold">
-                  <span className="flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                    <span>{summary.nonIdealPatternFlag.labelFa}</span>
-                  </span>
-                  {summary.nonIdealPatternFlag.isDetected33333Diagonal && (
-                    <span className="px-1.5 py-0.5 rounded bg-slate-950/80 border border-amber-500/40 text-amber-300 font-mono text-[10px]">
-                      3-3-3-3-3
-                    </span>
-                  )}
+              ) : !isFullyValid ? (
+                <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+                  برای رفع این خطا، نقاط موج را مستقیماً روی چارت جابجا کنید یا از تب «مقایسه ۱۵ الگو» الگوی سازگارتر را انتخاب نمایید.
                 </div>
-                <p className="text-[10.5px] opacity-90 leading-relaxed">{summary.nonIdealPatternFlag.reasonFa}</p>
-                {summary.nonIdealPatternFlag.suggestedPattern &&
-                  summary.nonIdealPatternFlag.suggestedPattern !== scenario.patternType &&
-                  onApplyPattern && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        disabled={scenario.isLocked}
-                        onClick={() => {
-                          onApplyPattern(summary.nonIdealPatternFlag!.suggestedPattern!);
-                          if (onRevalidate) setTimeout(() => onRevalidate(), 0);
+              ) : (
+                <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-emerald-100 text-[11px] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>تمامی قوانین بنیادین برقرار هستند و نیازی به اصلاح اجباری نیست.</span>
+                </div>
+              )}
+            </section>
+
+            {/* Violated Rules Spotlight */}
+            {(hardFails.length > 0 || softFails.length > 0) && (
+              <section className="space-y-2 pt-1 border-t border-slate-800/80">
+                <div className="flex items-center justify-between text-xs">
+                  <h4 className="font-bold text-slate-200">موارد نیازمند بررسی</h4>
+                  <span className="font-mono text-[10.5px] text-rose-300 tabular-nums">
+                    {hardFails.length} خطا · {softFails.length} هشدار
+                  </span>
+                </div>
+                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
+                  {[...hardFails, ...softFails].map(rule => {
+                    const legIdx = getLegIndexForRuleId(rule.ruleId);
+                    return (
+                      <div
+                        key={`fail-${rule.ruleId}`}
+                        onMouseEnter={() => {
+                          if (legIdx !== null) onHighlightLeg?.(legIdx);
                         }}
-                        className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-[10.5px] font-bold transition-colors"
+                        onMouseLeave={() => onHighlightLeg?.(null)}
+                        className="p-3 space-y-1 hover:bg-slate-900/50 transition-colors"
                       >
-                        تبدیل به {PATTERN_LABELS_FA[summary.nonIdealPatternFlag.suggestedPattern].split('(')[0].trim()}
-                      </button>
-                    </div>
-                  )}
-              </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            {rule.type === 'HARD' ? (
+                              <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            ) : (
+                              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                            )}
+                            <span className="text-[11.5px] font-bold text-slate-100 leading-snug">
+                              {rule.nameFa}
+                            </span>
+                          </div>
+                          {rule.conceptId && (
+                            <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                              {rule.conceptId}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-relaxed pr-6">
+                          {rule.messageFa}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
             )}
-          </>
+          </div>
         )}
 
         {innerTab === 'RULES' && (
-          <div className="space-y-3">
-            {/* Geometric Wave Ratio Telemetry */}
+          <div className="space-y-4">
+            {/* Geometric Wave Ratio Telemetry (Clean Flat Table/Bars) */}
             {waveMetrics && (
-              <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
+              <section className="border border-slate-800 rounded-xl bg-slate-950/50 p-3 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-200">هندسه و نسبت طول امواج</span>
-                  <span className="text-slate-400 font-mono tabular-nums">
+                  <span className="text-slate-400 font-mono tabular-nums text-[11px]">
                     ابطال: {summary.invalidationPrice.toLocaleString()}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  <div className="p-2 rounded-lg bg-slate-950/80 border border-slate-800/80">
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                      <span>موج ۱</span>
-                      <span className="font-mono tabular-nums text-slate-200">{formatDeltaLen(waveMetrics.len1)}</span>
+                <div className="grid grid-cols-3 gap-2.5 pt-1">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="text-slate-400">موج ۱</span>
+                      <span className="font-mono tabular-nums text-slate-100">{formatDeltaLen(waveMetrics.len1)}</span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="h-1.5 rounded bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-sky-400 rounded-full"
+                        className="h-full bg-sky-400"
                         style={{ width: `${Math.max(8, (waveMetrics.len1 / waveMetrics.maxImpulseLen) * 100)}%` }}
                       />
                     </div>
                   </div>
                   {waveMetrics.hasW3 && (
-                    <div className="p-2 rounded-lg bg-slate-950/80 border border-slate-800/80">
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                        <span>موج ۳</span>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-slate-400">موج ۳</span>
                         <span className="font-mono tabular-nums text-emerald-300">{formatDeltaLen(waveMetrics.len3)}</span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                      <div className="h-1.5 rounded bg-slate-800 overflow-hidden">
                         <div
-                          className="h-full bg-emerald-400 rounded-full"
+                          className="h-full bg-emerald-400"
                           style={{ width: `${Math.max(8, (waveMetrics.len3 / waveMetrics.maxImpulseLen) * 100)}%` }}
                         />
                       </div>
                     </div>
                   )}
                   {waveMetrics.hasW5 && (
-                    <div className="p-2 rounded-lg bg-slate-950/80 border border-slate-800/80">
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1">
-                        <span>موج ۵</span>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10.5px]">
+                        <span className="text-slate-400">موج ۵</span>
                         <span className="font-mono tabular-nums text-indigo-300">{formatDeltaLen(waveMetrics.len5)}</span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                      <div className="h-1.5 rounded bg-slate-800 overflow-hidden">
                         <div
-                          className="h-full bg-indigo-400 rounded-full"
+                          className="h-full bg-indigo-400"
                           style={{ width: `${Math.max(8, (waveMetrics.len5 / waveMetrics.maxImpulseLen) * 100)}%` }}
                         />
                       </div>
@@ -695,7 +725,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-3 text-[10.5px] font-mono tabular-nums flex-wrap">
+                <div className="flex items-center gap-4 text-[11px] font-mono tabular-nums pt-1 border-t border-slate-800/80 flex-wrap">
                   <span className="text-slate-400">
                     اصلاح ۲/۱:{' '}
                     <strong className={waveMetrics.r2Pct >= 100 ? 'text-rose-400' : 'text-cyan-300'}>
@@ -708,86 +738,88 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                     </span>
                   )}
                 </div>
-              </div>
+              </section>
             )}
 
             {hardRules.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-300 flex items-center justify-between">
+              <section className="space-y-1.5">
+                <div className="text-xs font-bold text-slate-200 flex items-center justify-between">
                   <span>قوانین بنیادین و فرکتالی</span>
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="font-mono text-[10.5px] text-slate-400 tabular-nums">
                     {hardRules.filter(r => r.passed).length}/{hardRules.length} موفق
                   </span>
                 </div>
-                {hardRules.map(rule => (
-                  <div
-                    key={rule.ruleId}
-                    onMouseEnter={() => {
-                      const l = getLegIndexForRuleId(rule.ruleId);
-                      if (!rule.passed && l !== null) onHighlightLeg?.(l);
-                    }}
-                    onMouseLeave={() => onHighlightLeg?.(null)}
-                    className={`p-2.5 rounded-xl border text-[11px] space-y-1 ${
-                      rule.passed
-                        ? 'bg-emerald-950/20 border-emerald-500/30 text-emerald-100'
-                        : 'bg-rose-950/45 border-rose-500/55 text-rose-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 font-bold">
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        {rule.passed ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        )}
-                        <span className="truncate">{rule.nameFa}</span>
-                      </span>
-                      <span
-                        className={`font-mono tabular-nums text-[10px] font-bold shrink-0 ${
-                          rule.passed ? 'text-emerald-300' : 'text-rose-300'
-                        }`}
-                      >
-                        {rule.score}%
-                      </span>
+                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
+                  {hardRules.map(rule => (
+                    <div
+                      key={rule.ruleId}
+                      onMouseEnter={() => {
+                        const l = getLegIndexForRuleId(rule.ruleId);
+                        if (!rule.passed && l !== null) onHighlightLeg?.(l);
+                      }}
+                      onMouseLeave={() => onHighlightLeg?.(null)}
+                      className={`p-3 space-y-1 ${!rule.passed ? 'bg-rose-950/20' : ''}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex items-start gap-2 min-w-0">
+                          {rule.passed ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                          )}
+                          <span className="text-[11.5px] font-bold text-slate-100 leading-snug">
+                            {rule.nameFa}
+                          </span>
+                        </span>
+                        <span
+                          className={`font-mono tabular-nums text-[10.5px] font-bold shrink-0 ${
+                            rule.passed ? 'text-emerald-300' : 'text-rose-300'
+                          }`}
+                        >
+                          {rule.score}%
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed pr-6">{rule.messageFa}</p>
                     </div>
-                    <p className="text-[10.5px] opacity-90 leading-relaxed pr-5">{rule.messageFa}</p>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </section>
             )}
 
             {softAndFibRules.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-bold text-slate-300 flex items-center justify-between">
+              <section className="space-y-1.5">
+                <div className="text-xs font-bold text-slate-200 flex items-center justify-between">
                   <span>نسبت‌های فیبوناچی و چگالی</span>
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="font-mono text-[10.5px] text-slate-400 tabular-nums">
                     {softAndFibRules.filter(r => r.passed).length}/{softAndFibRules.length} مطلوب
                   </span>
                 </div>
-                {softAndFibRules.map(rule => (
-                  <div
-                    key={rule.ruleId}
-                    className={`p-2.5 rounded-xl border text-[11px] space-y-1 ${
-                      rule.passed
-                        ? 'bg-slate-900/75 border-slate-800 text-slate-200'
-                        : 'bg-amber-950/25 border-amber-500/35 text-amber-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 font-semibold">
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        {rule.passed ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        )}
-                        <span className="truncate">{rule.nameFa}</span>
-                      </span>
-                      <span className="font-mono tabular-nums text-[10px] opacity-85 shrink-0">{rule.score}%</span>
+                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
+                  {softAndFibRules.map(rule => (
+                    <div
+                      key={rule.ruleId}
+                      className={`p-3 space-y-1 ${!rule.passed ? 'bg-amber-950/15' : ''}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex items-start gap-2 min-w-0">
+                          {rule.passed ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                          )}
+                          <span className="text-[11.5px] font-semibold text-slate-100 leading-snug">
+                            {rule.nameFa}
+                          </span>
+                        </span>
+                        <span className="font-mono tabular-nums text-[10.5px] text-slate-400 shrink-0">
+                          {rule.score}%
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-300 leading-relaxed pr-6">{rule.messageFa}</p>
                     </div>
-                    <p className="text-[10.5px] opacity-85 leading-relaxed pr-5">{rule.messageFa}</p>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </section>
             )}
           </div>
         )}
@@ -803,7 +835,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   onApplyPattern
                     ? pattern => {
                         onApplyPattern(pattern);
-                        if (onRevalidate) setTimeout(() => onRevalidate(), 0);
+                        setAppliedBanner(PATTERN_LABELS_FA[pattern].split('(')[0].trim());
                       }
                     : undefined
                 }
@@ -819,7 +851,6 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   ? pattern => {
                       onApplyPattern(pattern);
                       setAppliedBanner(PATTERN_LABELS_FA[pattern].split('(')[0].trim());
-                      if (onRevalidate) setTimeout(() => onRevalidate(), 0);
                     }
                   : undefined
               }

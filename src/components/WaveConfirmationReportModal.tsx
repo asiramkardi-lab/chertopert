@@ -240,7 +240,7 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
             </div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
               <span
-                className="w-2 h-2 rounded-full shrink-0"
+                className="w-2.5 h-2.5 rounded-sm shrink-0"
                 style={{ backgroundColor: viewedScenario.color }}
               />
               <span className="text-slate-200 font-semibold truncate max-w-[200px] sm:max-w-[260px]">
@@ -325,18 +325,22 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
                     setViewedScenarioId(sc.id);
                     onSelectScenario?.(sc.id);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[32px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                     isSelected
-                      ? 'bg-indigo-600/25 border-indigo-500/60 text-white font-semibold'
+                      ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
                       : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
                   }`}
                 >
                   <span
-                    className="w-2 h-2 rounded-full shrink-0"
+                    className="w-2 h-2 rounded-sm shrink-0"
                     style={{ backgroundColor: sc.color }}
                   />
                   <span className="max-w-[160px] truncate">{sc.name}</span>
-                  <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+                  <span
+                    className={`font-mono text-[10px] tabular-nums ${
+                      isSelected ? 'text-indigo-100' : 'text-slate-400'
+                    }`}
+                  >
                     {sc.validityScore}٪
                   </span>
                 </button>
@@ -368,6 +372,26 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
                   {report.confirmationScore}٪
                 </div>
               </div>
+            </div>
+
+            <div
+              className="h-1.5 rounded bg-slate-950/90 overflow-hidden"
+              role="progressbar"
+              aria-valuenow={report.confirmationScore}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="نمره تأییدیه سناریو"
+            >
+              <div
+                className={`h-full rounded transition-all duration-500 ease-out motion-reduce:transition-none ${
+                  report.confirmationStatus === 'CONFIRMED'
+                    ? 'bg-emerald-500'
+                    : report.confirmationStatus === 'CONDITIONAL'
+                    ? 'bg-amber-400'
+                    : 'bg-rose-500'
+                }`}
+                style={{ width: `${Math.max(4, Math.min(100, report.confirmationScore))}%` }}
+              />
             </div>
 
             <div className="pt-3 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">

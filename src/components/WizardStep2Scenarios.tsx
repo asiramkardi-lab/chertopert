@@ -317,7 +317,9 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 
   const keptScenarios = scenarios.filter(s => s.isSelectedForTree && !s.isDiscarded);
   const failedHardRules = activeScenario?.rulesResults.filter(r => r.type === 'HARD' && !r.passed) || [];
-  const solvableAlt = failedHardRules.find(r => r.canBeSolvedByAlternate)?.canBeSolvedByAlternate;
+  const solvableAlt = failedHardRules.find(
+    r => r.canBeSolvedByAlternate && r.canBeSolvedByAlternate !== activeScenario?.patternType
+  )?.canBeSolvedByAlternate;
 
   const renderValidationBanner = () => {
     if (!activeScenario) return null;
@@ -329,16 +331,31 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
         summary={summary}
         candles={candles}
         onApplyPattern={pattern => {
-          onApplySuggestedAlternative(pattern);
-          const updated = RulesEngine.validateStructure(pattern, activeScenario.vertices, activeScenario.direction);
+          onApplySuggestedAlternative(pattern, activeScenario.id);
+          const updated = RulesEngine.validateStructure(
+            pattern,
+            activeScenario.vertices,
+            activeScenario.direction,
+            'ROOT',
+            '',
+            candles
+          );
           setValidationReportsById(prev => ({ ...prev, [activeScenario.id]: updated }));
-          onValidateScenario?.(activeScenario.id, updated);
         }}
         onApplyVertices={verts => {
-          onUpdateVertices(verts);
-          const updated = RulesEngine.validateStructure(activeScenario.patternType, verts, activeScenario.direction);
-          setValidationReportsById(prev => ({ ...prev, [activeScenario.id]: updated }));
-          onValidateScenario?.(activeScenario.id, updated);
+          onUpdateVertices(verts, activeScenario.id);
+          setValidationReportsById(prev => {
+            const pat = prev[activeScenario.id]?.patternType ?? activeScenario.patternType;
+            const updated = RulesEngine.validateStructure(
+              pat,
+              verts,
+              activeScenario.direction,
+              'ROOT',
+              '',
+              candles
+            );
+            return { ...prev, [activeScenario.id]: updated };
+          });
         }}
         onRevalidate={() => handleValidateScenario(activeScenario)}
         onClose={() =>
@@ -1045,16 +1062,31 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                         onApplyPattern={pattern => {
                           if (!isActive) onSelectScenario(sc.id);
                           onApplySuggestedAlternative(pattern, sc.id);
-                          const updated = RulesEngine.validateStructure(pattern, sc.vertices, sc.direction);
+                          const updated = RulesEngine.validateStructure(
+                            pattern,
+                            sc.vertices,
+                            sc.direction,
+                            'ROOT',
+                            '',
+                            candles
+                          );
                           setValidationReportsById(prev => ({ ...prev, [sc.id]: updated }));
-                          onValidateScenario?.(sc.id, updated);
                         }}
                         onApplyVertices={verts => {
                           if (!isActive) onSelectScenario(sc.id);
                           onUpdateVertices(verts, sc.id);
-                          const updated = RulesEngine.validateStructure(sc.patternType, verts, sc.direction);
-                          setValidationReportsById(prev => ({ ...prev, [sc.id]: updated }));
-                          onValidateScenario?.(sc.id, updated);
+                          setValidationReportsById(prev => {
+                            const pat = prev[sc.id]?.patternType ?? sc.patternType;
+                            const updated = RulesEngine.validateStructure(
+                              pat,
+                              verts,
+                              sc.direction,
+                              'ROOT',
+                              '',
+                              candles
+                            );
+                            return { ...prev, [sc.id]: updated };
+                          });
                         }}
                         onRevalidate={() => handleValidateScenario(sc)}
                         onClose={() =>
@@ -1160,6 +1192,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                   setValidationReportsById(prev => ({ ...prev, [activeScenario.id]: summary }));
                   onValidateScenario?.(activeScenario.id, summary);
                 }}
+                onUnlock={onToggleLock ? () => onToggleLock(activeScenario.id) : undefined}
                 variant="panel"
               />
             </CollapsibleSection>

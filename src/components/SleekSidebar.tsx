@@ -933,6 +933,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   onApplyVertices={verts => onUpdateVertices?.(verts, activeScenario.id)}
                   onValidationComplete={summary => onValidateScenario?.(activeScenario.id, summary)}
                   onHighlightLeg={onHoverLeg}
+                  onUnlock={() => onToggleLock(activeScenario.id)}
                   variant="panel"
                 />
               )}
@@ -1064,11 +1065,11 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
 
         {activeTab === 'ANGLE_TARGETS' && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-950/90 border border-slate-800/80 rounded-lg p-1 text-[10.5px]">
               <button
                 type="button"
                 onClick={() => setTargetsSubView('PRZ')}
-                className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'PRZ'
                     ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -1079,20 +1080,20 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               <button
                 type="button"
                 onClick={() => setTargetsSubView('SESSION_18_19')}
-                className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'SESSION_18_19'
-                    ? 'bg-amber-600 text-white'
+                    ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                جلسات ۱۸–۱۹ و ورود
+                جلسات ۱۸–۱۹
               </button>
               <button
                 type="button"
                 onClick={() => setTargetsSubView('RADAR')}
-                className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'RADAR'
-                    ? 'bg-cyan-600 text-white'
+                    ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -1101,9 +1102,9 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               <button
                 type="button"
                 onClick={() => setTargetsSubView('CONFLUENCE')}
-                className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'CONFLUENCE'
-                    ? 'bg-emerald-600 text-white'
+                    ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
