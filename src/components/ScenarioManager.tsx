@@ -31,6 +31,7 @@ import {
   isInvalidTriangle
 } from '../engine/rulesEngine';
 import { filterPatternsForRole } from '../engine/fractalSyncEngine';
+import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
 import {
   auditScenariosForInvalidity,
   getCategoryFilterLabelFa
@@ -41,6 +42,7 @@ import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
 import { ScenarioVertexListEditor } from './ScenarioVertexListEditor';
 import {
   AlertTriangle,
+  Award,
   Check,
   CheckCircle2,
   ClipboardCheck,
@@ -57,14 +59,17 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Star,
+  Target,
   Trash2,
   TrendingDown,
   TrendingUp,
   Unlock,
   X,
-  XCircle
+  XCircle,
+  Zap
 } from 'lucide-react';
 
 interface ScenarioManagerProps {
@@ -159,6 +164,20 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
 
   const activeScenario = scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
   const availablePatterns = useMemo(() => filterPatternsForRole(parentRole), [parentRole]);
+
+  const liveTargetPreview = useMemo(() => {
+    if (!showEditor || !activeScenario || activeScenario.vertices.length < 2) return null;
+    const report = TargetProjectionEngine.projectScenario(
+      activeScenario,
+      candles,
+      parentRole,
+      parentWaveLabel
+    );
+    const topTarget = report.targets[0] ?? null;
+    const primaryPrz = report.przZones.find(z => z.isPrimary) || report.przZones[0] || null;
+    const primaryTmv = report.tmvZones?.find(z => z.isPrimary) || report.tmvZones?.[0] || null;
+    return { report, topTarget, primaryPrz, primaryTmv };
+  }, [showEditor, activeScenario, candles, parentRole, parentWaveLabel]);
 
   useEffect(() => {
     if (!availablePatterns.includes(newScenarioPattern)) {
@@ -613,6 +632,57 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               aria-label="نام سناریوی فعال"
               className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500 disabled:opacity-50"
             />
+          )}
+
+          {liveTargetPreview && (
+            <div
+              data-testid="editor-live-target-strip"
+              className="rounded-lg bg-slate-950/90 border border-slate-800/80 grid grid-cols-3 divide-x divide-x-reverse divide-slate-800/80 text-center"
+            >
+              <div className="p-1.5 space-y-0.5 min-w-0">
+                <div className="text-[9.5px] text-emerald-300 font-bold flex items-center justify-center gap-1">
+                  {liveTargetPreview.topTarget ? (
+                    <Award className="w-3 h-3 shrink-0" />
+                  ) : (
+                    <Target className="w-3 h-3 shrink-0" />
+                  )}
+                  <span className="truncate">تارگت اصلی</span>
+                </div>
+                <div className="text-[11px] font-mono font-bold text-white tabular-nums truncate">
+                  {liveTargetPreview.topTarget
+                    ? liveTargetPreview.topTarget.price.toLocaleString()
+                    : '—'}
+                </div>
+              </div>
+
+              <div className="p-1.5 space-y-0.5 min-w-0">
+                <div className="text-[9.5px] text-sky-300 font-bold flex items-center justify-center gap-1">
+                  <Zap className="w-3 h-3 shrink-0" />
+                  <span className="truncate">
+                    {liveTargetPreview.primaryTmv ? 'TMV ایده‌آل' : 'ناحیه PRZ'}
+                  </span>
+                </div>
+                <div className="text-[11px] font-mono font-bold text-cyan-200 tabular-nums truncate">
+                  {liveTargetPreview.primaryTmv
+                    ? liveTargetPreview.primaryTmv.ideal100Price.toLocaleString()
+                    : liveTargetPreview.primaryPrz
+                    ? `${liveTargetPreview.primaryPrz.lowPrice.toLocaleString()}`
+                    : '—'}
+                </div>
+              </div>
+
+              <div className="p-1.5 space-y-0.5 min-w-0">
+                <div className="text-[9.5px] text-rose-300 font-bold flex items-center justify-center gap-1">
+                  <ShieldAlert className="w-3 h-3 shrink-0" />
+                  <span className="truncate">حد ابطال</span>
+                </div>
+                <div className="text-[11px] font-mono font-bold text-rose-200 tabular-nums truncate">
+                  {liveTargetPreview.report.invalidationPrice > 0
+                    ? liveTargetPreview.report.invalidationPrice.toLocaleString()
+                    : '—'}
+                </div>
+              </div>
+            </div>
           )}
 
           <ScenarioVertexListEditor

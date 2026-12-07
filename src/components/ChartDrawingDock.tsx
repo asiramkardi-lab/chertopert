@@ -1,9 +1,10 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Categorized TradingView-Style Left Drawing & Patterns Dock
- * Groups 15+ drawing instruments and Elliott/Harmonic patterns into 6 clear tool categories
- * with rich labeled flyout drawers, color palette selector, canvas utilities, and mobile bottom sheet.
+ * TradingView-Style Scrollable Left Drawing & Patterns Dock
+ * Preserves all 15 TradingView instruments directly on a smooth vertically scrollable rail
+ * with hairline category dividers, an optional labeled category flyout drawer, pattern pins,
+ * floating color palette popover (never clipped by scroll), and mobile categorized bottom sheet.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import {
   EyeOff,
   GitBranch,
   Layers,
+  LayoutGrid,
   Lock,
   Magnet,
   Minus,
@@ -26,12 +28,12 @@ import {
   Redo2,
   Ruler,
   Sparkles,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Type,
   Undo2,
   Unlock,
-  Trash2,
   X
 } from 'lucide-react';
 import {
@@ -186,31 +188,26 @@ const CATEGORY_META: Array<{
   id: DrawingCategoryId;
   titleFa: string;
   subtitleFa: string;
-  defaultTool: DrawingToolKind;
 }> = [
   {
     id: 'LINES',
     titleFa: 'خطوط روند و کانال',
-    subtitleFa: 'روند، حمایت افقی، عمودی، کانال و چنگال',
-    defaultTool: 'TRENDLINE'
+    subtitleFa: 'روند، حمایت افقی، عمودی، کانال و چنگال'
   },
   {
     id: 'FIB',
     titleFa: 'فیبوناچی و نسبت‌ها',
-    subtitleFa: 'اصلاحی و اکستنشن ۳ نقطه‌ای',
-    defaultTool: 'FIB_RETRACE'
+    subtitleFa: 'اصلاحی و اکستنشن ۳ نقطه‌ای'
   },
   {
     id: 'POSITION',
     titleFa: 'معامله R:R و خط‌کش',
-    subtitleFa: 'پوزیشن خرید/فروش و اندازه‌گیری قیمت و زمان',
-    defaultTool: 'LONG_POSITION'
+    subtitleFa: 'پوزیشن خرید/فروش و اندازه‌گیری قیمت و زمان'
   },
   {
     id: 'ANNOTATION',
     titleFa: 'ترسیم آزاد و حاشیه‌نویسی',
-    subtitleFa: 'براش آزاد و یادداشت قیمتی روی چارت',
-    defaultTool: 'BRUSH'
+    subtitleFa: 'براش آزاد و یادداشت قیمتی روی چارت'
   }
 ];
 
@@ -294,38 +291,22 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
   onRedo,
   onClearAll
 }) => {
-  const [openCategoryFlyout, setOpenCategoryFlyout] = useState<DrawingCategoryId | null>(null);
+  const [showCatalogFlyout, setShowCatalogFlyout] = useState<boolean>(false);
   const [showColorMenu, setShowColorMenu] = useState<boolean>(false);
-  const [lastToolByCategory, setLastToolByCategory] = useState<Record<DrawingCategoryId, DrawingToolKind>>({
-    LINES: 'TRENDLINE',
-    FIB: 'FIB_RETRACE',
-    POSITION: 'LONG_POSITION',
-    ANNOTATION: 'BRUSH'
-  });
-
   const dockWrapperRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const matched = DRAWING_TOOL_CATALOG.find(item => item.id === drawingTool);
-    if (matched) {
-      setLastToolByCategory(prev =>
-        prev[matched.category] === matched.id ? prev : { ...prev, [matched.category]: matched.id }
-      );
-    }
-  }, [drawingTool]);
-
-  useEffect(() => {
-    if (!openCategoryFlyout && !showColorMenu && !showPatternMenu) return;
+    if (!showCatalogFlyout && !showColorMenu && !showPatternMenu) return;
     const handleOutside = (ev: MouseEvent) => {
       if (dockWrapperRef.current && !dockWrapperRef.current.contains(ev.target as Node)) {
-        setOpenCategoryFlyout(null);
+        setShowCatalogFlyout(false);
         setShowColorMenu(false);
         onSetShowPatternMenu(false);
       }
     };
     const handleKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') {
-        setOpenCategoryFlyout(null);
+        setShowCatalogFlyout(false);
         setShowColorMenu(false);
         onSetShowPatternMenu(false);
       }
@@ -336,11 +317,11 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleKey);
     };
-  }, [openCategoryFlyout, showColorMenu, showPatternMenu, onSetShowPatternMenu]);
+  }, [showCatalogFlyout, showColorMenu, showPatternMenu, onSetShowPatternMenu]);
 
   const handlePickTool = (toolId: DrawingToolKind, closeMobile = false) => {
     onSelectDrawingTool(toolId);
-    setOpenCategoryFlyout(null);
+    setShowCatalogFlyout(false);
     setShowColorMenu(false);
     onSetShowPatternMenu(false);
     if (closeMobile) {
@@ -348,366 +329,380 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
     }
   };
 
-  const activeFlyoutMeta = openCategoryFlyout
-    ? CATEGORY_META.find(c => c.id === openCategoryFlyout) || null
-    : null;
-  const activeFlyoutTools = openCategoryFlyout
-    ? DRAWING_TOOL_CATALOG.filter(t => t.category === openCategoryFlyout)
-    : [];
-
   return (
-    <div ref={dockWrapperRef} className="relative flex shrink-0 z-20">
-      {/* Desktop Categorized Vertical Drawing Rail */}
+    <div ref={dockWrapperRef} className="relative flex shrink-0 z-20 h-full min-h-0">
+      {/* Scrollable TradingView Left Vertical Drawing Rail */}
       <aside
-        aria-label="نوار ابزارهای ترسیم چارت"
+        aria-label="نوار ابزارهای ترسیم TradingView"
         data-testid="chart-drawing-dock"
-        className="hidden sm:flex w-11 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center justify-between gap-1 shrink-0"
+        className={`${
+          showMobileDrawDock || drawingTool !== 'SELECT' ? 'flex' : 'hidden sm:flex'
+        } w-11 h-full min-h-0 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1 shrink-0 overflow-y-auto overflow-x-hidden overscroll-contain`}
+        title="ابزارهای ترسیم و الگوهای TradingView (برای مشاهده بقیه ابزارها اسکرول کنید)"
       >
-        {/* Top Tool Groups (6 Categories + Quick Favorites) */}
-        <div className="flex flex-col items-center gap-1 w-full px-1">
-          {/* 1. Pointer / Cursor */}
+        {showMobileDrawDock && (
           <button
             type="button"
-            data-testid="draw-tool-select"
-            aria-pressed={drawingTool === 'SELECT'}
-            onClick={() => handlePickTool('SELECT')}
-            title="انتخاب، جابجایی و پن (Esc)"
-            className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
-              drawingTool === 'SELECT'
-                ? 'bg-cyan-600 text-white'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
+            onClick={onCloseMobileDrawDock}
+            title="بستن نوار ابزار رسم"
+            className="sm:hidden w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 mb-0.5"
           >
-            <MousePointer2 className="w-4 h-4" />
+            <X className="w-4 h-4" />
           </button>
+        )}
 
-          {/* 2-5. Grouped Drawing Tool Categories with Expandable Flyout */}
-          {CATEGORY_META.map(cat => {
-            const catTools = DRAWING_TOOL_CATALOG.filter(t => t.category === cat.id);
-            const activeToolInCat = catTools.find(t => t.id === drawingTool);
-            const displayToolId = activeToolInCat?.id || lastToolByCategory[cat.id] || cat.defaultTool;
-            const displayToolMeta =
-              DRAWING_TOOL_CATALOG.find(t => t.id === displayToolId) || catTools[0];
-            const Icon = displayToolMeta.icon;
-            const isCatActive = Boolean(activeToolInCat);
-            const isFlyoutOpen = openCategoryFlyout === cat.id;
+        {/* 1. Cursor / Pointer */}
+        <button
+          type="button"
+          data-testid="draw-tool-select"
+          aria-pressed={drawingTool === 'SELECT'}
+          onClick={() => handlePickTool('SELECT')}
+          title="انتخاب، جابجایی و پن (Esc)"
+          className={`w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
+            drawingTool === 'SELECT'
+              ? 'bg-cyan-600 text-white shadow-sm'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+          }`}
+        >
+          <MousePointer2 className="w-3.5 h-3.5" />
+        </button>
 
-            return (
-              <div key={cat.id} className="relative w-full flex justify-center">
-                <button
-                  type="button"
-                  data-testid={`draw-category-${cat.id.toLowerCase()}`}
-                  aria-haspopup="menu"
-                  aria-expanded={isFlyoutOpen}
-                  aria-pressed={isCatActive}
-                  onClick={() => {
-                    onSetShowPatternMenu(false);
-                    setShowColorMenu(false);
-                    if (isFlyoutOpen) {
-                      setOpenCategoryFlyout(null);
-                    } else if (!isCatActive) {
-                      onSelectDrawingTool(displayToolMeta.id);
-                      setOpenCategoryFlyout(cat.id);
-                    } else {
-                      setOpenCategoryFlyout(cat.id);
-                    }
-                  }}
-                  title={`${cat.titleFa} — ${displayToolMeta.labelFa} (کلیک برای مشاهده همه ابزارهای دسته)`}
-                  className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
-                    isCatActive || isFlyoutOpen
-                      ? displayToolMeta.tone === 'BULL'
-                        ? 'bg-emerald-600 text-white'
-                        : displayToolMeta.tone === 'BEAR'
-                        ? 'bg-rose-600 text-white'
-                        : 'bg-cyan-600 text-white'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0.5 bottom-0.5 w-1.5 h-1.5 border-l border-b border-current opacity-75"
-                  />
-                </button>
-              </div>
-            );
-          })}
+        {/* 2. TradingView Harmonic Patterns & Elliott Waves Flyout Trigger */}
+        <button
+          type="button"
+          data-testid="tv-patterns-menu-trigger"
+          aria-haspopup="dialog"
+          aria-expanded={showPatternMenu}
+          onClick={e => {
+            e.stopPropagation();
+            setShowCatalogFlyout(false);
+            setShowColorMenu(false);
+            onSetShowPatternMenu(prev => !prev);
+          }}
+          title="الگوهای هارمونیک و امواج الیوت TradingView (XABCD، Cypher، سر و شانه، 12345، ABC، WXYXZ)"
+          className={`relative w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
+            showPatternMenu || isPatternDrawingTool(drawingTool)
+              ? 'bg-cyan-600 text-white shadow-sm'
+              : 'text-cyan-300/90 hover:text-white hover:bg-slate-800/85'
+          }`}
+        >
+          <PatternSchematicIcon
+            kind={isPatternDrawingTool(drawingTool) ? drawingTool : lastPatternTool}
+            className="w-4 h-4"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute left-0.5 bottom-0.5 w-1.5 h-1.5 border-l border-b border-current opacity-80"
+          />
+        </button>
 
-          {/* 6. Harmonic Patterns & Elliott Waves Flyout Trigger */}
-          <button
-            type="button"
-            data-testid="tv-patterns-menu-trigger"
-            aria-haspopup="dialog"
-            aria-expanded={showPatternMenu}
-            onClick={e => {
-              e.stopPropagation();
-              setOpenCategoryFlyout(null);
-              setShowColorMenu(false);
-              onSetShowPatternMenu(prev => !prev);
-            }}
-            title="الگوهای هارمونیک و امواج الیوت TradingView (XABCD، Cypher، سر و شانه، 12345، ABC، WXYXZ)"
-            className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
-              showPatternMenu || isPatternDrawingTool(drawingTool)
-                ? 'bg-cyan-600 text-white'
-                : 'text-cyan-300/90 hover:text-white hover:bg-slate-800/85'
-            }`}
-          >
-            <PatternSchematicIcon
-              kind={isPatternDrawingTool(drawingTool) ? drawingTool : lastPatternTool}
-              className="w-4 h-4"
-            />
-            <span
-              aria-hidden="true"
-              className="absolute left-0.5 bottom-0.5 w-1.5 h-1.5 border-l border-b border-current opacity-75"
-            />
-          </button>
+        {/* Pinned Favorite Patterns Quick Access */}
+        {favoritePatternTools.slice(0, 3).map(favId => {
+          const meta = getPatternToolMeta(favId);
+          if (!meta) return null;
+          const active = drawingTool === favId;
+          return (
+            <button
+              key={`fav-${favId}`}
+              type="button"
+              onClick={() => {
+                setShowCatalogFlyout(false);
+                setShowColorMenu(false);
+                onQuickSelectFavoritePattern(favId, meta);
+              }}
+              title={`${meta.nameEn} — ${meta.nameFa}`}
+              className={`w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+                active
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80'
+              }`}
+            >
+              <PatternSchematicIcon kind={favId} className="w-3.5 h-3.5" />
+            </button>
+          );
+        })}
 
-          {/* Pinned Favorite Patterns Quick Access */}
-          {favoritePatternTools.length > 0 && (
-            <>
-              <div className="w-5 h-px bg-slate-800/90 my-0.5" aria-hidden="true" />
-              {favoritePatternTools.slice(0, 3).map(favId => {
-                const meta = getPatternToolMeta(favId);
-                if (!meta) return null;
-                const active = drawingTool === favId;
+        {/* Categorized Catalog Drawer Button (shows full labeled guide without hiding rail icons) */}
+        <button
+          type="button"
+          data-testid="draw-catalog-trigger"
+          aria-haspopup="menu"
+          aria-expanded={showCatalogFlyout}
+          onClick={e => {
+            e.stopPropagation();
+            onSetShowPatternMenu(false);
+            setShowColorMenu(false);
+            setShowCatalogFlyout(prev => !prev);
+          }}
+          title="فهرست دسته‌بندی‌شده همه ابزارهای ترسیم همراه با نام فارسی و راهنمای کلیک"
+          className={`hidden sm:flex w-7 h-7 shrink-0 rounded-lg items-center justify-center transition-colors ${
+            showCatalogFlyout
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80'
+          }`}
+        >
+          <LayoutGrid className="w-3.5 h-3.5" />
+        </button>
+
+        {/* All 14 TradingView Drawing Instruments grouped by Category with Hairline Dividers */}
+        {CATEGORY_META.map(cat => {
+          const catTools = DRAWING_TOOL_CATALOG.filter(t => t.category === cat.id);
+          return (
+            <React.Fragment key={cat.id}>
+              <div className="w-5 h-px bg-slate-800 my-0.5 shrink-0" aria-hidden="true" />
+              {catTools.map(tool => {
+                const Icon = tool.icon;
+                const active = drawingTool === tool.id;
                 return (
                   <button
-                    key={`fav-${favId}`}
+                    key={tool.id}
                     type="button"
-                    onClick={() => {
-                      setOpenCategoryFlyout(null);
-                      setShowColorMenu(false);
-                      onQuickSelectFavoritePattern(favId, meta);
-                    }}
-                    title={`دسترسی سریع: ${meta.nameEn} (${meta.nameFa})`}
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
+                    aria-pressed={active}
+                    onClick={() => handlePickTool(tool.id)}
+                    title={`${tool.labelFa} (${tool.stepsHint}) — ${tool.labelEn}`}
+                    className={`w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
                       active
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80'
+                        ? tool.tone === 'BULL'
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : tool.tone === 'BEAR'
+                          ? 'bg-rose-600 text-white shadow-sm'
+                          : 'bg-cyan-600 text-white shadow-sm'
+                        : tool.tone === 'BULL'
+                        ? 'text-emerald-400/80 hover:text-emerald-300 hover:bg-slate-800/80'
+                        : tool.tone === 'BEAR'
+                        ? 'text-rose-400/80 hover:text-rose-300 hover:bg-slate-800/80'
+                        : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
                     }`}
                   >
-                    <PatternSchematicIcon kind={favId} className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5" />
                   </button>
                 );
               })}
-            </>
-          )}
-        </div>
+            </React.Fragment>
+          );
+        })}
 
-        {/* Bottom Canvas Utilities & History */}
-        <div className="flex flex-col items-center gap-1 w-full px-1 pt-1.5 border-t border-slate-800/90">
-          {/* Color Picker Popover */}
-          <div className="relative">
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={showColorMenu}
-              onClick={() => {
-                setOpenCategoryFlyout(null);
-                onSetShowPatternMenu(false);
-                setShowColorMenu(prev => !prev);
-              }}
-              title="انتخاب رنگ ابزار ترسیم"
-              className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-slate-800/80 transition-colors"
-            >
-              <span
-                className="w-3.5 h-3.5 rounded-full border border-white/70"
-                style={{ backgroundColor: drawColor }}
-              />
-            </button>
+        <div className="w-5 h-px bg-slate-800 my-0.5 shrink-0" aria-hidden="true" />
 
-            {showColorMenu && (
-              <div
-                role="menu"
-                onClick={e => e.stopPropagation()}
-                className="absolute right-10 bottom-0 z-50 w-44 bg-[#0b1326] border border-slate-700/90 rounded-xl shadow-2xl p-2 space-y-1.5"
-              >
-                <div className="text-[10px] font-semibold text-slate-400 px-1">رنگ ترسیم فعال</div>
-                <div className="grid grid-cols-3 gap-1">
-                  {DRAW_COLOR_PALETTE.map(c => {
-                    const isSelected = drawColor.toLowerCase() === c.hex.toLowerCase();
-                    return (
-                      <button
-                        key={c.hex}
-                        type="button"
-                        onClick={() => {
-                          onChangeDrawColor(c.hex);
-                          setShowColorMenu(false);
-                        }}
-                        title={c.label}
-                        className={`h-7 rounded-lg border flex items-center justify-center transition-colors ${
-                          isSelected ? 'border-white bg-slate-800' : 'border-slate-800 hover:border-slate-600'
-                        }`}
-                      >
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border border-white/40"
-                          style={{ backgroundColor: c.hex }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+        {/* Color Swatch Popover Trigger */}
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={showColorMenu}
+          onClick={e => {
+            e.stopPropagation();
+            setShowCatalogFlyout(false);
+            onSetShowPatternMenu(false);
+            setShowColorMenu(prev => !prev);
+          }}
+          title="انتخاب رنگ ابزار ترسیم"
+          className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center hover:bg-slate-800/80 transition-colors"
+        >
+          <span
+            className="w-3.5 h-3.5 rounded-full border border-white/70"
+            style={{ backgroundColor: drawColor }}
+          />
+        </button>
 
-          <button
-            type="button"
-            aria-pressed={snapToCandleExtreme}
-            onClick={onToggleSnap}
-            title="آهنربای اسنپ روی High/Low کندل"
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-              snapToCandleExtreme
-                ? 'bg-cyan-500/20 text-cyan-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            <Magnet className="w-3.5 h-3.5" />
-          </button>
+        {/* Magnet Snap Toggle */}
+        <button
+          type="button"
+          aria-pressed={snapToCandleExtreme}
+          onClick={onToggleSnap}
+          title="آهنربای اسنپ روی High/Low کندل"
+          className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+            snapToCandleExtreme
+              ? 'bg-cyan-500/20 text-cyan-300'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+          }`}
+        >
+          <Magnet className="w-3.5 h-3.5" />
+        </button>
 
-          <button
-            type="button"
-            aria-pressed={stayInDrawMode}
-            onClick={onToggleStayInDrawMode}
-            title="ماندن پیوسته در ابزار ترسیم پس از ثبت"
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-              stayInDrawMode
-                ? 'bg-indigo-500/25 text-indigo-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            <Pin className="w-3.5 h-3.5" />
-          </button>
+        {/* Stay in Draw Mode Toggle */}
+        <button
+          type="button"
+          aria-pressed={stayInDrawMode}
+          onClick={onToggleStayInDrawMode}
+          title="ماندن پیوسته در ابزار ترسیم پس از ثبت"
+          className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+            stayInDrawMode
+              ? 'bg-indigo-500/25 text-indigo-300'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+          }`}
+        >
+          <Pin className="w-3.5 h-3.5" />
+        </button>
 
-          <button
-            type="button"
-            aria-pressed={hideDrawings}
-            onClick={onToggleHideDrawings}
-            title={hideDrawings ? 'نمایش مجدد ترسیم‌ها' : 'مخفی کردن تمام ترسیم‌ها'}
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-              hideDrawings
-                ? 'bg-amber-500/20 text-amber-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            {hideDrawings ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          </button>
+        {/* Hide All Drawings Toggle */}
+        <button
+          type="button"
+          aria-pressed={hideDrawings}
+          onClick={onToggleHideDrawings}
+          title={hideDrawings ? 'نمایش مجدد ترسیم‌ها' : 'مخفی کردن تمام ترسیم‌ها'}
+          className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+            hideDrawings
+              ? 'bg-amber-500/20 text-amber-300'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+          }`}
+        >
+          {hideDrawings ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+        </button>
 
-          <button
-            type="button"
-            aria-pressed={lockDrawings}
-            onClick={onToggleLockDrawings}
-            title={lockDrawings ? 'باز کردن قفل ترسیم‌ها' : 'قفل کردن ترسیم‌ها'}
-            className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${
-              lockDrawings
-                ? 'bg-amber-500/20 text-amber-300'
-                : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-            }`}
-          >
-            {lockDrawings ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-          </button>
+        {/* Lock Drawings Toggle */}
+        <button
+          type="button"
+          aria-pressed={lockDrawings}
+          onClick={onToggleLockDrawings}
+          title={lockDrawings ? 'باز کردن قفل ترسیم‌ها' : 'قفل کردن ترسیم‌ها'}
+          className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+            lockDrawings
+              ? 'bg-amber-500/20 text-amber-300'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
+          }`}
+        >
+          {lockDrawings ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+        </button>
 
-          <div className="w-5 h-px bg-slate-800/90 my-0.5" aria-hidden="true" />
+        <div className="w-5 h-px bg-slate-800 my-0.5 shrink-0" aria-hidden="true" />
 
-          <button
-            type="button"
-            disabled={drawingsCount === 0 && pendingPointsCount === 0}
-            onClick={onUndo}
-            title="واگرد آخرین ترسیم (Undo)"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 disabled:opacity-30 transition-colors"
-          >
-            <Undo2 className="w-3.5 h-3.5" />
-          </button>
+        <button
+          type="button"
+          disabled={drawingsCount === 0 && pendingPointsCount === 0}
+          onClick={onUndo}
+          title="واگرد آخرین ترسیم (Undo)"
+          className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 disabled:opacity-30 transition-colors"
+        >
+          <Undo2 className="w-3.5 h-3.5" />
+        </button>
 
-          <button
-            type="button"
-            disabled={!canRedo}
-            onClick={onRedo}
-            title="بازانجام ترسیم (Redo)"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 disabled:opacity-30 transition-colors"
-          >
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
+        <button
+          type="button"
+          disabled={!canRedo}
+          onClick={onRedo}
+          title="بازانجام ترسیم (Redo)"
+          className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 disabled:opacity-30 transition-colors"
+        >
+          <Redo2 className="w-3.5 h-3.5" />
+        </button>
 
-          <button
-            type="button"
-            disabled={drawingsCount === 0 && pendingPointsCount === 0}
-            onClick={onClearAll}
-            title={drawingsCount > 0 ? `پاک کردن تمام ${drawingsCount} ترسیم` : 'پاک کردن تمام ترسیم‌ها'}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 disabled:opacity-30 transition-colors"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={drawingsCount === 0 && pendingPointsCount === 0}
+          onClick={onClearAll}
+          title={drawingsCount > 0 ? `پاک کردن تمام ${drawingsCount} ترسیم` : 'پاک کردن تمام ترسیم‌ها'}
+          className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 disabled:opacity-30 transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
       </aside>
 
-      {/* Desktop Category Tool Flyout Drawer */}
-      {activeFlyoutMeta && (
+      {/* Floating Labeled Category Catalog Flyout (Sibling outside overflow-y-auto so never clipped) */}
+      {showCatalogFlyout && (
         <div
           role="menu"
-          data-testid={`draw-flyout-${activeFlyoutMeta.id.toLowerCase()}`}
+          data-testid="draw-catalog-flyout"
           onClick={e => e.stopPropagation()}
-          className="hidden sm:flex flex-col absolute right-12 top-1.5 z-50 w-64 bg-[#0a1120] border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden"
+          className="hidden sm:flex flex-col absolute right-12 top-1.5 bottom-1.5 max-h-[min(460px,calc(100%-0.75rem))] z-50 w-72 bg-[#0a1120] border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden"
         >
-          <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-white truncate">{activeFlyoutMeta.titleFa}</div>
-              <div className="text-[10px] text-slate-400 truncate mt-0.5">{activeFlyoutMeta.subtitleFa}</div>
+          <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+            <div>
+              <div className="text-xs font-bold text-white">ابزارهای ترسیم TradingView</div>
+              <div className="text-[10px] text-slate-400">دسته‌بندی‌شده با راهنمای کلیک</div>
             </div>
             <button
               type="button"
-              onClick={() => setOpenCategoryFlyout(null)}
+              onClick={() => setShowCatalogFlyout(false)}
               className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
               title="بستن"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="p-1.5 space-y-0.5">
-            {activeFlyoutTools.map(tool => {
-              const Icon = tool.icon;
-              const isSelected = drawingTool === tool.id;
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-3">
+            {CATEGORY_META.map(cat => {
+              const tools = DRAWING_TOOL_CATALOG.filter(t => t.category === cat.id);
+              return (
+                <div key={`cat-fly-${cat.id}`} className="space-y-1">
+                  <div className="px-1.5 text-[10px] font-bold text-cyan-300/90">{cat.titleFa}</div>
+                  <div className="space-y-0.5">
+                    {tools.map(tool => {
+                      const Icon = tool.icon;
+                      const isSelected = drawingTool === tool.id;
+                      return (
+                        <button
+                          key={`cat-item-${tool.id}`}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          onClick={() => handlePickTool(tool.id)}
+                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-right transition-colors ${
+                            isSelected
+                              ? 'bg-cyan-500/15 border border-cyan-500/45 text-white'
+                              : 'border border-transparent text-slate-200 hover:bg-slate-800/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-6 h-6 rounded-md border border-slate-800 bg-slate-950 flex items-center justify-center shrink-0 ${
+                                tool.tone === 'BULL'
+                                  ? 'text-emerald-400'
+                                  : tool.tone === 'BEAR'
+                                  ? 'text-rose-400'
+                                  : isSelected
+                                  ? 'text-cyan-300'
+                                  : 'text-slate-300'
+                              }`}
+                            >
+                              <Icon className="w-3.5 h-3.5" />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-semibold truncate">{tool.labelFa}</div>
+                              <div className="text-[9.5px] text-slate-400 font-mono truncate">
+                                {tool.labelEn} · {tool.stepsHint}
+                              </div>
+                            </div>
+                          </div>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Floating Color Palette Popover (Sibling outside overflow-y-auto so never clipped) */}
+      {showColorMenu && (
+        <div
+          role="menu"
+          onClick={e => e.stopPropagation()}
+          className="hidden sm:block absolute right-12 bottom-3 z-50 w-44 bg-[#0b1326] border border-slate-700/90 rounded-xl shadow-2xl p-2 space-y-1.5"
+        >
+          <div className="text-[10px] font-semibold text-slate-400 px-1">رنگ ترسیم فعال</div>
+          <div className="grid grid-cols-3 gap-1">
+            {DRAW_COLOR_PALETTE.map(c => {
+              const isSelected = drawColor.toLowerCase() === c.hex.toLowerCase();
               return (
                 <button
-                  key={tool.id}
+                  key={c.hex}
                   type="button"
-                  role="menuitemradio"
-                  aria-checked={isSelected}
-                  onClick={() => handlePickTool(tool.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-right transition-colors ${
-                    isSelected
-                      ? 'bg-cyan-500/15 border border-cyan-500/45 text-white'
-                      : 'border border-transparent text-slate-200 hover:bg-slate-800/80'
+                  onClick={() => {
+                    onChangeDrawColor(c.hex);
+                    setShowColorMenu(false);
+                  }}
+                  title={c.label}
+                  className={`h-7 rounded-lg border flex items-center justify-center transition-colors ${
+                    isSelected ? 'border-white bg-slate-800' : 'border-slate-800 hover:border-slate-600'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-7 h-7 rounded-md border border-slate-800 bg-slate-950 flex items-center justify-center shrink-0 ${
-                        tool.tone === 'BULL'
-                          ? 'text-emerald-400'
-                          : tool.tone === 'BEAR'
-                          ? 'text-rose-400'
-                          : isSelected
-                          ? 'text-cyan-300'
-                          : 'text-slate-300'
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[11.5px] font-semibold truncate">{tool.labelFa}</div>
-                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5">
-                        <span dir="ltr" className="font-mono truncate">
-                          {tool.labelEn}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono tabular-nums text-slate-500 shrink-0">
-                          {tool.stepsHint}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-white/40"
+                    style={{ backgroundColor: c.hex }}
+                  />
                 </button>
               );
             })}
@@ -765,7 +760,7 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3 space-y-4">
               {/* Quick Pointer + Elliott/Patterns Menu Button */}
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -812,10 +807,7 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
                           type="button"
                           onClick={() => {
                             onQuickSelectFavoritePattern(favId, meta);
-                            if (
-                              isElliottPatternTool(favId) ||
-                              !active
-                            ) {
+                            if (isElliottPatternTool(favId) || !active) {
                               onCloseMobileDrawDock();
                             }
                           }}

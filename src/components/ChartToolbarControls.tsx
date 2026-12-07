@@ -428,7 +428,7 @@ export const ChartToolbarControls: React.FC<ChartToolbarControlsProps> = ({
           </div>
         )}
 
-        <div className={showMobileToolsBar ? 'flex-1 overflow-y-auto px-4 py-3.5 space-y-4 md:contents' : 'contents'}>
+        <div className={showMobileToolsBar ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-3.5 space-y-4 md:contents' : 'contents'}>
           {/* Mobile Quick Scenario Actions */}
           {!hideToolbarLockAndReset && (
             <section className="sm:hidden space-y-1.5">

@@ -230,7 +230,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [inspectorKind, setInspectorKind] = useState<'FLAT' | 'TRIANGLE' | 'COMPLEX'>('FLAT');
   const [targetsSubView, setTargetsSubView] = useState<'PRZ' | 'SESSION_18_19' | 'RADAR' | 'CONFLUENCE'>('PRZ');
-  const [copilotSubView, setCopilotSubView] = useState<'AUDIT_CARDS' | 'PIPELINE' | 'STRICT_VALIDATOR'>('AUDIT_CARDS');
+  const [copilotSubView, setCopilotSubView] = useState<'AUDIT_CARDS' | 'PIPELINE' | 'STRICT_VALIDATOR'>('STRICT_VALIDATOR');
   const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
   const reportScenario = useMemo(() => {
     if (!reportScenarioId) return null;
@@ -752,6 +752,18 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[10.5px]">
                 <button
                   type="button"
+                  data-testid="audit-subview-strict"
+                  onClick={() => setCopilotSubView('STRICT_VALIDATOR')}
+                  className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
+                    copilotSubView === 'STRICT_VALIDATOR'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  ممیزی ۴ مرحله‌ای
+                </button>
+                <button
+                  type="button"
                   data-testid="audit-subview-cards"
                   onClick={() => setCopilotSubView('AUDIT_CARDS')}
                   className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
@@ -773,18 +785,6 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   }`}
                 >
                   خط لوله ۱۱ گامه
-                </button>
-                <button
-                  type="button"
-                  data-testid="audit-subview-strict"
-                  onClick={() => setCopilotSubView('STRICT_VALIDATOR')}
-                  className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
-                    copilotSubView === 'STRICT_VALIDATOR'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  ممیزی و اصلاح
                 </button>
               </div>
 
@@ -1153,6 +1153,8 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 overlayFlagsByScenarioId={overlayFlagsByScenarioId}
                 onToggleScenarioOverlay={onToggleScenarioOverlay}
                 onResetScenarioOverlays={onResetScenarioOverlays}
+                onUpdateVertices={onUpdateVertices}
+                onToggleLock={targetId => onToggleLock(targetId || activeScenario.id)}
               />
             )}
           </div>

@@ -2734,7 +2734,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     <div
       ref={rootWrapperRef}
       style={{ backgroundColor: chartTheme.priceAction.backgroundColor }}
-      className="flex-1 flex flex-col h-full border border-slate-800 rounded-xl overflow-hidden relative select-none"
+      className="flex-1 min-h-0 flex flex-col h-full border border-slate-800 rounded-xl overflow-hidden relative select-none"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={() => {
@@ -3270,7 +3270,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           />
         </div>
       ) : (
-      <div className="flex-1 flex min-h-[220px] sm:min-h-[300px] lg:min-h-[380px] relative overflow-hidden">
+      <div className="flex-1 min-h-0 flex min-h-[200px] sm:min-h-[240px] relative overflow-hidden">
         {/* Left-Edge Categorized TradingView Drawing & Patterns Dock */}
         <ChartDrawingDock
           drawingTool={drawingTool}

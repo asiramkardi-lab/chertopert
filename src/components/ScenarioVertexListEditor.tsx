@@ -1,11 +1,9 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * ScenarioVertexListEditor: Unified single-elevation decimal-safe pivot & scenario editor
- * used across ScenarioManager, WizardStep2Scenarios, and WizardStep3DrillDown.
- * Supports full-width readable decimal price editing, candle index +/- steppers,
- * labeled high/low extreme snap, pattern-aware sequential labeling, scratch drawing,
- * and 1-click lock recovery.
+ * ScenarioVertexListEditor: Compact grid-based pivot & vertex editing dashboard
+ * with live bidirectional price sliders, high/low candle extreme snaps, candle index
+ * steppers, pattern-aware labeling, and instant two-way synchronization with the chart.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -36,6 +34,7 @@ import {
   PenTool,
   Plus,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   TrendingDown,
@@ -57,6 +56,13 @@ interface ScenarioVertexListEditorProps {
   availablePatterns?: PatternFamily[];
   validateButtonLabel?: string;
   compact?: boolean;
+}
+
+function roundPriceToStep(raw: number, span: number): number {
+  if (!Number.isFinite(raw) || raw <= 0) return raw;
+  const decimals = span < 0.1 ? 5 : span < 2 ? 4 : span < 50 ? 2 : span < 500 ? 1 : 0;
+  const factor = Math.pow(10, decimals);
+  return Math.round(raw * factor) / factor;
 }
 
 export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> = ({
@@ -98,6 +104,30 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
     }
     return false;
   }, [scenario.vertices]);
+
+  const marketBounds = useMemo(() => {
+    let minP = Number.POSITIVE_INFINITY;
+    let maxP = Number.NEGATIVE_INFINITY;
+    for (const c of candles) {
+      if (Number.isFinite(c.low) && c.low < minP) minP = c.low;
+      if (Number.isFinite(c.high) && c.high > maxP) maxP = c.high;
+    }
+    for (const v of scenario.vertices) {
+      if (Number.isFinite(v.price)) {
+        if (v.price < minP) minP = v.price;
+        if (v.price > maxP) maxP = v.price;
+      }
+    }
+    if (!Number.isFinite(minP) || !Number.isFinite(maxP) || minP <= 0) {
+      return { min: 1, max: 100 };
+    }
+    const span = Math.max(maxP - minP, minP * 0.04);
+    const pad = span * 0.1;
+    return {
+      min: Math.max(1e-8, minP - pad),
+      max: maxP + pad
+    };
+  }, [candles, scenario.vertices]);
 
   const commitPriceDraft = (idx: number, raw: string) => {
     const cleaned = raw.trim().replace(/,/g, '');
@@ -196,7 +226,6 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
       {/* Unified Editor Configuration Dock */}
       {(onChangeInteractionMode || onDirectionChange || onApplyPattern || onValidate) && (
         <div className="rounded-xl bg-[#090f1d] border border-slate-800/90 p-2.5 space-y-2">
-          {/* Interaction Mode Switcher */}
           {onChangeInteractionMode && (
             <div className="grid grid-cols-3 gap-1 bg-slate-950/90 border border-slate-800/80 rounded-lg p-1">
               <button
@@ -240,7 +269,6 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
             </div>
           )}
 
-          {/* Direction & Pattern Controls */}
           {(onDirectionChange || onApplyPattern || onValidate) && (
             <div className="space-y-2">
               {onDirectionChange && (
@@ -311,13 +339,14 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
         </div>
       )}
 
-      {/* Pivot Matrix Container */}
+      {/* Compact Grid-Based Pivot Dashboard */}
       <div className="rounded-xl bg-[#090f1d] border border-slate-800/90 overflow-hidden">
         {/* Matrix Header */}
         <div className="px-2.5 py-2 bg-slate-950/85 border-b border-slate-800/80 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[11px] text-slate-200 font-bold">
-              نقاط پیوت
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span className="text-[11px] text-slate-100 font-bold">
+              شبکه کنترل اسلایدر پیوت‌ها
             </span>
             <span className="font-mono text-[10.5px] text-cyan-300 tabular-nums font-bold">
               ({scenario.vertices.length})
@@ -358,53 +387,106 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
           </div>
         </div>
 
-        {/* Pivot Rows (2-Line Readable Precision Layout) */}
+        {/* Responsive Auto-Fit Pivot Slider Cards */}
         {scenario.vertices.length === 0 ? (
           <div className="p-4 text-center space-y-1.5 text-[11px] text-slate-400">
             <p>هنوز هیچ نقطه‌ای ثبت نشده است؛ روی کندل‌های چارت کلیک کنید یا نقطه بسازید.</p>
           </div>
         ) : (
           <div
-            className={`divide-y divide-slate-800/80 overflow-y-auto overflow-x-hidden ${
-              compact ? 'max-h-64' : 'max-h-[380px]'
+            data-testid="vertex-grid-dashboard"
+            className={`p-2 grid grid-cols-1 sm:grid-cols-2 gap-2 overflow-y-auto overflow-x-hidden overscroll-contain ${
+              compact ? 'max-h-[300px]' : 'max-h-[420px]'
             }`}
           >
             {scenario.vertices.map((v, idx) => {
-              const prevCandleIdx = idx > 0 ? scenario.vertices[idx - 1].candleIndex : -1;
+              const prevV = idx > 0 ? scenario.vertices[idx - 1] : null;
+              const prevCandleIdx = prevV ? prevV.candleIndex : -1;
               const isOrderInvalid = idx > 0 && v.candleIndex <= prevCandleIdx;
               const spanFromPrev =
                 idx > 0 && v.candleIndex > prevCandleIdx
                   ? v.candleIndex - prevCandleIdx
                   : null;
+              const legChangePct =
+                prevV && prevV.price > 0
+                  ? ((v.price - prevV.price) / prevV.price) * 100
+                  : null;
+
+              const sliderMin = Math.min(marketBounds.min, v.price * 0.96);
+              const sliderMax = Math.max(marketBounds.max, v.price * 1.04);
+              const sliderSpan = Math.max(1e-6, sliderMax - sliderMin);
+              const sliderStep = Math.max(1e-8, sliderSpan / 400);
 
               return (
                 <div
-                  key={`v-row-${idx}`}
-                  className={`p-2 space-y-1.5 transition-colors ${
-                    isOrderInvalid ? 'bg-rose-950/20' : 'hover:bg-slate-900/40'
+                  key={`v-card-${idx}`}
+                  data-testid={`vertex-slider-card-${idx}`}
+                  className={`rounded-lg border p-2 space-y-1.5 transition-colors flex flex-col justify-between ${
+                    isOrderInvalid
+                      ? 'bg-rose-950/20 border-rose-500/45'
+                      : 'bg-slate-950/90 border-slate-800/85 hover:border-slate-700'
                   }`}
                 >
-                  {/* Line 1: Label + Full-Width Price Input + Delete */}
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[10px] font-mono text-slate-500 tabular-nums w-4 text-center shrink-0">
-                      {idx + 1}
-                    </span>
+                  {/* Card Top Row: Index + Editable Label + Delta % + Delete */}
+                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span className="text-[9.5px] font-mono text-slate-500 tabular-nums shrink-0">
+                        {idx + 1}.
+                      </span>
+                      <input
+                        type="text"
+                        list={labelDatalistId}
+                        value={v.label}
+                        disabled={scenario.isLocked}
+                        onChange={e => {
+                          const next = scenario.vertices.map((item, i) =>
+                            i === idx ? { ...item, label: e.target.value } : item
+                          );
+                          onUpdateVertices(next, scenario.id);
+                        }}
+                        aria-label={`برچسب نقطه ${idx + 1}`}
+                        className="w-10 shrink-0 bg-[#0b1326] border border-slate-700/80 rounded px-1 py-0.5 text-[11px] font-mono font-bold text-center text-cyan-300 focus:outline-none focus:border-cyan-500 disabled:opacity-50"
+                      />
+                    </div>
 
-                    <input
-                      type="text"
-                      list={labelDatalistId}
-                      value={v.label}
-                      disabled={scenario.isLocked}
-                      onChange={e => {
-                        const next = scenario.vertices.map((item, i) =>
-                          i === idx ? { ...item, label: e.target.value } : item
-                        );
-                        onUpdateVertices(next, scenario.id);
-                      }}
-                      aria-label={`برچسب نقطه ${idx + 1}`}
-                      className="w-11 shrink-0 bg-slate-950 border border-slate-700/90 rounded-md px-1 py-1 text-xs font-mono font-bold text-center text-cyan-300 focus:outline-none focus:border-cyan-500 disabled:opacity-50"
-                    />
+                    <div className="flex items-center gap-1 shrink-0">
+                      {legChangePct !== null && (
+                        <span
+                          dir="ltr"
+                          className={`text-[9.5px] font-mono font-bold tabular-nums inline-flex items-center gap-0.5 ${
+                            legChangePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {legChangePct >= 0 ? (
+                            <TrendingUp className="w-2.5 h-2.5 shrink-0" />
+                          ) : (
+                            <TrendingDown className="w-2.5 h-2.5 shrink-0" />
+                          )}
+                          <span>
+                            {legChangePct >= 0 ? '+' : ''}
+                            {legChangePct.toFixed(1)}%
+                          </span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        disabled={scenario.isLocked || scenario.vertices.length === 0}
+                        onClick={() =>
+                          onUpdateVertices(
+                            scenario.vertices.filter((_, i) => i !== idx),
+                            scenario.id
+                          )
+                        }
+                        title="حذف نقطه"
+                        className="p-1 rounded text-slate-500 hover:text-rose-300 hover:bg-rose-950/35 disabled:opacity-30 shrink-0 transition-colors"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
 
+                  {/* Direct Decimal Input + Candle High/Low Snap Buttons */}
+                  <div className="flex items-center gap-1 min-w-0">
                     <input
                       type="text"
                       inputMode="decimal"
@@ -431,108 +513,117 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
                         }
                       }}
                       aria-label={`قیمت نقطه ${v.label}`}
-                      className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-md px-2.5 py-1 text-xs font-mono font-bold tabular-nums text-white focus:outline-none focus:border-cyan-500 disabled:opacity-50"
+                      className="flex-1 min-w-0 bg-[#0b1326] border border-slate-800 rounded px-2 py-1 text-[11.5px] font-mono font-bold tabular-nums text-white focus:outline-none focus:border-cyan-500 disabled:opacity-50"
                     />
 
                     <button
                       type="button"
-                      disabled={scenario.isLocked || scenario.vertices.length === 0}
+                      disabled={scenario.isLocked || candles.length === 0}
                       onClick={() =>
                         onUpdateVertices(
-                          scenario.vertices.filter((_, i) => i !== idx),
+                          scenario.vertices.map((item, i) =>
+                            i === idx ? snapVertexToCandleExtreme(item, candles, 'HIGH') : item
+                          ),
                           scenario.id
                         )
                       }
-                      title="حذف نقطه"
-                      className="p-1.5 rounded-md text-slate-500 hover:text-rose-300 hover:bg-rose-950/35 disabled:opacity-30 shrink-0 transition-colors"
+                      title="چسباندن به سقف کندل"
+                      className="p-1 rounded bg-[#0b1326] hover:bg-emerald-600/20 border border-slate-800 hover:border-emerald-500/40 text-slate-300 hover:text-emerald-300 disabled:opacity-30 transition-colors shrink-0"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <ArrowUp className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={scenario.isLocked || candles.length === 0}
+                      onClick={() =>
+                        onUpdateVertices(
+                          scenario.vertices.map((item, i) =>
+                            i === idx ? snapVertexToCandleExtreme(item, candles, 'LOW') : item
+                          ),
+                          scenario.id
+                        )
+                      }
+                      title="چسباندن به کف کندل"
+                      className="p-1 rounded bg-[#0b1326] hover:bg-rose-600/20 border border-slate-800 hover:border-rose-500/40 text-slate-300 hover:text-rose-300 disabled:opacity-30 transition-colors shrink-0"
+                    >
+                      <ArrowDown className="w-3 h-3" />
                     </button>
                   </div>
 
-                  {/* Line 2: Candle Stepper + Span Info + High/Low Snap Buttons */}
-                  <div className="flex items-center justify-between gap-2 pr-5 flex-wrap">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div
-                        dir="ltr"
-                        className={`inline-flex items-center bg-slate-950 border rounded-md shrink-0 ${
-                          isOrderInvalid ? 'border-rose-500/50' : 'border-slate-800'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          disabled={scenario.isLocked || candles.length === 0 || v.candleIndex <= 0}
-                          onClick={() => handleStepCandle(idx, -1)}
-                          title="کندل قبلی"
-                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
-                        >
-                          <ChevronLeft className="w-3 h-3" />
-                        </button>
-                        <span className="text-[10.5px] text-slate-200 font-mono tabular-nums px-1.5 min-w-[34px] text-center">
-                          #{v.candleIndex + 1}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={
-                            scenario.isLocked ||
-                            candles.length === 0 ||
-                            v.candleIndex >= candles.length - 1
-                          }
-                          onClick={() => handleStepCandle(idx, 1)}
-                          title="کندل بعدی"
-                          className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
-                        >
-                          <ChevronRight className="w-3 h-3" />
-                        </button>
-                      </div>
-
-                      {spanFromPrev !== null ? (
-                        <span className="text-[10px] font-mono tabular-nums text-slate-400">
-                          +{spanFromPrev} کندل
-                        </span>
-                      ) : isOrderInvalid ? (
-                        <span className="text-[10px] text-rose-300 font-semibold">
-                          تداخل زمانی با نقطه قبل
-                        </span>
-                      ) : null}
+                  {/* Interactive Real-Time Price Slider (Bidirectional with Chart Dragging) */}
+                  <div className="space-y-0.5 pt-0.5" dir="ltr">
+                    <input
+                      type="range"
+                      min={sliderMin}
+                      max={sliderMax}
+                      step={sliderStep}
+                      value={Math.min(sliderMax, Math.max(sliderMin, v.price))}
+                      disabled={scenario.isLocked}
+                      aria-label={`اسلایدر قیمت نقطه ${v.label}`}
+                      onChange={e => {
+                        const rawVal = Number(e.target.value);
+                        if (!Number.isFinite(rawVal) || rawVal <= 0) return;
+                        const nextPrice = roundPriceToStep(rawVal, sliderSpan);
+                        setPriceDrafts(prev => ({ ...prev, [idx]: String(nextPrice) }));
+                        const next = scenario.vertices.map((item, i) =>
+                          i === idx ? { ...item, price: nextPrice } : item
+                        );
+                        onUpdateVertices(next, scenario.id);
+                      }}
+                      className="w-full h-1.5 rounded-lg bg-slate-800 accent-cyan-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    />
+                    <div className="flex items-center justify-between text-[9px] font-mono tabular-nums text-slate-500">
+                      <span>{roundPriceToStep(sliderMin, sliderSpan).toLocaleString()}</span>
+                      <span>{roundPriceToStep(sliderMax, sliderSpan).toLocaleString()}</span>
                     </div>
+                  </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                  {/* Footer: Candle Index Stepper + Span / Chrono State */}
+                  <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-800/70">
+                    <div
+                      dir="ltr"
+                      className={`inline-flex items-center bg-[#0b1326] border rounded shrink-0 ${
+                        isOrderInvalid ? 'border-rose-500/50' : 'border-slate-800'
+                      }`}
+                    >
                       <button
                         type="button"
-                        disabled={scenario.isLocked || candles.length === 0}
-                        onClick={() =>
-                          onUpdateVertices(
-                            scenario.vertices.map((item, i) =>
-                              i === idx ? snapVertexToCandleExtreme(item, candles, 'HIGH') : item
-                            ),
-                            scenario.id
-                          )
-                        }
-                        title="چسباندن به سقف کندل"
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950 hover:bg-emerald-600/20 border border-slate-800 hover:border-emerald-500/40 text-[10px] text-slate-300 hover:text-emerald-300 disabled:opacity-30 transition-colors"
+                        disabled={scenario.isLocked || candles.length === 0 || v.candleIndex <= 0}
+                        onClick={() => handleStepCandle(idx, -1)}
+                        title="کندل قبلی"
+                        className="p-0.5 text-slate-400 hover:text-white disabled:opacity-30"
                       >
-                        <ArrowUp className="w-3 h-3 shrink-0" />
-                        <span>سقف</span>
+                        <ChevronLeft className="w-3 h-3" />
                       </button>
+                      <span className="text-[10px] text-slate-200 font-mono tabular-nums px-1 min-w-[30px] text-center">
+                        #{v.candleIndex + 1}
+                      </span>
                       <button
                         type="button"
-                        disabled={scenario.isLocked || candles.length === 0}
-                        onClick={() =>
-                          onUpdateVertices(
-                            scenario.vertices.map((item, i) =>
-                              i === idx ? snapVertexToCandleExtreme(item, candles, 'LOW') : item
-                            ),
-                            scenario.id
-                          )
+                        disabled={
+                          scenario.isLocked ||
+                          candles.length === 0 ||
+                          v.candleIndex >= candles.length - 1
                         }
-                        title="چسباندن به کف کندل"
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-950 hover:bg-rose-600/20 border border-slate-800 hover:border-rose-500/40 text-[10px] text-slate-300 hover:text-rose-300 disabled:opacity-30 transition-colors"
+                        onClick={() => handleStepCandle(idx, 1)}
+                        title="کندل بعدی"
+                        className="p-0.5 text-slate-400 hover:text-white disabled:opacity-30"
                       >
-                        <ArrowDown className="w-3 h-3 shrink-0" />
-                        <span>کف</span>
+                        <ChevronRight className="w-3 h-3" />
                       </button>
                     </div>
+
+                    {spanFromPrev !== null ? (
+                      <span className="text-[9.5px] font-mono tabular-nums text-slate-400 truncate">
+                        +{spanFromPrev} کندل
+                      </span>
+                    ) : isOrderInvalid ? (
+                      <span className="text-[9.5px] text-rose-300 font-semibold truncate">
+                        تداخل زمانی
+                      </span>
+                    ) : (
+                      <span className="text-[9.5px] text-slate-500 truncate">مبدأ موج</span>
+                    )}
                   </div>
                 </div>
               );

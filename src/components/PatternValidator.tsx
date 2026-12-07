@@ -37,7 +37,9 @@ import {
   X,
   Activity,
   Zap,
-  Compass
+  Compass,
+  Wrench,
+  SlidersHorizontal
 } from 'lucide-react';
 
 export interface StrictCheckItem {
@@ -84,11 +86,135 @@ interface PatternValidatorProps {
 type Step1SubView = 'RULES' | 'ALL_PATTERNS' | 'SPECIALIZED' | 'TRAITS';
 
 const STEP_LABELS = [
-  { step: 1 as const, title: 'اسکن الگو', hint: 'وضعیت و تطبیق' },
-  { step: 2 as const, title: 'خطاها', hint: 'ریشه‌یابی' },
-  { step: 3 as const, title: 'راهکارها', hint: 'انتخاب اصلاح' },
-  { step: 4 as const, title: 'تأیید نهایی', hint: 'اعمال روی چارت' }
+  { step: 1 as const, title: 'اسکن و تایم‌لاین', hint: 'وضعیت قوانین' },
+  { step: 2 as const, title: 'خطا و راهنمای دستی', hint: 'ریشه‌یابی دقیق' },
+  { step: 3 as const, title: 'اصلاح هوشمند', hint: 'خودکار / دستی' },
+  { step: 4 as const, title: 'تایید نهایی', hint: 'اعمال روی چارت' }
 ];
+
+const CATEGORY_LABELS_FA: Record<StrictCheckItem['category'], string> = {
+  STRUCTURE: 'ساختار',
+  CARDINAL: 'قانون اصلی',
+  FRACTAL: 'فراکتال',
+  FIBONACCI: 'فیبوناچی'
+};
+
+function buildManualFixSuggestionFa(
+  check: StrictCheckItem,
+  scenario: WaveScenario,
+  parentRole: WaveRole
+): string {
+  const v = scenario.vertices;
+  const isBull = scenario.direction === 'BULLISH';
+
+  switch (check.id) {
+    case 'STRICT_CHRONOLOGY': {
+      for (let i = 1; i < v.length; i++) {
+        if (v[i].candleIndex <= v[i - 1].candleIndex) {
+          return `در چارت یا اسلایدر پیوت‌ها، نقطه ${v[i].label} را حداقل به کندل #${v[i - 1].candleIndex + 2} به سمت راست منتقل کنید تا هم‌پوشانی زمانی با ${v[i - 1].label} برطرف شود.`;
+        }
+      }
+      return 'شماره کندل هر پیوت را اکیداً بزرگ‌تر از پیوت قبلی تنظیم کنید.';
+    }
+    case 'STRICT_ALTERNATION': {
+      const legIdx = check.involvedLegIndex ?? 0;
+      const fromV = v[legIdx];
+      const toV = v[legIdx + 1];
+      if (fromV && toV) {
+        const expectUp = isBull ? (legIdx + 1) % 2 === 1 : (legIdx + 1) % 2 === 0;
+        return `نقطه ${toV.label} را در چارت یا اسلایدر قیمت ${
+          expectUp ? `بالاتر از ${fromV.price.toLocaleString()}` : `پایین‌تر از ${fromV.price.toLocaleString()}`
+        } (${fromV.label}) قرار دهید تا تناوب سقف و کف اصلاح شود.`;
+      }
+      return 'نقاط صعودی و نزولی پیوت‌ها را به‌صورت یک‌درمیان سقف/کف تنظیم کنید.';
+    }
+    case 'CARDINAL_RULE_1': {
+      const anchor = v[0];
+      const w2 = v[2];
+      if (anchor && w2) {
+        return `موج ${w2.label} از مبدأ ${anchor.label} (${anchor.price.toLocaleString()}) عبور کرده است. با اسلایدر یا کشیدن روی چارت، قیمت ${w2.label} را ${
+          isBull ? `بالاتر از ${anchor.price.toLocaleString()}` : `پایین‌تر از ${anchor.price.toLocaleString()}`
+        } ببرید (اصلاح ایده‌آل ۳۸.۲٪ تا ۷۸.۶٪).`;
+      }
+      return 'انتهای موج ۲ را قبل از نقطه شروع موج ۱ قرار دهید تا بازگشت زیر ۱۰۰٪ شود.';
+    }
+    case 'CARDINAL_RULE_2': {
+      if (v.length >= 6) {
+        const l1 = Math.abs(v[1].price - v[0].price);
+        const l5 = Math.abs(v[5].price - v[4].price);
+        const minTarget = Math.max(l1, l5);
+        return `طول موج ۳ (${Math.abs(v[3].price - v[2].price).toLocaleString()}) از موج ۱ و ۵ کوتاه‌تر شده است. با جابجایی ${v[3].label} طول موج ۳ را دست‌کم به ${Math.round(minTarget * 1.05).toLocaleString()} برسانید یا اگر موج ۵ بسیار کشیده است ساختار را به پایان‌دهنده بازبینی کنید.`;
+      }
+      return 'انتهای موج ۳ را گسترش دهید تا کوتاه‌ترین موج میان ۱، ۳ و ۵ نباشد.';
+    }
+    case 'CARDINAL_RULE_3': {
+      const w1End = v[1];
+      const w4End = v[4];
+      if (w1End && w4End) {
+        return `نقطه ${w4End.label} وارد محدوده ${w1End.label} (${w1End.price.toLocaleString()}) شده است. یا ${w4End.label} را ${
+          isBull ? `بالاتر از ${w1End.price.toLocaleString()}` : `پایین‌تر از ${w1End.price.toLocaleString()}`
+        } تنظیم کنید، یا در صورت قطری/ترمینال بودن ساختار، الگو را به «قطری پیشتاز/پایانی» یا «ترمینال» تغییر دهید.`;
+      }
+      return 'انتهای موج ۴ را از قلمرو موج ۱ خارج کنید یا به الگوی قطری تغییر دهید.';
+    }
+    case 'FIB_WAVE_2': {
+      if (v.length >= 3) {
+        const w1Len = Math.abs(v[1].price - v[0].price);
+        const ideal50 = isBull ? v[1].price - w1Len * 0.5 : v[1].price + w1Len * 0.5;
+        const ideal618 = isBull ? v[1].price - w1Len * 0.618 : v[1].price + w1Len * 0.618;
+        return `نقطه ${v[2].label} را نزدیک محدوده فیبوناچی ۵۰٪ (${Math.round(ideal50).toLocaleString()}) تا ۶۱.۸٪ (${Math.round(ideal618).toLocaleString()}) تنظیم کنید.`;
+      }
+      return 'نقطه انتهای موج ۲ را روی سطوح استاندارد فیبوناچی (۳۸.۲٪ تا ۷۸.۶٪) تنظیم کنید.';
+    }
+    case 'FIB_WAVE_3_EXT': {
+      if (v.length >= 4) {
+        const w1Len = Math.abs(v[1].price - v[0].price);
+        const target161 = isBull ? v[2].price + w1Len * 1.618 : v[2].price - w1Len * 1.618;
+        return `برای تناسب قوی‌تر موج ۳، نقطه ${v[3].label} را به محدوده ۱۶۱.۸٪ موج ۱ (حدود ${Math.round(target161).toLocaleString()}) نزدیک کنید.`;
+      }
+      return 'امتداد موج ۳ را به نسبت‌های کلیدی فیبوناچی (۱۰۰٪ تا ۱۶۱.۸٪ موج ۱) نزدیک کنید.';
+    }
+    case 'FIB_WAVE_4': {
+      if (v.length >= 5) {
+        const w3Len = Math.abs(v[3].price - v[2].price);
+        const ideal382 = isBull ? v[3].price - w3Len * 0.382 : v[3].price + w3Len * 0.382;
+        return `نقطه ${v[4].label} را نزدیک اصلاح ۳۸.۲٪ موج ۳ (حدود ${Math.round(ideal382).toLocaleString()}) قرار دهید تا تناسب موج ۴ حفظ شود.`;
+      }
+      return 'عمق اصلاح موج ۴ را در محدوده ۲۳.۶٪ تا ۵۰٪ موج ۳ تنظیم کنید.';
+    }
+    case 'ZIGZAG_B_RETRACE': {
+      if (v.length >= 3) {
+        const aLen = Math.abs(v[1].price - v[0].price);
+        const max618 = isBull ? v[1].price + aLen * 0.618 : v[1].price - aLen * 0.618;
+        return `در زیگزاگ، اصلاح B باید زیر ۶۱.۸٪ موج A بماند؛ نقطه ${v[2].label} را روی اسلایدر محدودتر از ${Math.round(max618).toLocaleString()} بگذارید یا نوع الگو را به فلت تغییر دهید.`;
+      }
+      return 'عمق موج B را به کمتر از ۶۱.۸٪ موج A محدود کنید یا ساختار را به فلت تغییر دهید.';
+    }
+    case 'FLAT_B_MIN':
+    case 'FlatPatternValidator': {
+      if (v.length >= 3) {
+        const aLen = Math.abs(v[1].price - v[0].price);
+        const min618 = isBull ? v[1].price + aLen * 0.618 : v[1].price - aLen * 0.618;
+        return `در فلت ۳-۳-۵، موج B باید دست‌کم ۶۱.۸٪ موج A (حدود ${Math.round(min618).toLocaleString()}) را برگردد؛ نقطه ${v[2].label} را جابجا کنید یا الگو را به زیگزاگ تغییر دهید.`;
+      }
+      return 'بازگشت موج B را بالای ۶۱.۸٪ موج A تنظیم کنید یا از الگوی زیگزاگ استفاده نمایید.';
+    }
+    case 'TrianglePatternValidator': {
+      return parentRole === 'MOTIVE'
+        ? 'مثلث در امواج پیشران ۱، ۳ یا ۵ مجاز نیست؛ سناریو را به موج ۴/B منتقل کنید یا نوع الگو را به قطری پایانی تغییر دهید.'
+        : '۵ موج A-E مثلث را روی کندل‌های متوالی و با همگرایی یا واگرایی خطوط روند A-C و B-D تنظیم کنید.';
+    }
+    case 'STRICT_COMPLETENESS': {
+      return 'در حالت «افزودن نقطه» نقاط باقی‌مانده الگو را روی کندل‌های جدید چارت ثبت کنید یا تیک وضعیت «در حال توسعه» را حفظ نمایید.';
+    }
+    case 'MIN_3_CANDLES': {
+      return 'فاصله کندلی پیوت‌های متوالی را روی چارت یا با دکمه‌های +/- شماره کندل به دست‌کم ۲ تا ۳ کندل افزایش دهید.';
+    }
+    default: {
+      return 'با استفاده از اسلایدر قیمت پیوت‌ها یا جابجایی مستقیم نقاط روی چارت، نسبت هندسی موج مربوطه را اصلاح کرده و «بررسی» را بزنید.';
+    }
+  }
+}
 
 export const PatternValidator: React.FC<PatternValidatorProps> = ({
   scenario,
@@ -603,62 +729,126 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       </div>
       )}
 
-      {/* Clear 4-Stage Interactive Stepper */}
-      <div className="p-1.5 bg-slate-950 border-b border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-1">
-        {STEP_LABELS.map(item => {
-          const isCurrent = activeStep === item.step;
-          const badgeText =
-            item.step === 1
-              ? `${auditResult.summary.validityScore}٪`
-              : item.step === 2
-              ? auditResult.strictErrors.length > 0
-                ? `${auditResult.strictErrors.length} خطا`
-                : auditResult.strictWarnings.length > 0
-                ? `${auditResult.strictWarnings.length} هشدار`
-                : 'سالم'
-              : item.step === 3
-              ? `${auditResult.correctiveActions.length} راهکار`
-              : 'اجرا';
+      {/* Visual Connected 4-Stage Interactive Audit Progress Stepper */}
+      <div
+        data-testid="audit-visual-timeline-stepper"
+        className="px-3 py-2.5 bg-slate-950 border-b border-slate-800/80 space-y-2"
+      >
+        <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+          <span className="font-semibold text-slate-300 flex items-center gap-1.5">
+            <Activity className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>پیشرفت ۴ مرحله‌ای ممیزی الیوت</span>
+          </span>
+          <span className="font-mono tabular-nums text-cyan-300 font-bold">
+            {auditResult.passedChecks}/{auditResult.totalChecks} قانون موفق · اعتبار {auditResult.summary.validityScore}٪
+          </span>
+        </div>
 
-          return (
-            <button
-              key={item.step}
-              type="button"
-              onClick={() => setActiveStep(item.step)}
-              className={`min-h-[38px] px-2 py-1 rounded-lg text-right transition-colors border flex items-center justify-between gap-1.5 ${
-                isCurrent
-                  ? 'bg-indigo-600 border-indigo-500 text-white'
-                  : 'bg-[#090f1d] border-slate-800/80 text-slate-300 hover:border-slate-700 hover:text-white'
-              }`}
-            >
-              <div className="min-w-0">
-                <div className="text-[10.5px] font-bold truncate">
-                  {item.step}. {item.title}
-                </div>
-                <div
-                  className={`text-[9.5px] truncate ${
-                    isCurrent ? 'text-indigo-100' : 'text-slate-500'
+        <div className="grid grid-cols-4 gap-1 relative">
+          {STEP_LABELS.map((item, idx) => {
+            const isCurrent = activeStep === item.step;
+            const stageFailed =
+              (item.step === 1 && auditResult.strictErrors.length > 0) ||
+              (item.step === 2 && auditResult.strictErrors.length > 0);
+            const stageWarn =
+              !stageFailed &&
+              ((item.step === 1 && auditResult.strictWarnings.length > 0) ||
+                (item.step === 2 && auditResult.strictWarnings.length > 0));
+            const stageHealthy =
+              (item.step === 1 && !stageFailed && !stageWarn) ||
+              (item.step === 2 && !stageFailed && !stageWarn) ||
+              (item.step === 3 && auditResult.correctiveActions.length === 0 && !hasIssues) ||
+              (item.step === 4 && Boolean(appliedFlash || !hasIssues));
+
+            const statusBadge =
+              item.step === 1
+                ? `${auditResult.summary.validityScore}٪`
+                : item.step === 2
+                ? auditResult.strictErrors.length > 0
+                  ? `${auditResult.strictErrors.length} خطا`
+                  : auditResult.strictWarnings.length > 0
+                  ? `${auditResult.strictWarnings.length} هشدار`
+                  : 'سالم'
+                : item.step === 3
+                ? `${auditResult.correctiveActions.length} راهکار`
+                : appliedFlash
+                ? 'اعمال شد'
+                : 'آماده';
+
+            const nodeColor = isCurrent
+              ? 'bg-indigo-600 border-indigo-400 text-white'
+              : stageFailed
+              ? 'bg-rose-500/20 border-rose-500/70 text-rose-300'
+              : stageWarn
+              ? 'bg-amber-500/20 border-amber-500/70 text-amber-300'
+              : stageHealthy || item.step < activeStep
+              ? 'bg-emerald-500/20 border-emerald-500/70 text-emerald-300'
+              : 'bg-slate-900 border-slate-700 text-slate-400';
+
+            const connectorDone = item.step < activeStep || stageHealthy;
+
+            return (
+              <div key={item.step} className="relative flex flex-col items-center text-center min-w-0">
+                {/* Horizontal Timeline Connector Track (between steps) */}
+                {idx < STEP_LABELS.length - 1 && (
+                  <div
+                    aria-hidden="true"
+                    className={`hidden sm:block absolute top-3.5 left-[-50%] w-full h-0.5 z-0 ${
+                      connectorDone ? 'bg-emerald-500/50' : 'bg-slate-800'
+                    }`}
+                  />
+                )}
+
+                <button
+                  type="button"
+                  data-testid={`audit-step-node-${item.step}`}
+                  onClick={() => setActiveStep(item.step)}
+                  className={`relative z-10 w-full flex flex-col items-center gap-1 p-1 rounded-lg transition-colors ${
+                    isCurrent ? 'bg-indigo-950/45 ring-1 ring-indigo-500/60' : 'hover:bg-slate-900/60'
                   }`}
                 >
-                  {item.hint}
-                </div>
+                  <span
+                    className={`w-7 h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-mono font-bold transition-colors ${nodeColor}`}
+                  >
+                    {stageFailed && !isCurrent ? (
+                      <XCircle className="w-3.5 h-3.5" />
+                    ) : stageWarn && !isCurrent ? (
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                    ) : stageHealthy && !isCurrent ? (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    ) : (
+                      item.step
+                    )}
+                  </span>
+
+                  <span
+                    className={`text-[10px] font-bold leading-tight truncate max-w-full ${
+                      isCurrent ? 'text-white' : 'text-slate-300'
+                    }`}
+                  >
+                    {item.title}
+                  </span>
+
+                  <span
+                    className={`text-[9px] font-mono tabular-nums font-semibold ${
+                      isCurrent
+                        ? 'text-cyan-300'
+                        : stageFailed
+                        ? 'text-rose-300'
+                        : stageWarn
+                        ? 'text-amber-300'
+                        : stageHealthy
+                        ? 'text-emerald-400'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {statusBadge}
+                  </span>
+                </button>
               </div>
-              <span
-                className={`font-mono text-[9.5px] font-bold tabular-nums shrink-0 ${
-                  isCurrent
-                    ? 'text-white'
-                    : item.step === 2 && auditResult.strictErrors.length > 0
-                    ? 'text-rose-300'
-                    : item.step === 3 && auditResult.correctiveActions.length > 0
-                    ? 'text-amber-300'
-                    : 'text-slate-400'
-                }`}
-              >
-                {badgeText}
-              </span>
-            </button>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
       {/* Step Body */}
@@ -960,60 +1150,147 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                   </div>
                 </div>
 
-                {/* Hairline-Divided Strict Check Matrix */}
-                <div className="rounded-xl bg-slate-950/90 border border-slate-800/80 divide-y divide-slate-800/75">
-                  {auditResult.checks.map(chk => (
-                    <div
-                      key={chk.id}
-                      onMouseEnter={() => {
-                        if (chk.involvedLegIndex !== undefined) {
-                          onHighlightLeg?.(chk.involvedLegIndex);
-                        }
-                      }}
-                      onMouseLeave={() => onHighlightLeg?.(null)}
-                      onClick={() => {
-                        if (!chk.passed) setActiveStep(2);
-                      }}
-                      className={`px-2.5 py-2 text-[11px] flex items-center justify-between gap-2 transition-colors ${
-                        !chk.passed ? 'cursor-pointer hover:bg-slate-900/70' : ''
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {chk.passed ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        ) : chk.severity === 'ERROR' ? (
-                          <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        )}
-                        <span
-                          className={`font-medium truncate ${
+                {/* Visual Interactive Vertical Rule-Status Timeline */}
+                <div
+                  data-testid="audit-rules-timeline"
+                  className="rounded-xl bg-slate-950/90 border border-slate-800/80 p-2.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 text-[10.5px]">
+                    <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span>تایم‌لاین وضعیت قوانین و راهنمای اصلاح</span>
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-400">
+                      {auditResult.passedChecks}/{auditResult.totalChecks} تایید
+                    </span>
+                  </div>
+
+                  <div className="relative pr-4 space-y-2 before:content-[''] before:absolute before:top-2 before:bottom-2 before:right-[7px] before:w-px before:bg-slate-800">
+                    {auditResult.checks.map((chk, cIdx) => {
+                      const matchedFix = !chk.passed
+                        ? auditResult.correctiveActions.find(a => a.ruleId === chk.id)
+                        : undefined;
+                      const manualFixHint = !chk.passed
+                        ? buildManualFixSuggestionFa(chk, scenario, parentRole)
+                        : null;
+
+                      return (
+                        <div
+                          key={`${chk.id}-${cIdx}`}
+                          onMouseEnter={() => {
+                            if (chk.involvedLegIndex !== undefined) {
+                              onHighlightLeg?.(chk.involvedLegIndex);
+                            }
+                          }}
+                          onMouseLeave={() => onHighlightLeg?.(null)}
+                          className={`relative rounded-lg border p-2 transition-colors ${
                             chk.passed
-                              ? 'text-slate-300'
+                              ? 'bg-[#090f1d] border-slate-800/75'
                               : chk.severity === 'ERROR'
-                              ? 'text-rose-200 font-semibold'
-                              : 'text-amber-200 font-semibold'
+                              ? 'bg-rose-950/20 border-rose-500/40'
+                              : 'bg-amber-950/15 border-amber-500/35'
                           }`}
                         >
-                          {chk.titleFa}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0 font-mono text-[9.5px]">
-                        {chk.conceptId && <span className="text-slate-500">{chk.conceptId}</span>}
-                        <span
-                          className={
-                            chk.passed
-                              ? 'text-emerald-400 font-bold'
-                              : chk.severity === 'ERROR'
-                              ? 'text-rose-300 font-bold'
-                              : 'text-amber-300 font-bold'
-                          }
-                        >
-                          {chk.passed ? 'تایید' : chk.severity === 'ERROR' ? 'خطا' : 'هشدار'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                          {/* Timeline Node Bullet */}
+                          <span
+                            aria-hidden="true"
+                            className={`absolute -right-[16px] top-3 w-3 h-3 rounded-full border-2 flex items-center justify-center bg-slate-950 ${
+                              chk.passed
+                                ? 'border-emerald-400'
+                                : chk.severity === 'ERROR'
+                                ? 'border-rose-400'
+                                : 'border-amber-400'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                chk.passed
+                                  ? 'bg-emerald-400'
+                                  : chk.severity === 'ERROR'
+                                  ? 'bg-rose-400'
+                                  : 'bg-amber-400'
+                              }`}
+                            />
+                          </span>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {chk.passed ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              ) : chk.severity === 'ERROR' ? (
+                                <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                              ) : (
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              )}
+                              <span
+                                className={`text-[11px] font-bold truncate ${
+                                  chk.passed
+                                    ? 'text-slate-200'
+                                    : chk.severity === 'ERROR'
+                                    ? 'text-rose-200'
+                                    : 'text-amber-200'
+                                }`}
+                              >
+                                {chk.titleFa}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0 text-[9.5px] font-mono">
+                              <span className="text-slate-500">{CATEGORY_LABELS_FA[chk.category]}</span>
+                              <span
+                                className={`font-bold ${
+                                  chk.passed
+                                    ? 'text-emerald-400'
+                                    : chk.severity === 'ERROR'
+                                    ? 'text-rose-300'
+                                    : 'text-amber-300'
+                                }`}
+                              >
+                                {chk.passed ? 'تایید' : chk.severity === 'ERROR' ? 'ناموفق' : 'هشدار'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {!chk.passed && manualFixHint && (
+                            <div className="mt-1.5 pt-1.5 border-t border-slate-800/75 space-y-1">
+                              <div className="text-[10px] text-slate-300 leading-relaxed">
+                                {chk.detailFa}
+                              </div>
+                              <div className="rounded-md bg-slate-950/90 border border-cyan-500/25 px-2 py-1.5 flex items-start gap-1.5 text-[10px] text-cyan-200 leading-relaxed">
+                                <Wrench className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />
+                                <span>
+                                  <strong className="text-white">اصلاح دستی: </strong>
+                                  {manualFixHint}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveStep(2)}
+                                  className="text-[10px] font-semibold text-slate-300 hover:text-white"
+                                >
+                                  جزئیات کامل
+                                </button>
+                                {matchedFix && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedActionId(matchedFix.id);
+                                      setActiveStep(3);
+                                    }}
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 hover:text-emerald-200"
+                                  >
+                                    <Wand2 className="w-3 h-3 shrink-0" />
+                                    <span>اصلاح هوشمند ({matchedFix.projectedScore}٪)</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}
@@ -1303,7 +1580,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
           </div>
         )}
 
-        {/* STAGE 2: Focused Error & Warning Root-Cause Analysis */}
+        {/* STAGE 2: Visual Failure Root-Cause Timeline & Explicit Manual Fixes */}
         {activeStep === 2 && (
           <div className="space-y-2.5">
             {auditResult.strictErrors.length === 0 && auditResult.strictWarnings.length === 0 ? (
@@ -1316,28 +1593,40 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
             ) : (
               <>
                 <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                  <span>برای برجسته‌شدن یال مربوطه روی چارت، نشانگر را روی خطا ببرید:</span>
+                  <span>برای برجسته‌شدن یال مربوطه روی چارت، نشانگر را روی گام ببرید:</span>
                   <span className="font-mono tabular-nums text-rose-300 shrink-0">
                     {auditResult.strictErrors.length} خطا · {auditResult.strictWarnings.length} هشدار
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-slate-950/90 border border-slate-800/80 divide-y divide-slate-800/80">
-                  {[...auditResult.strictErrors, ...auditResult.strictWarnings].map(issue => {
+                <div className="relative pr-4 space-y-2 before:content-[''] before:absolute before:top-3 before:bottom-3 before:right-[7px] before:w-px before:bg-slate-800">
+                  {[...auditResult.strictErrors, ...auditResult.strictWarnings].map((issue, idx) => {
                     const matchedFix =
                       auditResult.correctiveActions.find(a => a.ruleId === issue.id) ||
                       auditResult.correctiveActions[0];
+                    const manualFixText = buildManualFixSuggestionFa(issue, scenario, parentRole);
                     return (
                       <div
-                        key={issue.id}
+                        key={`${issue.id}-${idx}`}
                         onMouseEnter={() => {
                           if (issue.involvedLegIndex !== undefined) {
                             onHighlightLeg?.(issue.involvedLegIndex);
                           }
                         }}
                         onMouseLeave={() => onHighlightLeg?.(null)}
-                        className="p-3 space-y-1.5 hover:bg-slate-900/50 transition-colors"
+                        className={`relative rounded-xl border p-2.5 space-y-2 transition-colors ${
+                          issue.severity === 'ERROR'
+                            ? 'bg-rose-950/20 border-rose-500/45'
+                            : 'bg-amber-950/15 border-amber-500/35'
+                        }`}
                       >
+                        <span
+                          aria-hidden="true"
+                          className={`absolute -right-[16px] top-3.5 w-3 h-3 rounded-full border-2 bg-slate-950 ${
+                            issue.severity === 'ERROR' ? 'border-rose-400' : 'border-amber-400'
+                          }`}
+                        />
+
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 text-xs font-bold min-w-0">
                             {issue.severity === 'ERROR' ? (
@@ -1354,28 +1643,38 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                             </span>
                           </div>
                           <span
-                            className={`font-mono text-[10px] font-bold shrink-0 ${
+                            className={`font-mono text-[9.5px] font-bold shrink-0 ${
                               issue.severity === 'ERROR' ? 'text-rose-300' : 'text-amber-300'
                             }`}
                           >
                             {issue.severity === 'ERROR' ? 'خطای الزامی' : 'هشدار'}
                           </span>
                         </div>
-                        <p className="text-[11px] text-slate-300 leading-relaxed pr-5">
+
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
                           {issue.detailFa}
                         </p>
+
+                        <div className="rounded-lg bg-slate-950/90 border border-cyan-500/30 p-2 flex items-start gap-1.5 text-[10.5px] text-cyan-100 leading-relaxed">
+                          <Wrench className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="font-bold text-cyan-300">راهکار اصلاح دستی: </span>
+                            <span>{manualFixText}</span>
+                          </div>
+                        </div>
+
                         {matchedFix && (
-                          <div className="pr-5 pt-1">
+                          <div className="flex items-center justify-end gap-2">
                             <button
                               type="button"
                               onClick={() => {
                                 setSelectedActionId(matchedFix.id);
                                 setActiveStep(3);
                               }}
-                              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-cyan-300 hover:text-cyan-200 transition-colors"
+                              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-300 hover:text-emerald-200 transition-colors"
                             >
                               <Wand2 className="w-3 h-3 shrink-0" />
-                              <span>مشاهده راهکار اصلاحی ({matchedFix.projectedScore}٪)</span>
+                              <span>اصلاح خودکار در مرحله ۳ ({matchedFix.projectedScore}٪)</span>
                             </button>
                           </div>
                         )}
@@ -1400,9 +1699,38 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
               </span>
             </div>
 
+            {hasIssues && (
+              <div className="rounded-xl bg-slate-950/90 border border-cyan-500/30 p-2.5 space-y-1.5">
+                <div className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
+                  <Wrench className="w-3.5 h-3.5 shrink-0" />
+                  <span>چک‌لیست اصلاح دستی روی چارت یا اسلایدر قیمت</span>
+                </div>
+                <div className="space-y-1">
+                  {[...auditResult.strictErrors, ...auditResult.strictWarnings]
+                    .slice(0, 4)
+                    .map((issue, mIdx) => (
+                      <div
+                        key={`man-${issue.id}-${mIdx}`}
+                        className="text-[10.5px] text-slate-300 leading-relaxed flex items-start gap-1.5"
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
+                            issue.severity === 'ERROR' ? 'bg-rose-400' : 'bg-amber-400'
+                          }`}
+                        />
+                        <span>
+                          <strong className="text-white">{issue.titleFa}: </strong>
+                          {buildManualFixSuggestionFa(issue, scenario, parentRole)}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
             {auditResult.correctiveActions.length === 0 ? (
               <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
-                راهکار خودکار برای این خطا وجود ندارد؛ می‌توانید از بخش «ویرایش» نقاط پیوت را مستقیماً روی کندل‌های چارت جابجا کنید.
+                راهکار خودکار برای این خطا وجود ندارد؛ از چک‌لیست دستی بالا یا تب «ویرایش» برای جابجایی نقاط پیوت روی کندل‌های چارت استفاده کنید.
               </div>
             ) : (
               <div className="space-y-2">
