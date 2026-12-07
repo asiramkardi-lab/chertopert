@@ -14,6 +14,7 @@ import {
   WaveRole,
   WaveVertex,
   TimeframeBoundaryReport,
+  ScenarioCategory,
   ScenarioChartOverlayFlags,
   DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
@@ -39,7 +40,6 @@ import { FlatPatternInspector } from './FlatSidebarVisualizer';
 import { TrianglePatternInspector } from './TrianglePatternInspector';
 import { ComplexPatternInspector } from './ComplexPatternInspector';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
-import { ScenarioQuickToolsBar } from './ScenarioQuickToolsBar';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
@@ -96,6 +96,12 @@ interface SleekSidebarProps {
   onRenameScenario?: (id: string, newName: string) => void;
   onSetPrimaryScenario?: (id: string) => void;
   onDeleteScenario: (id: string) => void;
+  onDeleteBatchScenarios?: (ids: string[]) => void;
+  onValidateBatchScenarios?: (items: Array<{ id: string; summary: ValidationSummary }>) => void;
+  onRegenerateScenarios?: (
+    category: 'ALL' | ScenarioCategory,
+    options?: { replaceOnlyIds?: string[]; preferValidCandidates?: boolean }
+  ) => void;
   onNewScenario: () => void;
   onStartScratchDraw?: () => void;
   onCreateCustomScenario?: (pattern: PatternFamily, customName?: string) => void;
@@ -156,6 +162,9 @@ interface SleekSidebarProps {
   overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
   onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
   onResetScenarioOverlays?: (scenarioId?: string) => void;
+  embeddedInDockPanel?: boolean;
+  controlledTab?: SidebarTab;
+  onChangeTab?: (tab: SidebarTab) => void;
 }
 
 export const SleekSidebar: React.FC<SleekSidebarProps> = ({
@@ -169,6 +178,9 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   onRenameScenario,
   onSetPrimaryScenario,
   onDeleteScenario,
+  onDeleteBatchScenarios,
+  onValidateBatchScenarios,
+  onRegenerateScenarios,
   onNewScenario,
   onStartScratchDraw,
   onCreateCustomScenario,
@@ -198,9 +210,23 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   scenarioOverlayFlags = DEFAULT_SCENARIO_OVERLAY_FLAGS,
   overlayFlagsByScenarioId = {},
   onToggleScenarioOverlay,
-  onResetScenarioOverlays
+  onResetScenarioOverlays,
+  embeddedInDockPanel = false,
+  controlledTab,
+  onChangeTab
 }) => {
-  const [activeTab, setActiveTab] = useState<SidebarTab>('DASHBOARD');
+  const [internalActiveTab, setInternalActiveTab] = useState<SidebarTab>('DASHBOARD');
+  const activeTab = controlledTab ?? internalActiveTab;
+  const setActiveTab = React.useCallback(
+    (nextTab: SidebarTab) => {
+      if (onChangeTab) {
+        onChangeTab(nextTab);
+      } else {
+        setInternalActiveTab(nextTab);
+      }
+    },
+    [onChangeTab]
+  );
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [inspectorKind, setInspectorKind] = useState<'FLAT' | 'TRIANGLE' | 'COMPLEX'>('FLAT');
   const [targetsSubView, setTargetsSubView] = useState<'PRZ' | 'SESSION_18_19' | 'RADAR' | 'CONFLUENCE'>('PRZ');
@@ -333,7 +359,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     if (drillContext?.key) {
       setActiveTab('SCENARIOS');
     }
-  }, [drillContext?.key]);
+  }, [drillContext?.key, setActiveTab]);
 
   const is335Identified = Boolean(liveFlatFlag?.isStructure335) || activeScenario.patternType.startsWith('FLAT_');
   const isTriangleIdentified = Boolean(liveTriangleValidation.isTriangleScenario);
@@ -419,7 +445,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     activeTab === 'TRIANGLE_ANALYSIS' ||
     activeTab === 'COMPLEX_ANALYSIS';
 
-  if (isSidebarCollapsed) {
+  if (isSidebarCollapsed && !embeddedInDockPanel) {
     return (
       <aside
         data-testid="sleek-sidebar-collapsed"
@@ -465,7 +491,13 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   }
 
   return (
-    <aside className="w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
+    <aside
+      className={
+        embeddedInDockPanel
+          ? 'w-full h-full flex flex-col bg-[#0b1120] overflow-hidden'
+          : 'w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0'
+      }
+    >
       {/* Ultra-Slim Sticky Top Chrome: Active Scenario + Chart Focus + Single-Row Tabs */}
       <div className="bg-[#090f1d] border-b border-slate-800/90 shrink-0">
         <div className="px-3 py-1 flex items-center justify-between gap-2 border-b border-slate-800/60">
@@ -481,16 +513,18 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
             <span className="font-mono tabular-nums text-cyan-300 shrink-0">{activeScenario.timeframe || activeTimeframe}</span>
           </div>
 
-          <button
-            type="button"
-            data-testid="collapse-sidebar-btn"
-            onClick={() => setIsSidebarCollapsed(true)}
-            title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
-            className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
-            <span>تمرکز چارت</span>
-          </button>
+          {!embeddedInDockPanel && (
+            <button
+              type="button"
+              data-testid="collapse-sidebar-btn"
+              onClick={() => setIsSidebarCollapsed(true)}
+              title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
+              className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
+              <span>تمرکز چارت</span>
+            </button>
+          )}
         </div>
 
         {/* Compact Single-Row Scrollable Tab Bar (Saves ~44px of frozen vertical space!) */}
@@ -555,20 +589,8 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         </div>
       </div>
 
-      {/* Tab Body Content Area (QuickToolsBar scrolls naturally with body instead of freezing top!) */}
+      {/* Tab Body Content Area */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
-        <div className="pb-2 border-b border-slate-800/70">
-          <ScenarioQuickToolsBar
-            scenario={activeScenario}
-            overlayFlags={scenarioOverlayFlags}
-            onToggleScenarioOverlay={onToggleScenarioOverlay}
-            onResetScenarioOverlays={onResetScenarioOverlays}
-            confirmationScore={quickConfirmationReport.confirmationScore}
-            confirmationStatus={quickConfirmationReport.confirmationStatus}
-            onOpenConfirmationReport={id => setReportScenarioId(id)}
-            reportButtonTestId="open-wave-confirmation-report-btn"
-          />
-        </div>
         {/* Session 14 Invalid Triangle Notification Banner */}
         {activeInvalidTriangle && (
           <div
@@ -1340,6 +1362,9 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               onRenameScenario={onRenameScenario}
               onSetPrimaryScenario={onSetPrimaryScenario}
               onDeleteScenario={onDeleteScenario}
+              onDeleteBatchScenarios={onDeleteBatchScenarios}
+              onValidateBatchScenarios={onValidateBatchScenarios}
+              onRegenerateScenarios={onRegenerateScenarios}
               onNewScenario={onNewScenario}
               onStartScratchDraw={onStartScratchDraw}
               onCreateCustomScenario={onCreateCustomScenario}

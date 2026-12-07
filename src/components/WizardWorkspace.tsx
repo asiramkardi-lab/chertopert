@@ -17,6 +17,7 @@ import {
   FractalNode,
   DrillDownContext,
   TimeframeBoundaryReport,
+  ScenarioCategory,
   ScenarioChartOverlayFlags,
   DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
@@ -49,7 +50,16 @@ import {
   syncFractalHierarchyTopDown,
   isPatternAllowedForRole
 } from '../engine/fractalSyncEngine';
+import {
+  deleteScenariosByIds,
+  mergeRegeneratedCategoryScenarios
+} from '../engine/scenarioBatchUtils';
 import { ChartStudio, ChartInteractionMode } from './ChartStudio';
+import {
+  DockableWorkspacePanel,
+  getFlexDirectionForDock,
+  useDockablePanelState
+} from './DockableWorkspacePanel';
 import { WizardStep1Timeframes, Step1Phase } from './WizardStep1Timeframes';
 import { WizardStep2Scenarios } from './WizardStep2Scenarios';
 import { WizardStep3DrillDown } from './WizardStep3DrillDown';
@@ -148,7 +158,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     () => initialDraft?.isInspectingLowerWindow || false
   );
   const [wizardMobileView, setWizardMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('PANEL');
-  const [isWizardSidebarCollapsed, setIsWizardSidebarCollapsed] = useState<boolean>(false);
+  const wizardDock = useDockablePanelState('fei-wizard-dock-v1', 'LEFT');
 
   const highestTfCandles = useMemo(() => {
     return dataByTf[confirmedHighestTF] || dataByTf[asset.timeframes[0]] || [];
@@ -1082,15 +1092,20 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         currentDrill.endTimestamp
       );
       let editedChild: WaveScenario | null = null;
+      let skipSyncForScratch = false;
 
       const updatedList: WaveScenario[] = list.map((sc): WaveScenario => {
         if (sc.id !== targetId) return sc;
-        const alignedVerts = alignSubwaveToParentInterval(
-          newVertices,
-          bounds.startIdx,
-          bounds.endIdx,
-          activeChartCandles
-        );
+        const isManualScratch = interactionMode === 'DRAW_SCRATCH' && sc.source === 'MANUAL_DRAW';
+        if (isManualScratch) skipSyncForScratch = true;
+        const alignedVerts = isManualScratch
+          ? newVertices
+          : alignSubwaveToParentInterval(
+              newVertices,
+              bounds.startIdx,
+              bounds.endIdx,
+              activeChartCandles
+            );
         const val = RulesEngine.validateStructure(
           sc.patternType,
           alignedVerts,
@@ -1114,7 +1129,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       });
 
       const baseSubMap = { ...subScenariosByKey, [currentDrillKey]: updatedList };
-      if (editedChild) {
+      if (editedChild && !skipSyncForScratch) {
         const synced = syncFractalHierarchyBottomUp({
           assetId: asset.id,
           highestTimeframe: confirmedHighestTF,
@@ -1728,6 +1743,218 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     }
   };
 
+  const handleDeleteBatchWizardScenarios = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const isSub = step === 3 && Boolean(currentDrill);
+    setOverlayIds(prev => prev.filter(x => !idSet.has(x)));
+
+    if (!isSub) {
+      const remaining = deleteScenariosByIds(macroScenarios, ids);
+      setMacroScenarios(remaining);
+      if (idSet.has(activeMacroId) || !remaining.some(s => s.id === activeMacroId)) {
+        setActiveMacroId(remaining[0]?.id || '');
+      }
+      if (step === 3) {
+        setFractalTreeNodes(prev => prev.filter(n => !idSet.has(n.scenarioId)));
+      }
+    } else if (currentDrill) {
+      const list = subScenariosByKey[currentDrillKey] || [];
+      const remaining = deleteScenariosByIds(list, ids);
+      setSubScenariosByKey(prev => {
+        syncChildrenInTree(currentDrill.nodeId, remaining, currentDrill, drillStack);
+        return { ...prev, [currentDrillKey]: remaining };
+      });
+      if (idSet.has(activeSubScenarioId) || !remaining.some(s => s.id === activeSubScenarioId)) {
+        setActiveSubIdByKey(prev => ({ ...prev, [currentDrillKey]: remaining[0]?.id || '' }));
+      }
+    }
+  };
+
+  const handleValidateBatchWizardScenarios = (
+    items: Array<{ id: string; summary: ValidationSummary }>
+  ) => {
+    if (items.length === 0) return;
+    const summaryById = new Map<string, ValidationSummary>(
+      items.map(item => [item.id, item.summary])
+    );
+
+    if (step === 2 || (step === 3 && !currentDrill)) {
+      setMacroScenarios(prev =>
+        prev.map(sc => {
+          const summary = summaryById.get(sc.id);
+          if (!summary) return sc;
+          return RulesEngine.withScenarioValidationMetadata(
+            {
+              ...sc,
+              patternType: summary.patternType,
+              validityScore: summary.validityScore,
+              idealnessScore: summary.idealnessScore,
+              confidenceScore: summary.confidenceScore,
+              invalidationPrice: summary.invalidationPrice,
+              targets: summary.targets,
+              rulesResults: summary.rules
+            },
+            summary,
+            highestTfCandles
+          );
+        })
+      );
+      if (step === 3) {
+        setFractalTreeNodes(prev =>
+          prev.map(n => {
+            const summary = summaryById.get(n.scenarioId);
+            if (!summary) return n;
+            const hardValid = summary.rules.filter(r => r.type === 'HARD').every(r => r.passed);
+            return {
+              ...n,
+              patternType: summary.patternType,
+              validityScore: summary.validityScore,
+              isValid: hardValid
+            };
+          })
+        );
+      }
+    } else if (step === 3 && currentDrill) {
+      const list = subScenariosByKey[currentDrillKey] || [];
+      const updated = list.map(sc => {
+        const summary = summaryById.get(sc.id);
+        if (!summary) return sc;
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: summary.patternType,
+            validityScore: summary.validityScore,
+            idealnessScore: summary.idealnessScore,
+            confidenceScore: summary.confidenceScore,
+            invalidationPrice: summary.invalidationPrice,
+            targets: summary.targets,
+            rulesResults: summary.rules
+          },
+          summary,
+          activeChartCandles
+        );
+      });
+      setSubScenariosByKey(prev => {
+        syncChildrenInTree(currentDrill.nodeId, updated, currentDrill, drillStack);
+        return { ...prev, [currentDrillKey]: updated };
+      });
+    }
+  };
+
+  const handleRegenerateWizardScenarios = (
+    category: 'ALL' | ScenarioCategory = 'ALL',
+    options?: { replaceOnlyIds?: string[]; preferValidCandidates?: boolean }
+  ) => {
+    const isSub = step === 3 && Boolean(currentDrill);
+    if (!isSub) {
+      const deg = getDegreeForTimeframe(confirmedHighestTF);
+      const generated = RulesEngine.generateCandidateScenarios(
+        highestTfCandles,
+        confirmedHighestTF,
+        deg,
+        absoluteBottom.candleIndex,
+        'ROOT',
+        'BULLISH'
+      );
+      const merged = mergeRegeneratedCategoryScenarios({
+        existingScenarios: macroScenarios,
+        freshCandidates: generated,
+        category,
+        replaceOnlyIds: options?.replaceOnlyIds,
+        preferValidCandidates: options?.preferValidCandidates
+      });
+      const scopeKey = `wizard::${asset.id}::MACRO`;
+      const migrated = migrateOverlayFlagsAcrossScenarioRefresh(
+        macroScenarios,
+        merged.scenarios,
+        overlayFlagsByScenarioId,
+        scopeKey
+      );
+      setOverlayFlagsByScenarioId(migrated);
+      setMacroScenarios(merged.scenarios);
+      if (merged.scenarios[0]) {
+        setActiveMacroId(prev =>
+          merged.scenarios.some(s => s.id === prev) ? prev : merged.scenarios[0].id
+        );
+      } else {
+        setActiveMacroId('');
+      }
+      return;
+    }
+
+    if (currentDrill) {
+      const { startIdx, endIdx } = resolveWindowCandleBounds(
+        activeChartCandles,
+        currentDrill.startTimestamp,
+        currentDrill.endTimestamp
+      );
+      const rawGenerated = RulesEngine.generateCandidateScenarios(
+        activeChartCandles,
+        currentDrill.targetTimeframe,
+        currentDrill.degree,
+        startIdx,
+        currentDrill.role,
+        currentDrill.direction,
+        currentDrill.parentScenarioId,
+        currentDrill.waveLabel,
+        endIdx
+      );
+      const freshSubs = rawGenerated.map(sc => {
+        const aligned = alignSubwaveToParentInterval(
+          sc.vertices,
+          startIdx,
+          endIdx,
+          activeChartCandles,
+          currentDrill.startPrice,
+          currentDrill.endPrice
+        );
+        const val = RulesEngine.validateStructure(
+          sc.patternType,
+          aligned,
+          sc.direction,
+          currentDrill.role,
+          currentDrill.waveLabel,
+          activeChartCandles
+        );
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            vertices: aligned,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules
+          },
+          val,
+          activeChartCandles
+        );
+      });
+      const existing = subScenariosByKey[currentDrillKey] || [];
+      const merged = mergeRegeneratedCategoryScenarios({
+        existingScenarios: existing,
+        freshCandidates: freshSubs,
+        category,
+        replaceOnlyIds: options?.replaceOnlyIds,
+        preferValidCandidates: options?.preferValidCandidates
+      });
+      setSubScenariosByKey(prev => {
+        syncChildrenInTree(currentDrill.nodeId, merged.scenarios, currentDrill, drillStack);
+        return { ...prev, [currentDrillKey]: merged.scenarios };
+      });
+      if (merged.scenarios[0]) {
+        setActiveSubIdByKey(prev => ({
+          ...prev,
+          [currentDrillKey]: merged.scenarios.some(s => s.id === prev[currentDrillKey])
+            ? prev[currentDrillKey]
+            : merged.scenarios[0].id
+        }));
+      }
+    }
+  };
+
   // Map Absolute Bottom marker onto previewTF chart ONLY in Step 1 Phase 2 (BOTTOM)
   const absoluteBottomForChart = useMemo(() => {
     if (step !== 1 || step1Phase !== 'BOTTOM') return null;
@@ -1917,11 +2144,11 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           <button
             type="button"
             data-testid="wizard-toggle-chart-focus-btn"
-            onClick={() => setIsWizardSidebarCollapsed(prev => !prev)}
+            onClick={() => wizardDock.setIsCollapsed(prev => !prev)}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] font-sans text-slate-300 hover:text-white transition-colors whitespace-nowrap"
-            title={isWizardSidebarCollapsed ? 'باز کردن پنل مراحل ویزارد' : 'بستن موقت پنل برای تمرکز بیشتر روی چارت'}
+            title={wizardDock.isCollapsed ? 'باز کردن پنل مراحل ویزارد' : 'بستن موقت پنل برای تمرکز بیشتر روی چارت'}
           >
-            {isWizardSidebarCollapsed ? (
+            {wizardDock.isCollapsed ? (
               <>
                 <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-400" />
                 <span>نمایش پنل</span>
@@ -1936,11 +2163,15 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Main Split Workspace: Chart on RIGHT (first in RTL), Step Controls on LEFT (second in RTL) */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-2.5 md:gap-3 md:overflow-hidden">
-        {/* RIGHT: Interactive Candlestick Chart */}
+      {/* Main Split Workspace: Dockable across LEFT / RIGHT / TOP / BOTTOM */}
+      <div className={`flex-1 min-h-0 flex flex-col ${getFlexDirectionForDock(wizardDock.dockPosition)} gap-2.5 md:gap-3 md:overflow-hidden`}>
+        {/* Chart Workspace */}
         <section
           className={`flex-1 min-h-0 flex-col min-w-0 ${
+            wizardDock.dockPosition === 'TOP' || wizardDock.dockPosition === 'BOTTOM'
+              ? 'md:min-h-[240px]'
+              : ''
+          } ${
             wizardMobileView === 'PANEL'
               ? 'hidden md:flex md:h-full'
               : wizardMobileView === 'CHART'
@@ -1955,13 +2186,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             onUpdateVertices={handleUpdateVertices}
             onPatternChange={handlePatternChange}
             onDirectionChange={step >= 2 ? handleDirectionChange : undefined}
-            onToggleLock={() => {
-              if (step === 2) {
-                setMacroScenarios(prev =>
-                  prev.map(s => (s.id === activeScenarioForChart.id ? { ...s, isLocked: !s.isLocked } : s))
-                );
-              }
-            }}
+            onToggleLock={() => handleToggleWizardLock(activeScenarioForChart.id)}
             onResetToAI={() => {
               if (step === 1 && step1Phase === 'BOTTOM') {
                 userCustomBottomRef.current = false;
@@ -2051,54 +2276,37 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           />
         </section>
 
-        {/* LEFT: Step-Specific Sleek Sidebar (Collapsible Rail on Desktop when Chart Focus is active) */}
-        {isWizardSidebarCollapsed && (
-          <aside
-            data-testid="wizard-sidebar-collapsed"
-            className="hidden md:flex md:w-12 md:h-full flex-col items-center py-2.5 gap-2 bg-[#0b1120] border border-slate-800/90 rounded-xl shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => setIsWizardSidebarCollapsed(false)}
-              title="باز کردن پنل مراحل ویزارد"
-              className="p-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-cyan-300 transition-colors"
-            >
-              <PanelLeftOpen className="w-4 h-4" />
-            </button>
-            <div className="w-6 h-px bg-slate-800" />
-            {wizardMilestones.map(ms => {
-              const Icon = ms.icon;
-              return (
-                <button
-                  key={`rail-${ms.id}`}
-                  type="button"
-                  disabled={!ms.isAccessible}
-                  onClick={() => {
-                    ms.onClick();
-                    setIsWizardSidebarCollapsed(false);
-                  }}
-                  title={ms.label}
-                  className={`p-2 rounded-xl border transition-colors disabled:opacity-35 ${
-                    ms.isCurrent
-                      ? 'bg-indigo-600 border-indigo-500 text-white'
-                      : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                </button>
-              );
-            })}
-          </aside>
-        )}
-
-        <aside
-          className={`w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] md:h-full min-h-0 flex-col bg-[#0b1120] border border-slate-800/90 rounded-xl overflow-hidden shrink-0 ${
-            isWizardSidebarCollapsed
-              ? 'flex md:hidden'
-              : wizardMobileView === 'CHART'
-              ? 'hidden md:flex'
-              : 'flex'
-          }`}
+        {/* Dockable, Resizable & Fullscreen Step Sidebar */}
+        <DockableWorkspacePanel
+          dockPosition={wizardDock.dockPosition}
+          onChangeDockPosition={wizardDock.setDockPosition}
+          sizePx={wizardDock.currentSizePx}
+          onChangeSizePx={wizardDock.setSizePx}
+          onResetSize={wizardDock.resetSize}
+          isFullscreen={wizardDock.isFullscreen}
+          onToggleFullscreen={wizardDock.toggleFullscreen}
+          isCollapsed={wizardDock.isCollapsed}
+          onToggleCollapse={() => wizardDock.setIsCollapsed(prev => !prev)}
+          collapsedRailItems={wizardMilestones.map(ms => ({
+            id: ms.id,
+            label: ms.label,
+            icon: ms.icon,
+            isActive: ms.isCurrent,
+            disabled: !ms.isAccessible,
+            onClick: () => {
+              ms.onClick();
+              wizardDock.setIsCollapsed(false);
+            }
+          }))}
+          title={
+            step === 1
+              ? 'تایم‌فریم و کف مطلق'
+              : step === 2
+              ? 'سناریوهای کلان ویزارد'
+              : 'درخت فرکتالی و ریزشماری'
+          }
+          mobileHidden={wizardMobileView === 'CHART'}
+          testIdPrefix="wizard-dock"
         >
           {step === 1 && (
             <WizardStep1Timeframes
@@ -2190,6 +2398,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               onRenameScenario={handleRenameWizardScenario}
               onDuplicateScenario={handleDuplicateWizardScenario}
               onDeleteScenario={handleDeleteWizardScenario}
+              onDeleteBatchScenarios={handleDeleteBatchWizardScenarios}
+              onValidateBatchScenarios={handleValidateBatchWizardScenarios}
+              onRegenerateScenarios={handleRegenerateWizardScenarios}
               onCreateCustomScenario={(pattern, name) =>
                 handleCreateCustomScenarioWithPattern(pattern, [], name)
               }
@@ -2325,7 +2536,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               onResetScenarioOverlays={handleResetScenarioOverlays}
             />
           )}
-        </aside>
+        </DockableWorkspacePanel>
       </div>
 
       {/* Mobile Thumb-Zone Bottom Navigation Bar (<768px) */}

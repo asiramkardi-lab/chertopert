@@ -8,9 +8,16 @@ import {
   getScratchTemplateForPattern,
   computePatternRatioAnnotations,
   computeActiveLegCursorFeedback,
-  convertDrawingToScenarioVertices
+  convertDrawingToScenarioVertices,
+  getLabelSequenceForPattern,
+  getNextVertexLabel,
+  relabelVerticesChronologically,
+  resolveFreeCandleIndex,
+  buildNextAppendVertex,
+  snapVertexToCandleExtreme
 } from '../src/engine/patternDrawingTools';
-import { Candle } from '../src/types/elliott';
+import { RulesEngine } from '../src/engine/rulesEngine';
+import { Candle, WaveVertex } from '../src/types/elliott';
 import { DrawingPoint } from '../src/engine/chartToolsEngine';
 
 describe('TradingView Pattern & Elliott Drawing Tools', () => {
@@ -156,5 +163,110 @@ describe('TradingView Pattern & Elliott Drawing Tools', () => {
     );
     expect(verts.map(v => v.candleIndex)).toEqual([2, 12, 25]);
     expect(verts.every(v => v.isConfirmed)).toBe(true);
+  });
+
+  it('preserves decimal prices, clamps candle indices, snaps extremes, and relabels chronologically', () => {
+    const forexCandles: Candle[] = Array.from({ length: 20 }, (_, i) => ({
+      timestamp: 100000 + i * 3600000,
+      open: 1.08 + i * 0.001,
+      high: 1.085 + i * 0.001,
+      low: 1.075 + i * 0.001,
+      close: 1.082 + i * 0.001,
+      volume: 500
+    }));
+
+    expect(getLabelSequenceForPattern('ZIGZAG')).toEqual(['0', 'A', 'B', 'C', 'D', 'E']);
+    expect(getLabelSequenceForPattern('IMPULSIVE_5')).toEqual([
+      '0',
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      'A',
+      'B',
+      'C',
+      'D',
+      'E'
+    ]);
+    expect(
+      getNextVertexLabel('ZIGZAG', [
+        { label: '0', price: 1.08, timestamp: 100000, candleIndex: 0, isConfirmed: true }
+      ])
+    ).toBe('A');
+
+    // Resolve occupied candle index cleanly within range
+    const occupied: WaveVertex[] = [
+      { label: '0', price: 1.08, timestamp: 100000, candleIndex: 18, isConfirmed: true }
+    ];
+    const freeIdx = resolveFreeCandleIndex(18, occupied, forexCandles.length);
+    expect(freeIdx).not.toBe(18);
+    expect(freeIdx).toBeGreaterThanOrEqual(0);
+    expect(freeIdx).toBeLessThan(forexCandles.length);
+
+    // Build next appended vertex without Math.round(1.08 * 1.03) -> 1 bug
+    const appended = buildNextAppendVertex({
+      vertices: occupied,
+      candles: forexCandles,
+      patternType: 'IMPULSIVE_5',
+      direction: 'BULLISH'
+    });
+    expect(appended.price).toBeGreaterThan(1.05);
+    expect(appended.price).toBeLessThan(1.2);
+    expect(appended.candleIndex).toBeLessThan(forexCandles.length);
+
+    // Snap extreme to candle HIGH and LOW
+    const snappedHigh = snapVertexToCandleExtreme(occupied[0], forexCandles, 'HIGH');
+    expect(snappedHigh.price).toBeCloseTo(forexCandles[18].high, 5);
+    const snappedLow = snapVertexToCandleExtreme(occupied[0], forexCandles, 'LOW');
+    expect(snappedLow.price).toBeCloseTo(forexCandles[18].low, 5);
+
+    // Chronological relabeling
+    const unsorted: WaveVertex[] = [
+      { label: 'X', price: 1.09, timestamp: 100000 + 8 * 3600000, candleIndex: 8, isConfirmed: true },
+      { label: 'Y', price: 1.08, timestamp: 100000 + 2 * 3600000, candleIndex: 2, isConfirmed: true },
+      { label: 'Z', price: 1.084, timestamp: 100000 + 5 * 3600000, candleIndex: 5, isConfirmed: true }
+    ];
+    const relabeled = relabelVerticesChronologically(unsorted, getLabelSequenceForPattern('ZIGZAG'));
+    expect(relabeled.map(v => v.candleIndex)).toEqual([2, 5, 8]);
+    expect(relabeled.map(v => v.label)).toEqual(['0', 'A', 'B']);
+  });
+
+  it('produces concrete pattern/vertex mutations for broken motive scenarios without empty no-ops', () => {
+    const brokenImpulse: WaveVertex[] = [
+      { label: '0', price: 100, timestamp: 1000, candleIndex: 0, isConfirmed: true },
+      { label: '1', price: 150, timestamp: 2000, candleIndex: 5, isConfirmed: true },
+      { label: '2', price: 130, timestamp: 3000, candleIndex: 10, isConfirmed: true },
+      { label: '3', price: 145, timestamp: 4000, candleIndex: 15, isConfirmed: true }, // W3 shorter than W1 and breaks R1/R2
+      { label: '4', price: 120, timestamp: 5000, candleIndex: 20, isConfirmed: true }, // overlaps W1
+      { label: '5', price: 190, timestamp: 6000, candleIndex: 25, isConfirmed: true }  // longer than W3 -> R2 fail
+    ];
+    const sampleCandles: Candle[] = Array.from({ length: 30 }, (_, i) => ({
+      timestamp: 1000 + i * 200,
+      open: 110 + i * 2,
+      high: 155 + i * 2,
+      low: 95 + i,
+      close: 120 + i * 2,
+      volume: 1000
+    }));
+
+    const summary = RulesEngine.validateStructure('IMPULSIVE_5', brokenImpulse, 'BULLISH', 'ROOT', '', sampleCandles);
+    expect(summary.isValid).toBe(false);
+
+    const fixes = RulesEngine.generateFixSuggestions(
+      'IMPULSIVE_5',
+      brokenImpulse,
+      'BULLISH',
+      sampleCandles,
+      'ROOT',
+      ''
+    );
+    expect(fixes.length).toBeGreaterThan(0);
+
+    for (const fix of fixes) {
+      const changesPattern = Boolean(fix.targetPattern && fix.targetPattern !== 'IMPULSIVE_5');
+      const changesVertices = Boolean(fix.updatedVertices && fix.updatedVertices.length > 0);
+      expect(changesPattern || changesVertices).toBe(true);
+    }
   });
 });

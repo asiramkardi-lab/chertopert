@@ -16,16 +16,21 @@ import {
   DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA, getScenarioCategory } from '../engine/rulesEngine';
+import {
+  auditScenariosForInvalidity,
+  getCategoryFilterLabelFa
+} from '../engine/scenarioBatchUtils';
+import { ScenarioToolbarAndTriage } from './ScenarioToolbarAndTriage';
 import { ChartInteractionMode } from './ChartStudio';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
 import { PatternValidator } from './PatternValidator';
 import { BahariSession1819Panel } from './BahariSession1819Panel';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
-import { ScenarioQuickToolsBar } from './ScenarioQuickToolsBar';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
 import { RealtimeScenarioAuditDeck } from './RealtimeScenarioAuditDeck';
+import { ScenarioVertexListEditor } from './ScenarioVertexListEditor';
 import {
   Eye,
   EyeOff,
@@ -34,7 +39,7 @@ import {
   AlertTriangle,
   PenTool,
   Plus,
-  Move,
+  RefreshCw,
   Trash2,
   ArrowLeft,
   ArrowRight,
@@ -77,6 +82,12 @@ interface WizardStep2ScenariosProps {
   onRenameScenario?: (id: string, newName: string) => void;
   onDuplicateScenario?: (id: string) => void;
   onDeleteScenario?: (id: string) => void;
+  onDeleteBatchScenarios?: (ids: string[]) => void;
+  onValidateBatchScenarios?: (items: Array<{ id: string; summary: ValidationSummary }>) => void;
+  onRegenerateScenarios?: (
+    category: 'ALL' | ScenarioCategory,
+    options?: { replaceOnlyIds?: string[]; preferValidCandidates?: boolean }
+  ) => void;
   onCreateCustomScenario?: (pattern: PatternFamily, customName?: string) => void;
   onPatternChange: (newPattern: PatternFamily, targetScenarioId?: string) => void;
   onApplySuggestedAlternative: (newPattern: PatternFamily, targetScenarioId?: string) => void;
@@ -111,6 +122,9 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   onRenameScenario,
   onDuplicateScenario,
   onDeleteScenario,
+  onDeleteBatchScenarios,
+  onValidateBatchScenarios,
+  onRegenerateScenarios,
   onCreateCustomScenario,
   onPatternChange,
   onApplySuggestedAlternative,
@@ -138,6 +152,10 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState<boolean>(false);
+  const [batchFeedback, setBatchFeedback] = useState<string | null>(null);
+  const [showSmartTriage, setShowSmartTriage] = useState<boolean>(false);
+  const [triageScope, setTriageScope] = useState<'ALL' | ScenarioCategory>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ScenarioCategory>('ALL');
   const [onlyValidFilter, setOnlyValidFilter] = useState<boolean>(false);
   const [onlyPinnedFilter, setOnlyPinnedFilter] = useState<boolean>(false);
@@ -148,6 +166,20 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   const reportScenario = reportScenarioId
     ? scenarios.find(s => s.id === reportScenarioId) || activeScenario
     : null;
+
+  const auditReport = React.useMemo(
+    () =>
+      auditScenariosForInvalidity(scenarios, candles, {
+        parentRole: 'ROOT',
+        parentWaveLabel: ''
+      }),
+    [scenarios, candles]
+  );
+
+  const invalidScenarioIdSet = React.useMemo(
+    () => new Set(auditReport.invalidIdsByCategory.ALL),
+    [auditReport]
+  );
 
   const categoryCounts = React.useMemo(() => {
     const counts: Record<'ALL' | ScenarioCategory, number> = {
@@ -172,10 +204,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
     const list = scenarios.filter(sc => {
       if (categoryFilter !== 'ALL' && getScenarioCategory(sc) !== categoryFilter) return false;
       if (onlyPinnedFilter && !sc.isPinned) return false;
-      if (onlyValidFilter) {
-        const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
-        if (hardFails > 0) return false;
-      }
+      if (onlyValidFilter && invalidScenarioIdSet.has(sc.id)) return false;
       if (q) {
         const patternLabel = (PATTERN_LABELS_FA[sc.patternType] || sc.patternType).toLowerCase();
         const haystack = `${sc.name} ${patternLabel} ${sc.patternType} ${sc.currentWave}`.toLowerCase();
@@ -184,21 +213,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
       return true;
     });
     return [...list].sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
-  }, [scenarios, categoryFilter, onlyValidFilter, onlyPinnedFilter, searchQuery]);
-
-  const activeProjection = React.useMemo(() => {
-    if (!activeScenario || activeScenario.vertices.length < 2) return null;
-    return RulesEngine.predictScenarioProjections(activeScenario, candles);
-  }, [activeScenario, candles]);
-
-  const quickConfirmationReport = React.useMemo(() => {
-    if (!activeScenario) return null;
-    return RulesEngine.generateWaveConfirmationReport(activeScenario, {
-      candles,
-      parentRole: 'ROOT',
-      timeframe: highestTF
-    });
-  }, [activeScenario, candles, highestTF]);
+  }, [scenarios, categoryFilter, onlyPinnedFilter, onlyValidFilter, invalidScenarioIdSet, searchQuery]);
 
   useEffect(() => {
     const validIds = new Set(scenarios.map(s => s.id));
@@ -209,8 +224,14 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
     });
   }, [scenarios]);
 
+  useEffect(() => {
+    setConfirmBatchDelete(false);
+  }, [categoryFilter, onlyPinnedFilter, onlyValidFilter, searchQuery]);
+
+  const activeCategoryLabel = getCategoryFilterLabelFa(categoryFilter);
+
   const handleValidateScenario = (sc: WaveScenario) => {
-    const summary = RulesEngine.validateStructure(sc.patternType, sc.vertices, sc.direction);
+    const summary = RulesEngine.validateStructure(sc.patternType, sc.vertices, sc.direction, 'ROOT', '', candles);
     setValidationReportsById(prev => ({ ...prev, [sc.id]: summary }));
     if (onValidateScenario) {
       onValidateScenario(sc.id, summary);
@@ -219,6 +240,79 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 
   const handleValidateActive = () => {
     if (activeScenario) handleValidateScenario(activeScenario);
+  };
+
+  const handleBatchValidateCategory = () => {
+    if (filteredScenarios.length === 0) return;
+    const reportsUpdate: Record<string, ValidationSummary> = {};
+    const items: Array<{ id: string; summary: ValidationSummary }> = [];
+    let validCount = 0;
+
+    for (const sc of filteredScenarios) {
+      const summary = RulesEngine.validateStructure(sc.patternType, sc.vertices, sc.direction, 'ROOT', '', candles);
+      reportsUpdate[sc.id] = summary;
+      items.push({ id: sc.id, summary });
+      const hardOk = summary.isValid && summary.rules.filter(r => r.type === 'HARD' && !r.passed).length === 0;
+      if (hardOk) validCount += 1;
+    }
+
+    setValidationReportsById(prev => ({ ...prev, ...reportsUpdate }));
+    if (onValidateBatchScenarios) {
+      onValidateBatchScenarios(items);
+    } else if (onValidateScenario) {
+      items.forEach(item => onValidateScenario(item.id, item.summary));
+    }
+    setConfirmBatchDelete(false);
+    setBatchFeedback(
+      `بررسی ${filteredScenarios.length} سناریوی دسته «${activeCategoryLabel}»: ${validCount} معتبر · ${filteredScenarios.length - validCount} دارای خطا`
+    );
+  };
+
+  const handleBatchRegenerateCategory = () => {
+    if (!onRegenerateScenarios) return;
+    setConfirmBatchDelete(false);
+    onRegenerateScenarios(categoryFilter);
+    setBatchFeedback(`سناریوهای دسته «${activeCategoryLabel}» بازسازی شدند.`);
+  };
+
+  const handleConfirmBatchDelete = () => {
+    const ids = filteredScenarios.map(s => s.id);
+    if (ids.length === 0) {
+      setConfirmBatchDelete(false);
+      return;
+    }
+    if (onDeleteBatchScenarios) {
+      onDeleteBatchScenarios(ids);
+    } else if (onDeleteScenario) {
+      ids.forEach(id => onDeleteScenario(id));
+    }
+    setConfirmBatchDelete(false);
+    setBatchFeedback(`${ids.length} سناریو از دسته «${activeCategoryLabel}» حذف شد.`);
+  };
+
+  const handleDeleteInvalidInScope = (scope: 'ALL' | ScenarioCategory, ids: string[]) => {
+    if (ids.length === 0) return;
+    if (onDeleteBatchScenarios) {
+      onDeleteBatchScenarios(ids);
+    } else if (onDeleteScenario) {
+      ids.forEach(id => onDeleteScenario(id));
+    }
+    setConfirmBatchDelete(false);
+    setBatchFeedback(
+      `${ids.length} سناریوی نامعتبر از دسته «${getCategoryFilterLabelFa(scope)}» حذف شد.`
+    );
+  };
+
+  const handleRegenerateInvalidInScope = (scope: 'ALL' | ScenarioCategory, ids: string[]) => {
+    if (!onRegenerateScenarios || ids.length === 0) return;
+    setConfirmBatchDelete(false);
+    onRegenerateScenarios(scope, {
+      replaceOnlyIds: ids,
+      preferValidCandidates: true
+    });
+    setBatchFeedback(
+      `${ids.length} سناریوی نامعتبر در دسته «${getCategoryFilterLabelFa(scope)}» با الگوریتم فعلی بازسازی شد.`
+    );
   };
 
   const keptScenarios = scenarios.filter(s => s.isSelectedForTree && !s.isDiscarded);
@@ -257,34 +351,6 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
         variant="inline"
       />
     );
-  };
-
-  const handleRenameVertexInList = (idx: number, label: string) => {
-    if (!activeScenario) return;
-    const next = activeScenario.vertices.map((v, i) => (i === idx ? { ...v, label } : v));
-    onUpdateVertices(next);
-  };
-
-  const handleDeleteVertexInList = (idx: number) => {
-    if (!activeScenario || activeScenario.vertices.length === 0) return;
-    const next = activeScenario.vertices.filter((_, i) => i !== idx);
-    onUpdateVertices(next);
-  };
-
-  const handleAppendVertexInList = () => {
-    if (!activeScenario) return;
-    const verts = activeScenario.vertices;
-    const last = verts[verts.length - 1];
-    const defaultLabels = ['0', '1', '2', '3', '4', '5', 'A', 'B', 'C', 'D', 'E'];
-    const nextLabel = defaultLabels[verts.length] || `W${verts.length}`;
-    const newV: WaveVertex = {
-      label: nextLabel,
-      candleIndex: last ? last.candleIndex + 4 : 5,
-      price: last ? Math.round(last.price * 1.03) : 50000,
-      timestamp: last ? last.timestamp + 86400000 : Date.now(),
-      isConfirmed: true
-    };
-    onUpdateVertices([...verts, newV]);
   };
 
   return (
@@ -351,36 +417,8 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
         </div>
       </div>
 
-      {/* Scrollable Body (ScenarioQuickToolsBar scrolls smoothly inside body!) */}
+      {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0">
-        {activeScenario && (() => {
-          const primaryPrz = activeProjection?.przZones.find(z => z.isPrimary) || activeProjection?.przZones[0];
-          const primaryTmv = activeProjection?.tmvZones?.[0];
-          return (
-            <div className="pb-2 border-b border-slate-800/70">
-              <ScenarioQuickToolsBar
-                scenario={activeScenario}
-                overlayFlags={scenarioOverlayFlags}
-                onToggleScenarioOverlay={onToggleScenarioOverlay}
-                onResetScenarioOverlays={onResetScenarioOverlays}
-                confirmationScore={quickConfirmationReport?.confirmationScore}
-                confirmationStatus={quickConfirmationReport?.confirmationStatus}
-                onOpenConfirmationReport={id => setReportScenarioId(id)}
-                reportButtonTestId="wizard2-wave-confirmation-report-btn"
-                przRangeText={
-                  scenarioOverlayFlags.prz && primaryPrz
-                    ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}`
-                    : null
-                }
-                tmvRangeText={
-                  scenarioOverlayFlags.tmv && primaryTmv
-                    ? `${primaryTmv.lowPrice.toLocaleString()}–${primaryTmv.highPrice.toLocaleString()}`
-                    : null
-                }
-              />
-            </div>
-          );
-        })()}
         {innerTab === 'DASHBOARD' && (
           <ScenarioDashboardPanel
             scenarios={scenarios}
@@ -521,63 +559,76 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                 </div>
               )}
 
-              {/* Segmented Category Filter */}
-              <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10px]">
-                {(
-                  [
-                    { id: 'ALL', label: `همه (${categoryCounts.ALL})` },
-                    { id: 'MOTIVE', label: `اصلی (${categoryCounts.MOTIVE})` },
-                    { id: 'CORRECTIVE', label: `اصلاحی (${categoryCounts.CORRECTIVE})` },
-                    { id: 'SEQUENTIAL', label: `توالی (${categoryCounts.SEQUENTIAL})` }
-                  ] as const
-                ).map(cat => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    data-testid={`wizard2-cat-${cat.id.toLowerCase()}`}
-                    onClick={() => setCategoryFilter(cat.id)}
-                    className={`py-1 px-1 rounded-md font-semibold whitespace-nowrap truncate transition-colors tabular-nums ${
-                      categoryFilter === cat.id
-                        ? 'bg-indigo-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between gap-2 px-0.5 text-[10.5px] text-slate-400">
-                <span className="font-mono tabular-nums">نمایش {filteredScenarios.length} از {scenarios.length}</span>
-                <div className="flex items-center gap-1.5">
-                  {onTogglePin && (
-                    <button
-                      type="button"
-                      data-testid="wizard2-filter-pinned"
-                      onClick={() => setOnlyPinnedFilter(v => !v)}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors ${
-                        onlyPinnedFilter
-                          ? 'bg-amber-500/15 border-amber-500/45 text-amber-300'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      <Pin className="w-3 h-3" />
-                      <span>پین ({pinnedCount})</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setOnlyValidFilter(v => !v)}
-                    className={`px-2 py-0.5 rounded-md border text-[10px] font-medium transition-colors ${
-                      onlyValidFilter
-                        ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    فقط معتبرها
-                  </button>
-                </div>
-              </div>
+              <ScenarioToolbarAndTriage
+                testIdPrefix="wizard2"
+                filteredCount={filteredScenarios.length}
+                totalCount={scenarios.length}
+                activeScenarioId={activeScenario?.id}
+                categoryFilter={categoryFilter}
+                onChangeCategoryFilter={cat => {
+                  setCategoryFilter(cat);
+                  setTriageScope(cat);
+                }}
+                categoryCounts={categoryCounts}
+                onlyPinnedFilter={onlyPinnedFilter}
+                onToggleOnlyPinned={onTogglePin ? () => setOnlyPinnedFilter(v => !v) : undefined}
+                pinnedCount={pinnedCount}
+                onlyValidFilter={onlyValidFilter}
+                onToggleOnlyValid={() => setOnlyValidFilter(v => !v)}
+                hasActiveFilters={Boolean(
+                  searchQuery || onlyPinnedFilter || onlyValidFilter || categoryFilter !== 'ALL'
+                )}
+                onResetFilters={() => {
+                  setSearchQuery('');
+                  setCategoryFilter('ALL');
+                  setTriageScope('ALL');
+                  setOnlyPinnedFilter(false);
+                  setOnlyValidFilter(false);
+                }}
+                auditReport={auditReport}
+                showSmartTriage={showSmartTriage}
+                onToggleSmartTriage={() => {
+                  setShowSmartTriage(prev => {
+                    const next = !prev;
+                    if (next) setTriageScope(categoryFilter);
+                    return next;
+                  });
+                }}
+                triageScope={triageScope}
+                onChangeTriageScope={setTriageScope}
+                onSelectScenario={onSelectScenario}
+                onApplySuggestedPattern={(pattern, id) => {
+                  onApplySuggestedAlternative(pattern, id);
+                  const target = scenarios.find(s => s.id === id);
+                  if (target) {
+                    const updated = RulesEngine.validateStructure(
+                      pattern,
+                      target.vertices,
+                      target.direction,
+                      'ROOT',
+                      '',
+                      candles
+                    );
+                    setValidationReportsById(prev => ({ ...prev, [id]: updated }));
+                    onValidateScenario?.(id, updated);
+                  }
+                }}
+                onDeleteSingleScenario={onDeleteScenario}
+                onBatchValidateCategory={handleBatchValidateCategory}
+                onBatchRegenerateCategory={
+                  onRegenerateScenarios ? handleBatchRegenerateCategory : undefined
+                }
+                confirmBatchDelete={confirmBatchDelete}
+                onToggleConfirmBatchDelete={() => setConfirmBatchDelete(prev => !prev)}
+                onConfirmBatchDelete={handleConfirmBatchDelete}
+                onCancelBatchDelete={() => setConfirmBatchDelete(false)}
+                onDeleteInvalidInScope={handleDeleteInvalidInScope}
+                onRegenerateInvalidInScope={
+                  onRegenerateScenarios ? handleRegenerateInvalidInScope : undefined
+                }
+                batchFeedback={batchFeedback}
+                onDismissFeedback={() => setBatchFeedback(null)}
+              />
             </div>
 
             {/* Candidate Scenario Cards (Single-Elevation, Pinned First, Full CRUD) */}
@@ -586,16 +637,30 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               onMouseLeave={() => onHoverScenario?.(null)}
             >
               {filteredScenarios.length === 0 && (
-                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 text-center space-y-2">
-                  <div className="text-xs text-slate-400">سناریویی مطابق فیلتر یافت نشد.</div>
-                  <button
-                    type="button"
-                    onClick={onCreateScratchScenario}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
-                  >
-                    <PenTool className="w-3.5 h-3.5" />
-                    <span>ترسیم سناریوی جدید</span>
-                  </button>
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 text-center space-y-2.5">
+                  <div className="text-xs text-slate-400">
+                    سناریویی در دسته «{activeCategoryLabel}» یافت نشد.
+                  </div>
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    {onRegenerateScenarios && (
+                      <button
+                        type="button"
+                        onClick={handleBatchRegenerateCategory}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 text-xs font-semibold"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>ایجاد مجدد سناریوها</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onCreateScratchScenario}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold"
+                    >
+                      <PenTool className="w-3.5 h-3.5" />
+                      <span>ترسیم سناریوی جدید</span>
+                    </button>
+                  </div>
                 </div>
               )}
               {filteredScenarios.map((sc, scIdx) => {
@@ -1011,120 +1076,19 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 
         {innerTab === 'EDIT_VERTICES' && activeScenario && (
           <div className="space-y-3 min-w-0 max-w-full overflow-hidden">
-            {/* Interaction Mode Buttons */}
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                onClick={() => onChangeInteractionMode('EDIT')}
-                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
-                  interactionMode === 'EDIT'
-                    ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <Move className="w-3.5 h-3.5 shrink-0" />
-                <span>جابجایی نقاط</span>
-              </button>
-              <button
-                onClick={() => onChangeInteractionMode('ADD_VERTEX')}
-                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
-                  interactionMode === 'ADD_VERTEX'
-                    ? 'bg-cyan-600 border-cyan-500 text-white font-semibold'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>افزودن نقطه</span>
-              </button>
-              <button
-                onClick={onCreateScratchScenario}
-                className={`flex-1 min-w-[92px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
-                  interactionMode === 'DRAW_SCRATCH'
-                    ? 'bg-emerald-600 border-emerald-500 text-white font-semibold'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <PenTool className="w-3.5 h-3.5 shrink-0" />
-                <span>رسم از صفر</span>
-              </button>
-            </div>
-
-            {/* Pattern Switcher & Validate Button */}
-            <div className="space-y-2 min-w-0">
-              <label className="text-[11px] text-slate-400 block">نوع الگوی این سناریو:</label>
-              <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 min-w-0">
-                <select
-                  value={activeScenario.patternType}
-                  onChange={e => onPatternChange(e.target.value as PatternFamily)}
-                  className="flex-1 min-w-[140px] w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                >
-                  {(Object.keys(PATTERN_LABELS_FA) as PatternFamily[]).map(pf => (
-                    <option key={pf} value={pf}>
-                      {PATTERN_LABELS_FA[pf]}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={handleValidateActive}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shrink-0 whitespace-nowrap"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>اعتبارسنجی قوانین</span>
-                </button>
-              </div>
-            </div>
-
             {renderValidationBanner()}
-
-            {/* Vertex Table for Direct Rename, Price Edit, Add & Delete */}
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] text-slate-400">
-                  فهرست نقاط (لیبل و قیمت قابل ویرایش):
-                </span>
-                <button
-                  onClick={handleAppendVertexInList}
-                  className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium shrink-0"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>افزودن نقطه</span>
-                </button>
-              </div>
-              {activeScenario.vertices.map((v, idx) => (
-                <div
-                  key={`vrow-${idx}`}
-                  className="flex items-center gap-1.5 sm:gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2 sm:px-2.5 py-1.5 min-w-0 max-w-full"
-                >
-                  <input
-                    type="text"
-                    value={v.label}
-                    onChange={e => handleRenameVertexInList(idx, e.target.value)}
-                    className="w-11 shrink-0 bg-slate-950 border border-slate-700 rounded px-1 py-1 text-xs font-mono font-bold text-center text-cyan-300 focus:outline-none focus:border-cyan-500"
-                  />
-                  <input
-                    type="number"
-                    value={v.price}
-                    onChange={e => {
-                      const val = parseFloat(e.target.value);
-                      if (Number.isNaN(val)) return;
-                      const next = activeScenario.vertices.map((item, i) =>
-                        i === idx ? { ...item, price: val } : item
-                      );
-                      onUpdateVertices(next);
-                    }}
-                    className="flex-1 min-w-0 w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
-                  <span className="text-[10.5px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
-                  <button
-                    onClick={() => handleDeleteVertexInList(idx)}
-                    disabled={activeScenario.vertices.length === 0}
-                    className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30 shrink-0"
-                    title="حذف این نقطه"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
+            <ScenarioVertexListEditor
+              scenario={activeScenario}
+              candles={candles}
+              parentRole="ROOT"
+              interactionMode={interactionMode}
+              onChangeInteractionMode={onChangeInteractionMode}
+              onUpdateVertices={onUpdateVertices}
+              onApplyPattern={onPatternChange}
+              onStartScratchDraw={onCreateScratchScenario}
+              onValidate={handleValidateActive}
+              onUnlock={onToggleLock ? () => onToggleLock(activeScenario.id) : undefined}
+            />
           </div>
         )}
 

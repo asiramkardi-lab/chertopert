@@ -34,11 +34,11 @@ import {
 } from '../engine/fractalTreeBuilder';
 import { InteractiveElliottTree } from './InteractiveElliottTree';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
-import { ScenarioQuickToolsBar } from './ScenarioQuickToolsBar';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
 import { RealtimeScenarioAuditDeck, AuditBranchDescriptor } from './RealtimeScenarioAuditDeck';
+import { ScenarioVertexListEditor } from './ScenarioVertexListEditor';
 import {
   GitBranch,
   ChevronLeft,
@@ -54,7 +54,6 @@ import {
   AlertTriangle,
   PenTool,
   Plus,
-  Move,
   Trash2,
   Sparkles,
   CornerDownLeft,
@@ -953,20 +952,6 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
           </div>
         )}
 
-        {/* Per-Scenario Analytical Layers & Wave Confirmation Report Bar */}
-        {activeLevelScenario && (
-          <div className="pb-2 border-b border-slate-800/70">
-            <ScenarioQuickToolsBar
-              scenario={activeLevelScenario}
-              overlayFlags={scenarioOverlayFlags}
-              onToggleScenarioOverlay={onToggleScenarioOverlay}
-              onResetScenarioOverlays={onResetScenarioOverlays}
-              confirmationScore={activeLevelScenario.confidenceScore}
-              onOpenConfirmationReport={id => setReportScenarioId(id)}
-              reportButtonTestId="wizard3-wave-confirmation-report-btn"
-            />
-          </div>
-        )}
         {subTab === 'DASHBOARD' && (
           <ScenarioDashboardPanel
             scenarios={levelScenariosPool}
@@ -1821,140 +1806,20 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
         {subTab === 'EDIT' && (
           <div className="space-y-3 min-w-0 max-w-full overflow-hidden">
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                onClick={() => onChangeInteractionMode('EDIT')}
-                className={`flex-1 min-w-[88px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
-                  interactionMode === 'EDIT'
-                    ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <Move className="w-3.5 h-3.5 shrink-0" />
-                <span>جابجایی</span>
-              </button>
-              <button
-                onClick={() => onChangeInteractionMode('ADD_VERTEX')}
-                className={`flex-1 min-w-[88px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
-                  interactionMode === 'ADD_VERTEX'
-                    ? 'bg-cyan-600 border-cyan-500 text-white font-semibold'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span>افزودن</span>
-              </button>
-              <button
-                onClick={onCreateScratchScenario}
-                className={`flex-1 min-w-[88px] flex items-center justify-center gap-1 py-2 px-2 rounded-lg text-xs border whitespace-nowrap ${
-                  interactionMode === 'DRAW_SCRATCH'
-                    ? 'bg-emerald-600 border-emerald-500 text-white font-semibold'
-                    : 'bg-slate-900 border-slate-800 text-slate-300'
-                }`}
-              >
-                <PenTool className="w-3.5 h-3.5 shrink-0" />
-                <span>از صفر</span>
-              </button>
-            </div>
-
-            <div className="space-y-2 min-w-0">
-              <label className="text-[11px] text-slate-400 block">نوع الگو:</label>
-              <div className="flex items-center flex-wrap sm:flex-nowrap gap-2 min-w-0">
-                <select
-                  value={activeLevelScenario.patternType}
-                  onChange={e => onPatternChange(e.target.value as PatternFamily)}
-                  className="flex-1 min-w-[140px] w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-                >
-                  {filterPatternsForRole(currentDrill?.role || 'ROOT').map(pf => (
-                    <option key={pf} value={pf}>
-                      {PATTERN_LABELS_FA[pf]}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  onClick={handleValidateActiveLevel}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors shrink-0 whitespace-nowrap"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>اعتبارسنجی قوانین</span>
-                </button>
-              </div>
-            </div>
-
             {renderValidationBanner()}
-
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] text-slate-400">نقاط موج (لیبل و قیمت قابل ویرایش):</span>
-                <button
-                  onClick={() => {
-                    const verts = activeLevelScenario.vertices;
-                    const last = verts[verts.length - 1];
-                    const defaultLabels =
-                      currentDrill?.role === 'CORRECTIVE'
-                        ? ['0', 'A', 'B', 'C', 'D', 'E']
-                        : ['0', '1', '2', '3', '4', '5'];
-                    const nextLabel = defaultLabels[verts.length] || `W${verts.length}`;
-                    onUpdateVertices([
-                      ...verts,
-                      {
-                        label: nextLabel,
-                        candleIndex: last ? last.candleIndex + 4 : 5,
-                        price: last ? Math.round(last.price * 1.03) : 50000,
-                        timestamp: last ? last.timestamp + 86400000 : Date.now(),
-                        isConfirmed: true
-                      }
-                    ]);
-                  }}
-                  className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-medium shrink-0"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>افزودن نقطه</span>
-                </button>
-              </div>
-              {activeLevelScenario.vertices.map((v, idx) => (
-                <div
-                  key={`subv-${idx}`}
-                  className="flex items-center gap-1.5 sm:gap-2 bg-slate-900/70 border border-slate-800 rounded-lg px-2 sm:px-2.5 py-1.5 min-w-0 max-w-full"
-                >
-                  <input
-                    type="text"
-                    value={v.label}
-                    onChange={e => {
-                      const next = activeLevelScenario.vertices.map((item, i) =>
-                        i === idx ? { ...item, label: e.target.value } : item
-                      );
-                      onUpdateVertices(next);
-                    }}
-                    className="w-11 shrink-0 bg-slate-950 border border-slate-700 rounded px-1 py-1 text-xs font-mono font-bold text-center text-cyan-300"
-                  />
-                  <input
-                    type="number"
-                    value={v.price}
-                    onChange={e => {
-                      const val = parseFloat(e.target.value);
-                      if (Number.isNaN(val)) return;
-                      const next = activeLevelScenario.vertices.map((item, i) =>
-                        i === idx ? { ...item, price: val } : item
-                      );
-                      onUpdateVertices(next);
-                    }}
-                    className="flex-1 min-w-0 w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-indigo-500"
-                  />
-                  <span className="text-[10.5px] text-slate-500 font-mono shrink-0">#{v.candleIndex + 1}</span>
-                  <button
-                    onClick={() => {
-                      if (activeLevelScenario.vertices.length === 0) return;
-                      onUpdateVertices(activeLevelScenario.vertices.filter((_, i) => i !== idx));
-                    }}
-                    disabled={activeLevelScenario.vertices.length === 0}
-                    className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30 shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
+            <ScenarioVertexListEditor
+              scenario={activeLevelScenario}
+              candles={candles}
+              parentRole={currentDrill?.role || 'ROOT'}
+              interactionMode={interactionMode}
+              onChangeInteractionMode={onChangeInteractionMode}
+              onUpdateVertices={onUpdateVertices}
+              onApplyPattern={onPatternChange}
+              onStartScratchDraw={onCreateScratchScenario}
+              onValidate={handleValidateActiveLevel}
+              onUnlock={onToggleLock ? () => onToggleLock(activeLevelScenario.id) : undefined}
+              availablePatterns={filterPatternsForRole(currentDrill?.role || 'ROOT')}
+            />
           </div>
         )}
 

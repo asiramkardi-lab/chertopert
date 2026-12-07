@@ -45,13 +45,14 @@ import {
   Minimize2,
   ZoomIn,
   ZoomOut,
-  RotateCcw,
   Eye,
   Compass,
   ChevronsDownUp,
   ChevronsUpDown,
   ArrowUpLeft,
-  ClipboardCheck
+  ClipboardCheck,
+  Crosshair,
+  Maximize
 } from 'lucide-react';
 
 export interface InteractiveElliottTreeProps {
@@ -160,6 +161,7 @@ interface GraphPositionedNode {
   accentColor: string;
   isActive: boolean;
   isInvalid: boolean;
+  validityScore?: number;
   role?: 'MOTIVE' | 'CORRECTIVE' | 'ROOT';
   scenarioNode?: ElliottTreeScenarioNode;
   legBranch?: ElliottTreeLegBranch;
@@ -178,10 +180,10 @@ interface GraphEdge {
 }
 
 const LAYOUT_CFG = {
-  colStep: 238,
-  rowGap: 14,
-  padX: 32,
-  padY: 28
+  colStep: 294,
+  rowGap: 18,
+  padX: 36,
+  padY: 32
 };
 
 function computeSpatialGraphLayout(
@@ -203,6 +205,7 @@ function computeSpatialGraphLayout(
     accentColor: string;
     isActive: boolean;
     isInvalid: boolean;
+    validityScore?: number;
     role?: 'MOTIVE' | 'CORRECTIVE' | 'ROOT';
     width: number;
     height: number;
@@ -231,15 +234,15 @@ function computeSpatialGraphLayout(
             ? `الگوی ۵ موجی (${bpSeq})`
             : `الگوی ۳ موجی (${bpSeq})`,
         subtitle: leg.canDrillDeeper
-          ? `انتظار در تایم ${leg.targetTimeframe}`
-          : leg.stopReasonFa || 'مرز عمق',
+          ? `ساختار مورد انتظار در تایم‌فریم ${leg.targetTimeframe}`
+          : leg.stopReasonFa || 'مرز عمق فرکتالی',
         meta: leg.expectedRuleTagFa,
         accentColor: leg.role === 'MOTIVE' ? '#10b981' : '#f59e0b',
         isActive: false,
         isInvalid: false,
         role: leg.role,
-        width: 196,
-        height: 50,
+        width: 236,
+        height: 68,
         legBranch: leg,
         parentScenarioNode: parentSc,
         children: []
@@ -253,14 +256,14 @@ function computeSpatialGraphLayout(
       title: `${leg.legLabel} (${pctTxt})`,
       subtitle: `${leg.expectedSubwaveCount} موجی · ${leg.nature === 'IMPULSIVE_MOMENTUM' ? 'شتابدار' : 'فرکتالی'}`,
       meta: leg.targetTimeframe
-        ? `${leg.candleSpan} کندل · ${leg.canDrillDeeper ? `هدف ${leg.targetTimeframe}` : 'توقف'}`
+        ? `${leg.candleSpan} کندل · ${leg.canDrillDeeper ? `تایم هدف ${leg.targetTimeframe}` : 'انتهای عمق'}`
         : `${leg.candleSpan} کندل`,
       accentColor: leg.role === 'MOTIVE' ? '#34d399' : '#fbbf24',
       isActive: leg.isOnActiveDrillPath,
       isInvalid: false,
       role: leg.role,
-      width: 184,
-      height: 58,
+      width: 226,
+      height: 82,
       legBranch: leg,
       parentScenarioNode: parentSc,
       children: legChildren
@@ -283,9 +286,10 @@ function computeSpatialGraphLayout(
       accentColor: scNode.scenario.color || '#38bdf8',
       isActive: scNode.isActive || scNode.isOnActivePath,
       isInvalid: !scNode.isValid || !scNode.consistency.isConsistent || scNode.isDiscarded,
+      validityScore: scNode.scenario.validityScore,
       role: scNode.parentRole,
-      width: 204,
-      height: 66,
+      width: 244,
+      height: 92,
       scenarioNode: scNode,
       children: legItems
     };
@@ -295,18 +299,17 @@ function computeSpatialGraphLayout(
     id: 'graph_asset_root',
     kind: 'ROOT_ASSET',
     title: assetLabel || 'ساختار کلان فرکتالی',
-    subtitle: `${roots.length} سناریو · کل یال‌ها`,
+    subtitle: `${roots.length} سناریوی ریشه · نقشه درختی`,
     meta: 'ریشه الیوت',
     accentColor: '#818cf8',
     isActive: true,
     isInvalid: false,
     role: 'ROOT',
-    width: 170,
-    height: 60,
+    width: 212,
+    height: 76,
     children: roots.map(r => buildScenarioItem(r))
   };
 
-  // Measure vertical leaf slots recursively
   const countLeafUnits = (item: TempTreeItem): number => {
     if (item.children.length === 0) return 1;
     return item.children.reduce((sum, ch) => sum + countLeafUnits(ch), 0);
@@ -314,7 +317,7 @@ function computeSpatialGraphLayout(
 
   const nodes: GraphPositionedNode[] = [];
   const edges: GraphEdge[] = [];
-  const unitHeight = 72;
+  const unitHeight = 104;
   let maxDepth = 0;
 
   const placeItem = (item: TempTreeItem, depth: number, yStart: number): { centerY: number; spanPx: number } => {
@@ -336,6 +339,7 @@ function computeSpatialGraphLayout(
         accentColor: item.accentColor,
         isActive: item.isActive,
         isInvalid: item.isInvalid,
+        validityScore: item.validityScore,
         role: item.role,
         scenarioNode: item.scenarioNode,
         legBranch: item.legBranch,
@@ -370,6 +374,7 @@ function computeSpatialGraphLayout(
       accentColor: item.accentColor,
       isActive: item.isActive,
       isInvalid: item.isInvalid,
+      validityScore: item.validityScore,
       role: item.role,
       scenarioNode: item.scenarioNode,
       legBranch: item.legBranch,
@@ -401,7 +406,7 @@ function computeSpatialGraphLayout(
   placeItem(rootItem, 0, LAYOUT_CFG.padY);
 
   const width = LAYOUT_CFG.padX * 2 + (maxDepth + 1) * LAYOUT_CFG.colStep;
-  const height = Math.max(260, LAYOUT_CFG.padY * 2 + totalUnits * unitHeight);
+  const height = Math.max(320, LAYOUT_CFG.padY * 2 + totalUnits * unitHeight);
 
   return { nodes, edges, width, height };
 }
@@ -433,15 +438,36 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   const [expandedLegs, setExpandedLegs] = useState<Record<string, boolean>>({});
   const [expandedLayersByNodeId, setExpandedLayersByNodeId] = useState<Record<string, boolean>>({});
   const [isGraphModalOpen, setIsGraphModalOpen] = useState(false);
+  const [fullscreenSurface, setFullscreenSurface] = useState<'OUTLINER' | 'GRAPH'>('OUTLINER');
   const [graphShowBlueprints, setGraphShowBlueprints] = useState(true);
   const [graphOnlyActiveScenario, setGraphOnlyActiveScenario] = useState(false);
-  const [graphZoom, setGraphZoom] = useState(0.88);
+  const [graphView, setGraphView] = useState<{ zoom: number; panX: number; panY: number }>({
+    zoom: 0.9,
+    panX: 18,
+    panY: 18
+  });
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(null);
   const [hoveredTooltip, setHoveredTooltip] = useState<{
     rect: { left: number; right: number; top: number; bottom: number; width: number; height: number };
     payload: TreeNodeTooltipPayload;
   } | null>(null);
-  const graphScrollRef = useRef<HTMLDivElement | null>(null);
+  const graphViewportRef = useRef<HTMLDivElement | null>(null);
+  const graphDragRef = useRef<{
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+    moved: boolean;
+  } | null>(null);
+  const graphPinchRef = useRef<{
+    startDist: number;
+    startZoom: number;
+    midX: number;
+    midY: number;
+    startPanX: number;
+    startPanY: number;
+  } | null>(null);
+  const graphIgnoreClickRef = useRef<boolean>(false);
   const tooltipTimerRef = useRef<number | null>(null);
 
   const clearTooltipTimer = () => {
@@ -464,6 +490,24 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
       window.removeEventListener('resize', clearTooltip);
     };
   }, []);
+
+  const openTreeFullscreen = (preferred?: 'OUTLINER' | 'GRAPH') => {
+    clearTooltipTimer();
+    setHoveredTooltip(null);
+    setFullscreenSurface(preferred ?? (surfaceMode === 'GRAPH_INLINE' ? 'GRAPH' : 'OUTLINER'));
+    setIsGraphModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (!isGraphModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsGraphModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isGraphModalOpen]);
 
   const showNodeTooltip = (el: Element | null, payload: TreeNodeTooltipPayload | undefined) => {
     clearTooltipTimer();
@@ -1342,10 +1386,208 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
     );
   };
 
+  const clampGraphZoom = (z: number) => Math.max(0.28, Math.min(2.2, Math.round(z * 1000) / 1000));
+
+  const fitGraphToViewport = () => {
+    const el = graphViewportRef.current;
+    const viewW = Math.max(320, spatialGraph.width);
+    const viewH = Math.max(240, spatialGraph.height);
+    if (!el) {
+      setGraphView({ zoom: 0.72, panX: 16, panY: 16 });
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const cw = Math.max(260, rect.width - 24);
+    const ch = Math.max(220, rect.height - 24);
+    const fitZ = clampGraphZoom(Math.min(1.08, Math.max(0.32, Math.min(cw / viewW, ch / viewH))));
+    const panX = Math.round((rect.width - viewW * fitZ) / 2);
+    const panY = Math.round(Math.max(12, (rect.height - viewH * fitZ) / 2));
+    setGraphView({ zoom: fitZ, panX, panY });
+  };
+
+  const focusActiveGraphNode = () => {
+    const el = graphViewportRef.current;
+    const activeGNode =
+      spatialGraph.nodes.find(n => n.kind === 'SCENARIO' && n.isActive) || spatialGraph.nodes[0];
+    if (!el || !activeGNode) return;
+    const rect = el.getBoundingClientRect();
+    const targetZ = clampGraphZoom(Math.max(0.95, graphView.zoom));
+    const nodeCx = activeGNode.x + activeGNode.width / 2;
+    const nodeCy = activeGNode.y + activeGNode.height / 2;
+    setGraphView({
+      zoom: targetZ,
+      panX: Math.round(rect.width / 2 - nodeCx * targetZ),
+      panY: Math.round(rect.height / 2 - nodeCy * targetZ)
+    });
+  };
+
+  const zoomGraphAtCenter = (factor: number) => {
+    const el = graphViewportRef.current;
+    setGraphView(prev => {
+      const nextZoom = clampGraphZoom(prev.zoom * factor);
+      if (!el) return { ...prev, zoom: nextZoom };
+      const rect = el.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const worldX = (cx - prev.panX) / prev.zoom;
+      const worldY = (cy - prev.panY) / prev.zoom;
+      return {
+        zoom: nextZoom,
+        panX: Math.round(cx - worldX * nextZoom),
+        panY: Math.round(cy - worldY * nextZoom)
+      };
+    });
+  };
+
+  useEffect(() => {
+    if (surfaceMode === 'GRAPH_INLINE' || (isGraphModalOpen && fullscreenSurface === 'GRAPH')) {
+      const id = window.requestAnimationFrame(() => fitGraphToViewport());
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [surfaceMode, isGraphModalOpen, fullscreenSurface, graphOnlyActiveScenario, graphShowBlueprints, forest.roots.length]);
+
+  const handleGraphWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const el = graphViewportRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    setGraphView(prev => {
+      const nextZoom = clampGraphZoom(prev.zoom * factor);
+      const worldX = (px - prev.panX) / prev.zoom;
+      const worldY = (py - prev.panY) / prev.zoom;
+      return {
+        zoom: nextZoom,
+        panX: Math.round(px - worldX * nextZoom),
+        panY: Math.round(py - worldY * nextZoom)
+      };
+    });
+  };
+
+  const handleGraphMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    graphIgnoreClickRef.current = false;
+    graphDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startPanX: graphView.panX,
+      startPanY: graphView.panY,
+      moved: false
+    };
+  };
+
+  const handleGraphMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const drag = graphDragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 5) {
+      drag.moved = true;
+      graphIgnoreClickRef.current = true;
+      setHoveredTooltip(null);
+    }
+    if (drag.moved) {
+      setGraphView(prev => ({
+        ...prev,
+        panX: Math.round(drag.startPanX + dx),
+        panY: Math.round(drag.startPanY + dy)
+      }));
+    }
+  };
+
+  const handleGraphMouseUp = () => {
+    if (graphDragRef.current?.moved) {
+      window.setTimeout(() => {
+        graphIgnoreClickRef.current = false;
+      }, 0);
+    }
+    graphDragRef.current = null;
+  };
+
+  const handleGraphTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const el = graphViewportRef.current;
+      const rect = el?.getBoundingClientRect();
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || 1;
+      const midX = (t0.clientX + t1.clientX) / 2 - (rect?.left ?? 0);
+      const midY = (t0.clientY + t1.clientY) / 2 - (rect?.top ?? 0);
+      graphDragRef.current = null;
+      graphPinchRef.current = {
+        startDist: dist,
+        startZoom: graphView.zoom,
+        midX,
+        midY,
+        startPanX: graphView.panX,
+        startPanY: graphView.panY
+      };
+      return;
+    }
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      graphPinchRef.current = null;
+      graphIgnoreClickRef.current = false;
+      graphDragRef.current = {
+        startX: t.clientX,
+        startY: t.clientY,
+        startPanX: graphView.panX,
+        startPanY: graphView.panY,
+        moved: false
+      };
+    }
+  };
+
+  const handleGraphTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && graphPinchRef.current) {
+      const p = graphPinchRef.current;
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY) || p.startDist;
+      const nextZoom = clampGraphZoom(p.startZoom * (dist / p.startDist));
+      const worldX = (p.midX - p.startPanX) / p.startZoom;
+      const worldY = (p.midY - p.startPanY) / p.startZoom;
+      graphIgnoreClickRef.current = true;
+      setGraphView({
+        zoom: nextZoom,
+        panX: Math.round(p.midX - worldX * nextZoom),
+        panY: Math.round(p.midY - worldY * nextZoom)
+      });
+      return;
+    }
+    if (e.touches.length === 1 && graphDragRef.current) {
+      const t = e.touches[0];
+      const dx = t.clientX - graphDragRef.current.startX;
+      const dy = t.clientY - graphDragRef.current.startY;
+      if (!graphDragRef.current.moved && Math.hypot(dx, dy) > 6) {
+        graphDragRef.current.moved = true;
+        graphIgnoreClickRef.current = true;
+      }
+      if (graphDragRef.current.moved) {
+        setGraphView(prev => ({
+          ...prev,
+          panX: Math.round(graphDragRef.current!.startPanX + dx),
+          panY: Math.round(graphDragRef.current!.startPanY + dy)
+        }));
+      }
+    }
+  };
+
+  const handleGraphTouchEnd = () => {
+    graphPinchRef.current = null;
+    if (graphDragRef.current?.moved) {
+      window.setTimeout(() => {
+        graphIgnoreClickRef.current = false;
+      }, 0);
+    }
+    graphDragRef.current = null;
+  };
+
   const renderSpatialGraphCanvas = (isModal: boolean) => {
     const viewW = spatialGraph.width;
     const viewH = spatialGraph.height;
-    const zoomFactor = isModal ? graphZoom : Math.min(0.75, graphZoom);
 
     return (
       <div className="flex flex-col flex-1 min-h-0 gap-2">
@@ -1355,10 +1597,10 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             <button
               type="button"
               onClick={() => setGraphOnlyActiveScenario(v => !v)}
-              className={`px-2 py-1 rounded-md border font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] sm:min-h-0 px-2.5 py-1 rounded-lg border font-semibold whitespace-nowrap transition-colors ${
                 graphOnlyActiveScenario
                   ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
               }`}
             >
               {graphOnlyActiveScenario ? 'فقط سناریوی فعال' : `همه سناریوها (${forest.roots.length})`}
@@ -1366,84 +1608,116 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             <button
               type="button"
               onClick={() => setGraphShowBlueprints(v => !v)}
-              className={`px-2 py-1 rounded-md border font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] sm:min-h-0 px-2.5 py-1 rounded-lg border font-semibold whitespace-nowrap transition-colors ${
                 graphShowBlueprints
                   ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
               }`}
             >
-              {graphShowBlueprints ? 'نمایش زیرموج‌های مورد انتظار' : 'فقط گره‌های بازشده'}
+              {graphShowBlueprints ? 'با زیرموج‌ها' : 'فقط گره‌های بازشده'}
             </button>
           </div>
 
-          <div className="flex items-center gap-1 font-mono tabular-nums shrink-0">
+          <div className="flex items-center gap-1 font-mono tabular-nums shrink-0 flex-wrap">
             <button
               type="button"
-              onClick={() => setGraphZoom(z => Math.max(0.45, Math.round((z - 0.12) * 100) / 100))}
+              onClick={() => zoomGraphAtCenter(0.84)}
               title="کوچک‌نمایی"
-              className="p-1 rounded bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
+              className="p-1.5 sm:p-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="text-[10.5px] text-slate-300 px-1.5">
-              {Math.round(zoomFactor * 100)}%
+            <span className="text-[10.5px] text-slate-200 px-1.5 min-w-[42px] text-center">
+              {Math.round(graphView.zoom * 100)}%
             </span>
             <button
               type="button"
-              onClick={() => setGraphZoom(z => Math.min(1.6, Math.round((z + 0.12) * 100) / 100))}
+              onClick={() => zoomGraphAtCenter(1.18)}
               title="بزرگ‌نمایی"
-              className="p-1 rounded bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
+              className="p-1.5 sm:p-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => setGraphZoom(0.95)}
-              title="بازنشانی نما"
-              className="p-1 rounded bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
+              onClick={fitGraphToViewport}
+              title="جا دادن کل گراف در کادر"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 hover:text-cyan-300 font-sans text-[10.5px] font-semibold"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <Maximize className="w-3 h-3" />
+              <span>تناسب</span>
             </button>
-            {isModal && (
+            <button
+              type="button"
+              onClick={focusActiveGraphNode}
+              title="تمرکز و بزرگنمایی روی سناریوی فعال"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 hover:text-cyan-300 font-sans text-[10.5px] font-semibold"
+            >
+              <Crosshair className="w-3 h-3" />
+              <span>فعال</span>
+            </button>
+            {!isModal && (
               <button
                 type="button"
-                onClick={() => setIsGraphModalOpen(false)}
-                className="flex items-center gap-1 px-2.5 py-1 mr-1 rounded-md bg-slate-800 hover:bg-slate-700 text-white font-sans font-semibold"
+                onClick={() => openTreeFullscreen('GRAPH')}
+                className="flex items-center gap-1 px-2.5 py-1 mr-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-sans font-bold text-[10.5px]"
               >
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>بستن</span>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>تمام‌صفحه</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Scrollable & Zoomable SVG Graph Viewport (LTR inside canvas so left->right tree branches cleanly) */}
+        {/* Pan & Zoom Interactive Viewport (Drag to pan, Wheel / Pinch to zoom, HTML RTL Cards) */}
         <div
-          ref={graphScrollRef}
+          ref={graphViewportRef}
           dir="ltr"
-          className={`relative flex-1 min-h-0 overflow-auto rounded-xl border border-slate-800 bg-[#060a13] ${
-            isModal ? 'h-full' : 'h-[300px] sm:h-[400px]'
+          data-testid={isModal ? 'spatial-graph-modal-viewport' : 'spatial-graph-inline-viewport'}
+          onWheel={handleGraphWheel}
+          onMouseDown={handleGraphMouseDown}
+          onMouseMove={handleGraphMouseMove}
+          onMouseUp={handleGraphMouseUp}
+          onMouseLeave={handleGraphMouseUp}
+          onTouchStart={handleGraphTouchStart}
+          onTouchMove={handleGraphTouchMove}
+          onTouchEnd={handleGraphTouchEnd}
+          onTouchCancel={handleGraphTouchEnd}
+          style={{
+            backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px)',
+            backgroundSize: `${Math.max(14, Math.round(24 * graphView.zoom))}px ${Math.max(
+              14,
+              Math.round(24 * graphView.zoom)
+            )}px`,
+            backgroundPosition: `${graphView.panX}px ${graphView.panY}px`
+          }}
+          className={`relative flex-1 min-h-0 overflow-hidden rounded-xl border border-slate-800 bg-[#050912] select-none touch-none cursor-grab active:cursor-grabbing ${
+            isModal ? 'h-full' : 'h-[380px] sm:h-[460px]'
           }`}
         >
+          {/* Floating Pan/Zoom Hint Pill */}
+          <div
+            dir="rtl"
+            className="pointer-events-none absolute bottom-2 left-2 z-20 px-2 py-0.5 rounded-md bg-slate-950/85 border border-slate-800 text-[10px] text-slate-400 hidden sm:block"
+          >
+            درگ: جابجایی · اسکرول موس: بزرگنمایی
+          </div>
+
           <div
             style={{
-              width: `${Math.round(viewW * zoomFactor)}px`,
-              height: `${Math.round(viewH * zoomFactor)}px`
+              width: `${viewW}px`,
+              height: `${viewH}px`,
+              transform: `translate(${graphView.panX}px, ${graphView.panY}px) scale(${graphView.zoom})`,
+              transformOrigin: '0 0'
             }}
-            className="relative"
+            className="relative will-change-transform"
           >
+            {/* Smooth Cubic Bezier Connections Layer */}
             <svg
-              viewBox={`0 0 ${viewW} ${viewH}`}
-              className="w-full h-full block select-none"
+              width={viewW}
+              height={viewH}
+              className="absolute inset-0 pointer-events-none block"
             >
-              <defs>
-                <pattern id="tree-dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
-                  <circle cx="2" cy="2" r="0.9" fill="#1e293b" />
-                </pattern>
-              </defs>
-              <rect width={viewW} height={viewH} fill="url(#tree-dot-grid)" />
-
-              {/* Cubic Bezier Connections */}
               {spatialGraph.edges.map(edge => {
                 const dx = (edge.toX - edge.fromX) * 0.48;
                 const d = `M ${edge.fromX} ${edge.fromY} C ${edge.fromX + dx} ${edge.fromY}, ${
@@ -1455,139 +1729,169 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       d={d}
                       fill="none"
                       stroke={edge.color}
-                      strokeWidth={edge.isActive ? 2.4 : 1.35}
-                      strokeOpacity={edge.isActive ? 0.95 : 0.42}
+                      strokeWidth={edge.isActive ? 2.6 : 1.5}
+                      strokeOpacity={edge.isActive ? 0.95 : 0.48}
                       strokeDasharray={edge.isDashed ? '5 4' : undefined}
                     />
                     <circle
                       cx={edge.toX}
                       cy={edge.toY}
-                      r={edge.isActive ? 3.2 : 2.2}
+                      r={edge.isActive ? 3.5 : 2.5}
                       fill={edge.color}
                     />
                   </g>
                 );
               })}
-
-              {/* Interactive SVG Nodes */}
-              {spatialGraph.nodes.map(gNode => {
-                const isSelected = selectedGraphNodeId === gNode.id;
-                const borderCol = isSelected
-                  ? '#22d3ee'
-                  : gNode.isInvalid
-                  ? '#f43f5e'
-                  : gNode.isActive
-                  ? '#38bdf8'
-                  : '#334155';
-                const fillCol =
-                  gNode.kind === 'ROOT_ASSET'
-                    ? '#111936'
-                    : gNode.kind === 'SCENARIO'
-                    ? gNode.isActive
-                      ? '#10203e'
-                      : '#0b1326'
-                    : gNode.kind === 'LEG'
-                    ? '#091120'
-                    : '#070b15';
-
-                const graphTooltip =
-                  gNode.kind === 'SCENARIO' && gNode.scenarioNode
-                    ? scenarioTooltipById[gNode.scenarioNode.id]
-                    : (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') && gNode.legBranch
-                    ? legTooltipById[gNode.legBranch.id]
-                    : undefined;
-
-                return (
-                  <g
-                    key={gNode.id}
-                    transform={`translate(${gNode.x}, ${gNode.y})`}
-                    onMouseEnter={e => {
-                      if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
-                        onHoverScenario?.(gNode.scenarioNode.scenarioId);
-                      } else if (
-                        (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
-                        gNode.parentScenarioNode &&
-                        gNode.legBranch
-                      ) {
-                        onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
-                      }
-                      showNodeTooltip(e.currentTarget, graphTooltip);
-                    }}
-                    onMouseLeave={() => {
-                      if (gNode.kind === 'SCENARIO') {
-                        onHoverScenario?.(null);
-                      } else if (gNode.parentScenarioNode) {
-                        onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
-                      }
-                      if (graphTooltip) hideNodeTooltip(graphTooltip.nodeId);
-                    }}
-                    onClick={() => {
-                      setSelectedGraphNodeId(gNode.id);
-                      if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
-                        onSelectScenarioNode(gNode.scenarioNode);
-                      } else if (
-                        (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
-                        gNode.parentScenarioNode &&
-                        gNode.legBranch
-                      ) {
-                        onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
-                      }
-                    }}
-                    className="cursor-pointer"
-                  >
-                    <rect
-                      x={0}
-                      y={0}
-                      width={gNode.width}
-                      height={gNode.height}
-                      rx={10}
-                      fill={fillCol}
-                      stroke={borderCol}
-                      strokeWidth={gNode.isActive || isSelected ? 1.8 : 1}
-                    />
-                    {/* Color Indicator Square */}
-                    <rect
-                      x={10}
-                      y={12}
-                      width={8}
-                      height={8}
-                      rx={2}
-                      fill={gNode.accentColor}
-                    />
-                    <text
-                      x={24}
-                      y={19}
-                      fill="#f1f5f9"
-                      fontSize="11"
-                      fontWeight="700"
-                      fontFamily="Vazirmatn, sans-serif"
-                    >
-                      {gNode.title.length > 23 ? `${gNode.title.slice(0, 22)}…` : gNode.title}
-                    </text>
-                    <text
-                      x={10}
-                      y={36}
-                      fill="#94a3b8"
-                      fontSize="9.5"
-                      fontFamily="Vazirmatn, sans-serif"
-                    >
-                      {gNode.subtitle.length > 29
-                        ? `${gNode.subtitle.slice(0, 28)}…`
-                        : gNode.subtitle}
-                    </text>
-                    <text
-                      x={10}
-                      y={gNode.height - 9}
-                      fill={gNode.isInvalid ? '#fb7185' : '#38bdf8'}
-                      fontSize="9"
-                      fontFamily="JetBrains Mono, monospace"
-                    >
-                      {gNode.meta.length > 30 ? `${gNode.meta.slice(0, 29)}…` : gNode.meta}
-                    </text>
-                  </g>
-                );
-              })}
             </svg>
+
+            {/* Crisp Interactive HTML RTL Node Cards Layer */}
+            {spatialGraph.nodes.map(gNode => {
+              const isSelected = selectedGraphNodeId === gNode.id;
+              const borderCol = isSelected
+                ? 'border-cyan-400 ring-2 ring-cyan-400/35'
+                : gNode.isInvalid
+                ? 'border-rose-500/70'
+                : gNode.isActive
+                ? 'border-sky-400/80 ring-1 ring-sky-400/25'
+                : 'border-slate-700/85 hover:border-slate-500';
+              const bgCol =
+                gNode.kind === 'ROOT_ASSET'
+                  ? 'bg-[#111936]'
+                  : gNode.kind === 'SCENARIO'
+                  ? gNode.isActive
+                    ? 'bg-[#0f203d]'
+                    : 'bg-[#0b1326]'
+                  : gNode.kind === 'LEG'
+                  ? 'bg-[#091222]'
+                  : 'bg-[#070b15]';
+
+              const graphTooltip =
+                gNode.kind === 'SCENARIO' && gNode.scenarioNode
+                  ? scenarioTooltipById[gNode.scenarioNode.id]
+                  : (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') && gNode.legBranch
+                  ? legTooltipById[gNode.legBranch.id]
+                  : undefined;
+
+              return (
+                <div
+                  key={gNode.id}
+                  dir="rtl"
+                  style={{
+                    left: gNode.x,
+                    top: gNode.y,
+                    width: gNode.width,
+                    height: gNode.height
+                  }}
+                  onMouseEnter={e => {
+                    if (graphDragRef.current?.moved) return;
+                    if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
+                      onHoverScenario?.(gNode.scenarioNode.scenarioId);
+                    } else if (
+                      (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
+                      gNode.parentScenarioNode &&
+                      gNode.legBranch
+                    ) {
+                      onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
+                    }
+                    showNodeTooltip(e.currentTarget, graphTooltip);
+                  }}
+                  onMouseLeave={() => {
+                    if (gNode.kind === 'SCENARIO') {
+                      onHoverScenario?.(null);
+                    } else if (gNode.parentScenarioNode) {
+                      onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
+                    }
+                    if (graphTooltip) hideNodeTooltip(graphTooltip.nodeId);
+                  }}
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (graphIgnoreClickRef.current) return;
+                    setSelectedGraphNodeId(gNode.id);
+                    if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
+                      onSelectScenarioNode(gNode.scenarioNode);
+                    } else if (
+                      (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
+                      gNode.parentScenarioNode &&
+                      gNode.legBranch
+                    ) {
+                      onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
+                    }
+                  }}
+                  className={`absolute rounded-xl border ${borderCol} ${bgCol} px-3 py-2 flex flex-col justify-between shadow-lg cursor-pointer transition-colors overflow-hidden`}
+                >
+                  {/* Top Accent Strip */}
+                  <div
+                    className="absolute inset-x-0 top-0 h-0.5"
+                    style={{ backgroundColor: gNode.accentColor }}
+                  />
+
+                  <div className="flex items-start justify-between gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="w-2 h-2 rounded-sm shrink-0"
+                        style={{ backgroundColor: gNode.accentColor }}
+                      />
+                      <span className="text-[12px] font-bold text-slate-100 truncate">
+                        {gNode.title}
+                      </span>
+                    </div>
+                    {typeof gNode.validityScore === 'number' && (
+                      <span
+                        className={`font-mono text-[10.5px] font-bold tabular-nums shrink-0 ${
+                          gNode.isInvalid ? 'text-rose-400' : 'text-emerald-400'
+                        }`}
+                      >
+                        {gNode.validityScore}%
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="text-[10.5px] text-slate-300/90 truncate">
+                    {gNode.subtitle}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1.5 text-[9.5px] font-mono tabular-nums pt-0.5 border-t border-slate-800/70">
+                    <span className={gNode.isInvalid ? 'text-rose-300 truncate' : 'text-cyan-300 truncate'}>
+                      {gNode.meta}
+                    </span>
+
+                    {gNode.kind === 'SCENARIO' && gNode.scenarioNode && (
+                      <button
+                        type="button"
+                        onMouseDown={e => e.stopPropagation()}
+                        onTouchStart={e => e.stopPropagation()}
+                        onClick={e => {
+                          e.stopPropagation();
+                          onSelectScenarioNode(gNode.scenarioNode!);
+                          if (isModal) setIsGraphModalOpen(false);
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-500/45 text-cyan-200 font-sans text-[9.5px] font-semibold shrink-0"
+                      >
+                        چارت
+                      </button>
+                    )}
+
+                    {(gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
+                      gNode.parentScenarioNode &&
+                      gNode.legBranch?.canDrillDeeper && (
+                        <button
+                          type="button"
+                          onMouseDown={e => e.stopPropagation()}
+                          onTouchStart={e => e.stopPropagation()}
+                          onClick={e => {
+                            e.stopPropagation();
+                            onDrillLeg(gNode.parentScenarioNode!, gNode.legBranch!);
+                            if (isModal) setIsGraphModalOpen(false);
+                          }}
+                          className="px-1.5 py-0.5 rounded bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-500/45 text-indigo-200 font-sans text-[9.5px] font-semibold shrink-0"
+                        >
+                          ریزشماری
+                        </button>
+                      )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -1748,8 +2052,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
             <button
               type="button"
-              onClick={() => setIsGraphModalOpen(true)}
-              title="نمایش نقشه درختی تمام‌صفحه با زوم و جابجایی"
+              data-testid={`${testIdPrefix}-fullscreen-btn`}
+              onClick={() => openTreeFullscreen()}
+              title="نمایش تمام‌صفحه ساختار درختی یا گراف"
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-indigo-200 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
             >
               <Maximize2 className="w-3 h-3" />
@@ -1774,32 +2079,178 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
         </div>
       )}
 
-      {/* Full-Screen Spatial Interactive Graph Modal */}
-      {isGraphModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="نقشه گراف فرکتالی امواج الیوت"
-          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm p-2 sm:p-5 flex flex-col gap-2 sm:gap-3 overflow-hidden"
-        >
-          <div className="flex items-center justify-between gap-2 sm:gap-3 flex-wrap shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <GitBranch className="w-5 h-5 text-cyan-400 shrink-0" />
-              <h3 className="text-sm sm:text-base font-bold text-white truncate">
-                نقشه درختی کامل امواج الیوت · {assetLabel}
-              </h3>
-            </div>
-            <div className="text-xs font-mono text-slate-400 hidden sm:flex items-center gap-2 tabular-nums shrink-0">
-              <span className="text-emerald-400">● اصلی ۵ موجی</span>
-              <span className="text-amber-400">● اصلاحی ۳ موجی</span>
-              <span className="text-cyan-400">● مسیر فعال چارت</span>
-              <span className="text-rose-400">● خطای قانون</span>
-            </div>
-          </div>
+      {/* Full-Screen Modal for BOTH Structured Hierarchical Tree & Spatial Graph rendered in body Portal */}
+      {isGraphModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            dir="rtl"
+            role="dialog"
+            aria-modal="true"
+            aria-label={
+              fullscreenSurface === 'OUTLINER'
+                ? 'ساختار درختی تمام‌صفحه امواج الیوت'
+                : 'نقشه گراف فرکتالی امواج الیوت'
+            }
+            data-testid="spatial-graph-fullscreen-modal"
+            className="fixed inset-0 z-[9990] bg-[#04070f]/95 backdrop-blur-md p-2 sm:p-5 flex flex-col gap-2.5 sm:gap-3 overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-2 sm:gap-3 flex-wrap shrink-0 border-b border-slate-800/80 pb-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <GitBranch className="w-5 h-5 text-cyan-400 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                    {fullscreenSurface === 'OUTLINER'
+                      ? `ساختار درختی فرکتالی امواج الیوت · ${assetLabel}`
+                      : `نقشه گرافی کامل امواج الیوت · ${assetLabel}`}
+                  </h3>
+                  <div className="text-[11px] font-mono tabular-nums text-slate-400 flex items-center gap-2">
+                    <span>{forest.roots.length} سناریو</span>
+                    <span className="text-slate-700">·</span>
+                    <span className="text-emerald-400 font-bold">{forest.validScenariosCount} معتبر</span>
+                    <span className="text-slate-700">·</span>
+                    <span>{forest.totalLegsCount} یال</span>
+                    <span className="text-slate-700">·</span>
+                    <span className="text-cyan-300">عمق {forest.maxDepthReached + 1}</span>
+                  </div>
+                </div>
+              </div>
 
-          {renderSpatialGraphCanvas(true)}
-        </div>
-      )}
+              <div className="flex items-center gap-2 flex-wrap shrink-0">
+                <div
+                  data-testid="tree-fullscreen-mode-switch"
+                  className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]"
+                >
+                  <button
+                    type="button"
+                    data-testid="tree-fullscreen-tab-outliner"
+                    onClick={() => setFullscreenSurface('OUTLINER')}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
+                      fullscreenSurface === 'OUTLINER'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <GitBranch className="w-3.5 h-3.5 shrink-0" />
+                    <span>ساختار درختی</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tree-fullscreen-tab-graph"
+                    onClick={() => setFullscreenSurface('GRAPH')}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
+                      fullscreenSurface === 'GRAPH'
+                        ? 'bg-cyan-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Compass className="w-3.5 h-3.5 shrink-0" />
+                    <span>نمایش گرافی</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="tree-fullscreen-close-btn"
+                  onClick={() => setIsGraphModalOpen(false)}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-white font-bold text-xs transition-colors"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span>بستن</span>
+                </button>
+              </div>
+            </div>
+
+            {fullscreenSurface === 'OUTLINER' ? (
+              <div className="flex flex-col flex-1 min-h-0 gap-2.5">
+                {/* Fullscreen Structured Tree Controls */}
+                <div className="flex items-center justify-between gap-2 flex-wrap bg-[#09101f] border border-slate-800 rounded-xl px-3 py-2 shrink-0">
+                  <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px] overflow-x-auto scrollbar-none">
+                    <button
+                      type="button"
+                      onClick={() => setFilterMode('ALL')}
+                      className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
+                        filterMode === 'ALL'
+                          ? 'bg-indigo-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      همه ({forest.roots.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilterMode('VALID')}
+                      className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
+                        filterMode === 'VALID'
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      فقط معتبرها
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilterMode('DRILLED')}
+                      className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
+                        filterMode === 'DRILLED'
+                          ? 'bg-cyan-600 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      زیرموج‌دار
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => expandOrCollapseAll(true)}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold transition-colors"
+                    >
+                      <ChevronsUpDown className="w-3.5 h-3.5" />
+                      <span>باز کردن همه</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => expandOrCollapseAll(false)}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold transition-colors"
+                    >
+                      <ChevronsDownUp className="w-3.5 h-3.5" />
+                      <span>بستن همه</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Fullscreen Scrollable Hierarchical Structured Tree */}
+                <div
+                  data-testid="tree-fullscreen-outliner-viewport"
+                  className="flex-1 min-h-0 overflow-y-auto px-1 py-1"
+                >
+                  {filteredRoots.length === 0 ? (
+                    <div className="p-6 rounded-xl bg-[#09101f] border border-slate-800 text-center text-xs text-slate-400 max-w-xl mx-auto mt-6">
+                      سناریویی مطابق این فیلتر یافت نشد. فیلتر «همه» را انتخاب کنید.
+                    </div>
+                  ) : (
+                    <div
+                      className={
+                        filteredRoots.length > 1
+                          ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start max-w-[1600px] mx-auto w-full'
+                          : 'max-w-4xl mx-auto w-full space-y-2.5'
+                      }
+                    >
+                      {filteredRoots.map((rootNode, rIdx) =>
+                        renderScenarioBranch(rootNode, rIdx === filteredRoots.length - 1)
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              renderSpatialGraphCanvas(true)
+            )}
+          </div>,
+          document.body
+        )}
 
       {/* Viewport-Clamped Non-Overlapping Portal Hover Tooltip for Fractal Tree Nodes */}
       {hoveredTooltip &&

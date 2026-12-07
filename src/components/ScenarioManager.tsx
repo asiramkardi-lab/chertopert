@@ -31,8 +31,14 @@ import {
   isInvalidTriangle
 } from '../engine/rulesEngine';
 import { filterPatternsForRole } from '../engine/fractalSyncEngine';
+import {
+  auditScenariosForInvalidity,
+  getCategoryFilterLabelFa
+} from '../engine/scenarioBatchUtils';
+import { ScenarioToolbarAndTriage } from './ScenarioToolbarAndTriage';
 import { ChartInteractionMode } from './ChartStudio';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
+import { ScenarioVertexListEditor } from './ScenarioVertexListEditor';
 import {
   AlertTriangle,
   Check,
@@ -45,11 +51,11 @@ import {
   FolderGit2,
   Layers,
   Lock,
-  Move,
   Pencil,
   PenTool,
   Pin,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Star,
@@ -71,6 +77,12 @@ interface ScenarioManagerProps {
   onRenameScenario?: (id: string, newName: string) => void;
   onSetPrimaryScenario?: (id: string) => void;
   onDeleteScenario: (id: string) => void;
+  onDeleteBatchScenarios?: (ids: string[]) => void;
+  onValidateBatchScenarios?: (items: Array<{ id: string; summary: ValidationSummary }>) => void;
+  onRegenerateScenarios?: (
+    category: 'ALL' | ScenarioCategory,
+    options?: { replaceOnlyIds?: string[]; preferValidCandidates?: boolean }
+  ) => void;
   onNewScenario: () => void;
   onStartScratchDraw?: () => void;
   onCreateCustomScenario?: (pattern: PatternFamily, customName?: string) => void;
@@ -102,6 +114,9 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
   onRenameScenario,
   onSetPrimaryScenario,
   onDeleteScenario,
+  onDeleteBatchScenarios,
+  onValidateBatchScenarios,
+  onRegenerateScenarios,
   onNewScenario,
   onStartScratchDraw,
   onCreateCustomScenario,
@@ -137,6 +152,10 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState<boolean>(false);
+  const [batchFeedback, setBatchFeedback] = useState<string | null>(null);
+  const [showSmartTriage, setShowSmartTriage] = useState<boolean>(false);
+  const [triageScope, setTriageScope] = useState<'ALL' | ScenarioCategory>('ALL');
 
   const activeScenario = scenarios.find(s => s.id === activeScenarioId) || scenarios[0];
   const availablePatterns = useMemo(() => filterPatternsForRole(parentRole), [parentRole]);
@@ -146,6 +165,20 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
       setNewScenarioPattern(availablePatterns[0] || 'IDEAL_CYCLE');
     }
   }, [availablePatterns, newScenarioPattern]);
+
+  const auditReport = useMemo(
+    () =>
+      auditScenariosForInvalidity(scenarios, candles, {
+        parentRole,
+        parentWaveLabel
+      }),
+    [scenarios, candles, parentRole, parentWaveLabel]
+  );
+
+  const invalidScenarioIdSet = useMemo(
+    () => new Set(auditReport.invalidIdsByCategory.ALL),
+    [auditReport]
+  );
 
   const categoryCounts = useMemo(() => {
     const counts: Record<'ALL' | ScenarioCategory, number> = {
@@ -170,10 +203,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
     const list = scenarios.filter(sc => {
       if (categoryFilter !== 'ALL' && getScenarioCategory(sc) !== categoryFilter) return false;
       if (onlyPinnedFilter && !sc.isPinned) return false;
-      if (onlyValidFilter) {
-        const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
-        if (hardFails > 0) return false;
-      }
+      if (onlyValidFilter && invalidScenarioIdSet.has(sc.id)) return false;
       if (q) {
         const patternLabel = (PATTERN_LABELS_FA[sc.patternType] || sc.patternType).toLowerCase();
         const haystack = `${sc.name} ${patternLabel} ${sc.patternType} ${sc.currentWave}`.toLowerCase();
@@ -182,7 +212,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
       return true;
     });
     return [...list].sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
-  }, [scenarios, categoryFilter, onlyValidFilter, onlyPinnedFilter, searchQuery]);
+  }, [scenarios, categoryFilter, onlyPinnedFilter, onlyValidFilter, invalidScenarioIdSet, searchQuery]);
 
   const {
     flatFlagsById,
@@ -270,7 +300,11 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
     }
   }, [scenarios, confirmDeleteId, renamingId]);
 
-  const handleValidate = (sc: WaveScenario) => {
+  useEffect(() => {
+    setConfirmBatchDelete(false);
+  }, [categoryFilter, onlyPinnedFilter, onlyValidFilter, searchQuery]);
+
+  const evaluateScenarioSummary = (sc: WaveScenario): ValidationSummary => {
     const resolvedRole: WaveRole =
       parentRole !== 'ROOT'
         ? parentRole
@@ -278,7 +312,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
         ? inferWaveRole(sc.parentLegLabel.split('→').pop() || sc.parentLegLabel)
         : 'ROOT';
     const resolvedLabel = parentWaveLabel || sc.parentLegLabel || '';
-    const summary = RulesEngine.validateStructure(
+    return RulesEngine.validateStructure(
       sc.patternType,
       sc.vertices,
       sc.direction,
@@ -286,8 +320,87 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
       resolvedLabel,
       candles
     );
+  };
+
+  const handleValidate = (sc: WaveScenario) => {
+    const summary = evaluateScenarioSummary(sc);
     setValidationReportsById(prev => ({ ...prev, [sc.id]: summary }));
     onValidateScenario?.(sc.id, summary);
+  };
+
+  const activeCategoryLabel = getCategoryFilterLabelFa(categoryFilter);
+
+  const handleBatchValidateCategory = () => {
+    if (filteredScenarios.length === 0) return;
+    const reportsUpdate: Record<string, ValidationSummary> = {};
+    const items: Array<{ id: string; summary: ValidationSummary }> = [];
+    let validCount = 0;
+
+    for (const sc of filteredScenarios) {
+      const summary = evaluateScenarioSummary(sc);
+      reportsUpdate[sc.id] = summary;
+      items.push({ id: sc.id, summary });
+      const hardOk = summary.isValid && summary.rules.filter(r => r.type === 'HARD' && !r.passed).length === 0;
+      if (hardOk) validCount += 1;
+    }
+
+    setValidationReportsById(prev => ({ ...prev, ...reportsUpdate }));
+    if (onValidateBatchScenarios) {
+      onValidateBatchScenarios(items);
+    } else if (onValidateScenario) {
+      items.forEach(item => onValidateScenario(item.id, item.summary));
+    }
+    setConfirmBatchDelete(false);
+    setBatchFeedback(
+      `بررسی ${filteredScenarios.length} سناریوی دسته «${activeCategoryLabel}»: ${validCount} معتبر · ${filteredScenarios.length - validCount} دارای خطا`
+    );
+  };
+
+  const handleBatchRegenerateCategory = () => {
+    if (!onRegenerateScenarios) return;
+    setConfirmBatchDelete(false);
+    onRegenerateScenarios(categoryFilter);
+    setBatchFeedback(`سناریوهای دسته «${activeCategoryLabel}» بازسازی شدند.`);
+  };
+
+  const handleConfirmBatchDelete = () => {
+    const ids = filteredScenarios.map(s => s.id);
+    if (ids.length === 0) {
+      setConfirmBatchDelete(false);
+      return;
+    }
+    if (onDeleteBatchScenarios) {
+      onDeleteBatchScenarios(ids);
+    } else {
+      ids.forEach(id => onDeleteScenario(id));
+    }
+    setConfirmBatchDelete(false);
+    setBatchFeedback(`${ids.length} سناریو از دسته «${activeCategoryLabel}» حذف شد.`);
+  };
+
+  const handleDeleteInvalidInScope = (scope: 'ALL' | ScenarioCategory, ids: string[]) => {
+    if (ids.length === 0) return;
+    if (onDeleteBatchScenarios) {
+      onDeleteBatchScenarios(ids);
+    } else {
+      ids.forEach(id => onDeleteScenario(id));
+    }
+    setConfirmBatchDelete(false);
+    setBatchFeedback(
+      `${ids.length} سناریوی نامعتبر از دسته «${getCategoryFilterLabelFa(scope)}» حذف شد.`
+    );
+  };
+
+  const handleRegenerateInvalidInScope = (scope: 'ALL' | ScenarioCategory, ids: string[]) => {
+    if (!onRegenerateScenarios || ids.length === 0) return;
+    setConfirmBatchDelete(false);
+    onRegenerateScenarios(scope, {
+      replaceOnlyIds: ids,
+      preferValidCandidates: true
+    });
+    setBatchFeedback(
+      `${ids.length} سناریوی نامعتبر در دسته «${getCategoryFilterLabelFa(scope)}» با الگوریتم فعلی بازسازی شد.`
+    );
   };
 
   const commitRename = (id: string) => {
@@ -492,184 +605,32 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
           </div>
 
           {onRenameScenario && (
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={activeScenario.name}
-                disabled={activeScenario.isLocked}
-                onChange={e => onRenameScenario(activeScenario.id, e.target.value)}
-                aria-label="نام سناریوی فعال"
-                className="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500 disabled:opacity-50"
-              />
-              {onDirectionChange && (
-                <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={activeScenario.isLocked}
-                    onClick={() => onDirectionChange('BULLISH')}
-                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors disabled:opacity-50 ${
-                      activeScenario.direction === 'BULLISH'
-                        ? 'bg-emerald-600/25 text-emerald-300'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    صعودی
-                  </button>
-                  <button
-                    type="button"
-                    disabled={activeScenario.isLocked}
-                    onClick={() => onDirectionChange('BEARISH')}
-                    className={`px-2 py-1 rounded-md text-[10.5px] font-semibold transition-colors disabled:opacity-50 ${
-                      activeScenario.direction === 'BEARISH'
-                        ? 'bg-rose-600/25 text-rose-300'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    نزولی
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {onChangeInteractionMode && (
-            <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1">
-              <button
-                type="button"
-                onClick={() => onChangeInteractionMode('EDIT')}
-                className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[10.5px] whitespace-nowrap transition-colors ${
-                  interactionMode === 'EDIT'
-                    ? 'bg-indigo-600 text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Move className="w-3 h-3 shrink-0" />
-                <span>جابجایی</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeInteractionMode('ADD_VERTEX')}
-                disabled={activeScenario.isLocked}
-                className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[10.5px] whitespace-nowrap disabled:opacity-40 transition-colors ${
-                  interactionMode === 'ADD_VERTEX'
-                    ? 'bg-cyan-600 text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Plus className="w-3 h-3 shrink-0" />
-                <span>افزودن نقطه</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeInteractionMode('DRAW_SCRATCH')}
-                disabled={activeScenario.isLocked}
-                className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-md text-[10.5px] whitespace-nowrap disabled:opacity-40 transition-colors ${
-                  interactionMode === 'DRAW_SCRATCH'
-                    ? 'bg-emerald-600 text-white font-semibold'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <PenTool className="w-3 h-3 shrink-0" />
-                <span>رسم دستی</span>
-              </button>
-            </div>
-          )}
-
-          {onApplyPattern && (
-            <select
-              value={activeScenario.patternType}
+            <input
+              type="text"
+              value={activeScenario.name}
               disabled={activeScenario.isLocked}
-              onChange={e => onApplyPattern(e.target.value as PatternFamily)}
-              aria-label="نوع الگوی سناریوی فعال"
+              onChange={e => onRenameScenario(activeScenario.id, e.target.value)}
+              aria-label="نام سناریوی فعال"
               className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500 disabled:opacity-50"
-            >
-              {availablePatterns.map(pf => (
-                <option key={pf} value={pf}>
-                  {PATTERN_LABELS_FA[pf]}
-                </option>
-              ))}
-            </select>
+            />
           )}
 
-          <div className="space-y-1.5 max-h-48 overflow-y-auto overflow-x-hidden pr-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-400">نقاط پیوت و قیمت‌ها:</span>
-              <button
-                type="button"
-                disabled={activeScenario.isLocked}
-                onClick={() => {
-                  const verts = activeScenario.vertices;
-                  const last = verts[verts.length - 1];
-                  const defaultLabels =
-                    parentRole === 'CORRECTIVE'
-                      ? ['0', 'A', 'B', 'C', 'D', 'E']
-                      : ['0', '1', '2', '3', '4', '5'];
-                  const nextLabel = defaultLabels[verts.length] || `W${verts.length}`;
-                  onUpdateVertices([
-                    ...verts,
-                    {
-                      label: nextLabel,
-                      candleIndex: last ? last.candleIndex + 4 : 5,
-                      price: last ? Math.round(last.price * 1.03) : 50000,
-                      timestamp: last ? last.timestamp + 86400000 : Date.now(),
-                      isConfirmed: true
-                    }
-                  ]);
-                }}
-                className="flex items-center gap-1 text-[11px] text-cyan-400 hover:text-cyan-300 font-semibold disabled:opacity-40 shrink-0"
-              >
-                <Plus className="w-3 h-3" />
-                <span>افزودن نقطه</span>
-              </button>
-            </div>
-            {activeScenario.vertices.map((v, idx) => (
-              <div
-                key={`smv-${idx}`}
-                className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 rounded-lg px-2 py-1 min-w-0"
-              >
-                <input
-                  type="text"
-                  value={v.label}
-                  disabled={activeScenario.isLocked}
-                  onChange={e => {
-                    const next = activeScenario.vertices.map((item, i) =>
-                      i === idx ? { ...item, label: e.target.value } : item
-                    );
-                    onUpdateVertices(next);
-                  }}
-                  className="w-10 shrink-0 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-xs font-mono font-bold text-center text-cyan-300 disabled:opacity-50"
-                />
-                <input
-                  type="number"
-                  value={v.price}
-                  disabled={activeScenario.isLocked}
-                  onChange={e => {
-                    const val = parseFloat(e.target.value);
-                    if (Number.isNaN(val)) return;
-                    const next = activeScenario.vertices.map((item, i) =>
-                      i === idx ? { ...item, price: val } : item
-                    );
-                    onUpdateVertices(next);
-                  }}
-                  className="flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded px-2 py-0.5 text-xs font-mono tabular-nums text-slate-200 focus:outline-none focus:border-cyan-500 disabled:opacity-50"
-                />
-                <span className="text-[10.5px] text-slate-500 font-mono tabular-nums shrink-0">
-                  #{v.candleIndex + 1}
-                </span>
-                <button
-                  type="button"
-                  disabled={activeScenario.isLocked || activeScenario.vertices.length === 0}
-                  onClick={() =>
-                    onUpdateVertices(activeScenario.vertices.filter((_, i) => i !== idx))
-                  }
-                  className="p-1 text-slate-500 hover:text-rose-400 disabled:opacity-30 shrink-0"
-                  title="حذف نقطه"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
+          <ScenarioVertexListEditor
+            scenario={activeScenario}
+            candles={candles}
+            parentRole={parentRole}
+            interactionMode={interactionMode}
+            onChangeInteractionMode={onChangeInteractionMode}
+            onUpdateVertices={onUpdateVertices}
+            onApplyPattern={onApplyPattern}
+            onDirectionChange={onDirectionChange}
+            onStartScratchDraw={onStartScratchDraw}
+            onValidate={() => handleValidate(activeScenario)}
+            onUnlock={() => onToggleLock(activeScenario.id)}
+            availablePatterns={availablePatterns}
+            validateButtonLabel="بررسی قوانین"
+            compact
+          />
         </div>
       )}
 
@@ -697,77 +658,63 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px]">
-          {(
-            [
-              { id: 'ALL', label: `همه (${categoryCounts.ALL})` },
-              { id: 'MOTIVE', label: `اصلی (${categoryCounts.MOTIVE})` },
-              { id: 'CORRECTIVE', label: `اصلاحی (${categoryCounts.CORRECTIVE})` },
-              { id: 'SEQUENTIAL', label: `توالی (${categoryCounts.SEQUENTIAL})` }
-            ] as const
-          ).map(cat => (
-            <button
-              key={cat.id}
-              type="button"
-              data-testid={`studio-cat-${cat.id.toLowerCase()}`}
-              onClick={() => setCategoryFilter(cat.id)}
-              className={`py-1 px-1 rounded-md font-semibold whitespace-nowrap truncate transition-colors tabular-nums ${
-                categoryFilter === cat.id
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center justify-between gap-2 text-[10.5px]">
-          <div className="flex items-center gap-1.5">
-            {onTogglePin && (
-              <button
-                type="button"
-                data-testid="studio-filter-pinned"
-                onClick={() => setOnlyPinnedFilter(v => !v)}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border font-medium transition-colors ${
-                  onlyPinnedFilter
-                    ? 'bg-amber-500/15 border-amber-500/45 text-amber-300'
-                    : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Pin className="w-3 h-3" />
-                <span>پین‌شده‌ها ({pinnedCount})</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setOnlyValidFilter(v => !v)}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border font-medium transition-colors ${
-                onlyValidFilter
-                  ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-300'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <CheckCircle2 className="w-3 h-3" />
-              <span>فقط معتبرها</span>
-            </button>
-          </div>
-
-          {(searchQuery || onlyPinnedFilter || onlyValidFilter || categoryFilter !== 'ALL') && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setCategoryFilter('ALL');
-                setOnlyPinnedFilter(false);
-                setOnlyValidFilter(false);
-              }}
-              className="text-cyan-400 hover:text-cyan-300 font-medium whitespace-nowrap"
-            >
-              پاک‌کردن فیلتر
-            </button>
+        <ScenarioToolbarAndTriage
+          testIdPrefix="studio"
+          filteredCount={filteredScenarios.length}
+          totalCount={scenarios.length}
+          activeScenarioId={activeScenario?.id}
+          categoryFilter={categoryFilter}
+          onChangeCategoryFilter={cat => {
+            setCategoryFilter(cat);
+            setTriageScope(cat);
+          }}
+          categoryCounts={categoryCounts}
+          onlyPinnedFilter={onlyPinnedFilter}
+          onToggleOnlyPinned={onTogglePin ? () => setOnlyPinnedFilter(v => !v) : undefined}
+          pinnedCount={pinnedCount}
+          onlyValidFilter={onlyValidFilter}
+          onToggleOnlyValid={() => setOnlyValidFilter(v => !v)}
+          hasActiveFilters={Boolean(
+            searchQuery || onlyPinnedFilter || onlyValidFilter || categoryFilter !== 'ALL'
           )}
-        </div>
+          onResetFilters={() => {
+            setSearchQuery('');
+            setCategoryFilter('ALL');
+            setTriageScope('ALL');
+            setOnlyPinnedFilter(false);
+            setOnlyValidFilter(false);
+          }}
+          auditReport={auditReport}
+          showSmartTriage={showSmartTriage}
+          onToggleSmartTriage={() => {
+            setShowSmartTriage(prev => {
+              const next = !prev;
+              if (next) setTriageScope(categoryFilter);
+              return next;
+            });
+          }}
+          triageScope={triageScope}
+          onChangeTriageScope={setTriageScope}
+          onSelectScenario={onSelectScenario}
+          onApplySuggestedPattern={
+            onApplyPattern ? (pattern, id) => onApplyPattern(pattern, id) : undefined
+          }
+          onDeleteSingleScenario={onDeleteScenario}
+          onBatchValidateCategory={handleBatchValidateCategory}
+          onBatchRegenerateCategory={
+            onRegenerateScenarios ? handleBatchRegenerateCategory : undefined
+          }
+          confirmBatchDelete={confirmBatchDelete}
+          onToggleConfirmBatchDelete={() => setConfirmBatchDelete(prev => !prev)}
+          onConfirmBatchDelete={handleConfirmBatchDelete}
+          onCancelBatchDelete={() => setConfirmBatchDelete(false)}
+          onDeleteInvalidInScope={handleDeleteInvalidInScope}
+          onRegenerateInvalidInScope={
+            onRegenerateScenarios ? handleRegenerateInvalidInScope : undefined
+          }
+          batchFeedback={batchFeedback}
+          onDismissFeedback={() => setBatchFeedback(null)}
+        />
       </div>
 
       {/* Single-Elevation Scenario List */}
@@ -776,18 +723,30 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
         onMouseLeave={() => onHoverScenario?.(null)}
       >
         {filteredScenarios.length === 0 && (
-          <div className="p-5 rounded-xl border border-slate-800 bg-slate-950/60 text-center space-y-2">
+          <div className="p-5 rounded-xl border border-slate-800 bg-slate-950/60 text-center space-y-2.5">
             <div className="text-xs font-semibold text-slate-300">
-              سناریویی مطابق فیلتر فعلی یافت نشد
+              سناریویی در دسته «{activeCategoryLabel}» یافت نشد
             </div>
-            <button
-              type="button"
-              onClick={() => setShowCreateDrawer(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>افزودن سناریوی جدید</span>
-            </button>
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              {onRegenerateScenarios && (
+                <button
+                  type="button"
+                  onClick={handleBatchRegenerateCategory}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 text-xs font-semibold transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>ایجاد مجدد سناریوها</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowCreateDrawer(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>افزودن سناریوی جدید</span>
+              </button>
+            </div>
           </div>
         )}
 

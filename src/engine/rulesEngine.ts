@@ -7690,7 +7690,7 @@ export class RulesEngine {
         extMaxSearch,
         isBull ? 'HIGH' : 'LOW',
         targetExtW3,
-        price => Math.abs(price - v2.price) >= Math.max(len1 * 1.618, 0.01) && (isBull ? price > v1.price : price < v1.price)
+        price => Math.abs(price - v2.price) >= Math.max(len1 * 1.618, 0.0001) && (isBull ? price > v1.price : price < v1.price)
       );
       if (candExtW3) {
         const candW4Post = findBestCandleVertex(
@@ -7716,17 +7716,6 @@ export class RulesEngine {
             updatedVertices: updatedExt
           });
         }
-      } else {
-        suggestions.push({
-          id: 'fix_r3_extend_w3',
-          ruleId: 'CARDINAL_RULE_3',
-          kind: 'ADJUST_VERTICES',
-          titleFa: 'بازشماری با انتخاب موج ۳ به عنوان موج ممتد (به‌جای موج ۳ کوتاه)',
-          descriptionFa:
-            'طبق اصل ۲-۱۲، یکی از بهترین راه‌های رفع نقض قانون ۳، بازشماری موج ۳ از حالت شتابدار کوتاه به موج قوی و ممتد است تا موج ۴ قبل از حریم ۱ متوقف شود (بدون تغییر درجات بالاتر W/V).',
-          previewDiffFa: `بازشماری موج ۳ به ممتد (> ۱۶۱.۸٪ موج ۱) · حفظ درجات بالاتر W و V`,
-          impactBadgeFa: 'راه‌حل موج ۳ ممتد (۲-۱۲)'
-        });
       }
 
       // Option C: Move Wave 4 to valid non-overlapping candle extreme (~38.2% of Wave 3)
@@ -7753,17 +7742,25 @@ export class RulesEngine {
         });
       }
 
-      // Option D (2.11 Relabeling for Wave 4 violation): Wave 3 might be 3-wave and Wave 4 is a new Wave 2
-      suggestions.push({
-        id: 'fix_r3_relabel_w4_as_w2',
-        ruleId: 'CARDINAL_RULE_3',
-        kind: 'ADJUST_VERTICES',
-        titleFa: 'بازشمارش موج ۳ و ۴ (درجه فعلی ← موج ۴ به‌عنوان موج ۲ جدید)',
-        descriptionFa:
-          'در نقض موج ۴ ممکن است موج ۳ سه‌موجی بوده و موج ۴ در واقع موج ۲ سیکل بعدی باشد؛ فقط موج ۳ و ۴ در درجه فعلی بازشمارش می‌شوند (بدون تغییر W و V).',
-        previewDiffFa: 'موج ۳ و ۴ درجه فعلی بازشمارش شوند · حفظ لیبل‌های W و V',
-        impactBadgeFa: 'اصلاح شمارش ۲-۱۱ (حفظ W/V)'
-      });
+      // Option D (2.11 Relabeling): If Wave 3 + Wave 4 violate overlap inside IDEAL_CYCLE, recount sub-sequence as 3-wave Zigzag (0-A-B-C) from origin
+      if (parentRole !== 'MOTIVE' && vertices.length >= 4) {
+        const zzVerts = vertices.slice(0, 4).map((v, i) => ({
+          ...v,
+          label: i === 0 ? '0' : i === 1 ? 'A' : i === 2 ? 'B' : 'C'
+        }));
+        suggestions.push({
+          id: 'fix_r3_relabel_w4_as_w2',
+          ruleId: 'CARDINAL_RULE_3',
+          kind: 'MORPH_PATTERN',
+          titleFa: 'بازشمارش ساختار به‌عنوان زیگزاگ ۳موجی (0-A-B-C)',
+          descriptionFa:
+            'در هم‌پوشانی شدید موج ۴ با ۱، ممکن است حرکت قبلی یک ساختار ۳موجی (A-B-C) بوده و موج بعدی شروع سیکل جدید باشد.',
+          previewDiffFa: `الگو ← زیگزاگ ۳موجی (${zzVerts.map(v => v.label).join('-')})`,
+          impactBadgeFa: 'بازشمارش اصلاحی ۲-۱۱',
+          targetPattern: 'ZIGZAG',
+          updatedVertices: zzVerts
+        });
+      }
     }
 
     // 4. Cardinal Rule 2 Failure (Wave 3 is the shortest among Waves 1, 3, 5)
@@ -7801,42 +7798,80 @@ export class RulesEngine {
           impactBadgeFa: 'رفع نقض قانون ۲',
           updatedVertices: updated
         });
-      } else {
-        // Otherwise try capping Wave 5 shorter than Wave 3
-        const targetW5 = isBull ? v4.price + len3 * 0.786 : v4.price - len3 * 0.786;
-        const candW5 = findBestCandleVertex(
-          v4.candleIndex + 1,
-          candles.length - 1,
-          isBull ? 'HIGH' : 'LOW',
-          targetW5,
-          price => Math.abs(price - v4.price) < len3 && (isBull ? price > v4.price : price < v4.price)
-        );
-        if (candW5) {
-          const updated = vertices.map((v, i) => (i === 5 ? { ...v, ...candW5 } : v));
-          suggestions.push({
-            id: 'fix_r2_cap_w5',
-            ruleId: 'CARDINAL_RULE_2',
-            kind: 'ADJUST_VERTICES',
-            titleFa: `تنظیم پیوت ${v5.label} کوتاه‌تر از موج ۳`,
-            descriptionFa: `انتقال ${v5.label} به کندل #${candW5.candleIndex + 1} باعث می‌شود موج ۳ کوتاه‌ترین موج نباشد.`,
-            previewDiffFa: `موج ${v5.label}: ${v5.price.toLocaleString()} ← ${candW5.price.toLocaleString()} (کندل #${candW5.candleIndex + 1})`,
-            impactBadgeFa: 'رفع نقض قانون ۲',
-            updatedVertices: updated
-          });
-        }
       }
 
-      // 2.11 Relabeling for Wave 5 violation: Wave 5 may actually be the new Wave 3 -> recount current degree only (preserve W/V)
-      suggestions.push({
-        id: 'fix_r2_relabel_w5_as_w3',
-        ruleId: 'CARDINAL_RULE_2',
-        kind: 'ADJUST_VERTICES',
-        titleFa: 'بازشمارش درجه فعلی: موج ۵ در واقع موج ۳ جدید است (حفظ درجات بالاتر W/V)',
-        descriptionFa:
-          'در نقض قانون ۲ ممکن است موج ۳ فعلی در واقع موج ۱ و موج ۵ جدید موج ۳ اصلی باشد؛ لیبل‌های درجه فعلی بدون آسیب به W و V از نقطه شروع معتبر بازشمارش می‌شوند.',
-        previewDiffFa: 'پاک‌کردن و بازشمارش درجه فعلی (۳ ← ۱، ۵ ← ۳) · حفظ لیبل‌های W و V',
-        impactBadgeFa: 'اصلاح شمارش ۲-۱۱ (حفظ W/V)'
-      });
+      // Also offer capping Wave 5 shorter than Wave 3 if a valid peak/trough exists
+      const targetW5 = isBull ? v4.price + len3 * 0.786 : v4.price - len3 * 0.786;
+      const candW5 = findBestCandleVertex(
+        v4.candleIndex + 1,
+        candles.length - 1,
+        isBull ? 'HIGH' : 'LOW',
+        targetW5,
+        price => Math.abs(price - v4.price) < len3 && (isBull ? price > v4.price : price < v4.price)
+      );
+      if (candW5) {
+        const updated = vertices.map((v, i) => (i === 5 ? { ...v, ...candW5 } : v));
+        suggestions.push({
+          id: 'fix_r2_cap_w5',
+          ruleId: 'CARDINAL_RULE_2',
+          kind: 'ADJUST_VERTICES',
+          titleFa: `تنظیم پیوت ${v5.label} کوتاه‌تر از موج ۳`,
+          descriptionFa: `انتقال ${v5.label} به کندل #${candW5.candleIndex + 1} باعث می‌شود موج ۳ کوتاه‌ترین موج نباشد.`,
+          previewDiffFa: `موج ${v5.label}: ${v5.price.toLocaleString()} ← ${candW5.price.toLocaleString()} (کندل #${candW5.candleIndex + 1})`,
+          impactBadgeFa: 'رفع نقض قانون ۲',
+          updatedVertices: updated
+        });
+      }
+
+      // Concrete 2.11 Diagonal / Terminal option if Wave 3 < Wave 1 & Wave 5 (common in Contracting Diagonal / Anti-Terminal)
+      if (len5 > len3 && pattern === 'IDEAL_CYCLE') {
+        suggestions.push({
+          id: 'fix_r2_morph_anti_terminal',
+          ruleId: 'CARDINAL_RULE_2',
+          kind: 'MORPH_PATTERN',
+          titleFa: 'تطبیق ساختار به آنتی‌ترمینال / قطر با موج ۵ کشیده',
+          descriptionFa: 'اگر موج ۵ از موج ۳ بلندتر است، ممکن است الگو به‌جای ایمپالس کلاسیک یک آنتی‌ترمینال باشد.',
+          previewDiffFa: 'الگو: سیکل ایده‌آل ← آنتی‌ترمینال',
+          impactBadgeFa: 'بررسی جایگزین C19',
+          targetPattern: 'ANTI_TERMINAL'
+        });
+      }
+    }
+
+    // 4.5 Minimum 3-Candle Density per Wave Leg Fix (C11)
+    if (failedIds.has('MIN_3_CANDLES') && vertices.length >= 2 && candles.length >= vertices.length * 2) {
+      const spaced = vertices.map(v => ({ ...v }));
+      let changed = false;
+      for (let i = 1; i < spaced.length; i++) {
+        const minC = spaced[i - 1].candleIndex + 2;
+        if (spaced[i].candleIndex < minC && minC < candles.length) {
+          const maxRemaining = Math.max(0, candles.length - 1 - (spaced.length - 1 - i) * 2);
+          const nextIdx = Math.min(maxRemaining, minC);
+          if (nextIdx > spaced[i].candleIndex) {
+            const expectUp = isBull ? i % 2 === 1 : i % 2 === 0;
+            const c = candles[nextIdx];
+            spaced[i] = {
+              ...spaced[i],
+              candleIndex: nextIdx,
+              price: expectUp ? c.high : c.low,
+              timestamp: c.timestamp
+            };
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        suggestions.push({
+          id: 'fix_min_3_candles',
+          ruleId: 'MIN_3_CANDLES',
+          kind: 'ADJUST_VERTICES',
+          titleFa: 'تنظیم فاصله حداقل ۳ کندل بین نقاط پیوت (C11)',
+          descriptionFa: 'فاصله کندلی امواج فشرده را به حداقل ۳ کندل گسترش داده و قیمت را روی اکسترمم کندل تنظیم می‌کند.',
+          previewDiffFa: `اصلاح فاصله کندلی ${spaced.length} نقطه موج`,
+          impactBadgeFa: 'رفع نقض چگالی C11',
+          updatedVertices: spaced
+        });
+      }
     }
 
     // 5. Terminal / Anti-Terminal mismatch
@@ -7938,6 +7973,8 @@ export class RulesEngine {
     }
 
     return suggestions.filter(s => {
+      // Never return an unactionable no-op suggestion without targetPattern or updatedVertices
+      if (!s.targetPattern && (!s.updatedVertices || s.updatedVertices.length === 0)) return false;
       if (s.id === 'fix_r1_relabel_ab') return true;
       if (!s.targetPattern || parentRole === 'ROOT') return true;
       const corr: PatternFamily[] = [

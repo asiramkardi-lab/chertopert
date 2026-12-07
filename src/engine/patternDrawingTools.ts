@@ -6,8 +6,8 @@
  * scratch scenario wave templates, and drawing-to-scenario converters.
  */
 
-import { Candle, PatternFamily, WaveVertex } from '../types/elliott';
-import { DrawingPoint, DrawingToolKind, PatternDrawingToolKind } from './chartToolsEngine';
+import { Candle, PatternFamily, WaveDirection, WaveRole, WaveVertex } from '../types/elliott';
+import { DrawingPoint, DrawingToolKind, PatternDrawingToolKind, getPriceFormatForCandles, roundByPrecision } from './chartToolsEngine';
 
 export interface PatternToolMeta {
   id: PatternDrawingToolKind;
@@ -596,3 +596,192 @@ export function convertDrawingToScenarioVertices(
     })
     .sort((a, b) => a.candleIndex - b.candleIndex);
 }
+
+/**
+ * Returns the canonical Elliott vertex label sequence for a given pattern family & parent role.
+ */
+export function getLabelSequenceForPattern(
+  patternType: PatternFamily,
+  parentRole: WaveRole = 'ROOT',
+  existingLabels: string[] = []
+): string[] {
+  const upperExisting = existingLabels.map(l => l.trim().toUpperCase());
+  if (patternType === 'COMPLEX_COMBINATION') {
+    if (upperExisting.includes('Z') || upperExisting.includes('XX') || upperExisting.length > 4) {
+      return ['0', 'W', 'X', 'Y', 'XX', 'Z'];
+    }
+    return ['0', 'W', 'X', 'Y', 'XX', 'Z'];
+  }
+  if (patternType === 'TRIANGLE_CONVERGING' || patternType === 'TRIANGLE_EXPANDING') {
+    return ['0', 'A', 'B', 'C', 'D', 'E'];
+  }
+  if (
+    patternType === 'ZIGZAG' ||
+    patternType === 'FLAT_REGULAR' ||
+    patternType === 'FLAT_EXPANDED' ||
+    patternType === 'FLAT_RUNNING'
+  ) {
+    return ['0', 'A', 'B', 'C', 'D', 'E'];
+  }
+  if (parentRole === 'CORRECTIVE' && patternType !== 'ANTI_CYCLE') {
+    return ['0', 'A', 'B', 'C', 'D', 'E', 'W', 'X', 'Y'];
+  }
+  return ['0', '1', '2', '3', '4', '5', 'A', 'B', 'C', 'D', 'E'];
+}
+
+/**
+ * Picks the next non-colliding Elliott label when appending or inserting a vertex.
+ */
+export function getNextVertexLabel(
+  patternType: PatternFamily,
+  vertices: WaveVertex[],
+  parentRole: WaveRole = 'ROOT'
+): string {
+  const seq = getLabelSequenceForPattern(
+    patternType,
+    parentRole,
+    vertices.map(v => v.label)
+  );
+  const used = new Set(vertices.map(v => v.label.trim().toUpperCase()));
+  for (const cand of seq) {
+    if (!used.has(cand.toUpperCase())) return cand;
+  }
+  return seq[vertices.length] || `W${vertices.length}`;
+}
+
+/**
+ * Sorts vertices chronologically by candleIndex and sequentially assigns clean wave labels.
+ */
+export function relabelVerticesChronologically(
+  vertices: WaveVertex[],
+  labels: string[]
+): WaveVertex[] {
+  const sorted = [...vertices].sort((a, b) => a.candleIndex - b.candleIndex);
+  return sorted.map((v, idx) => ({
+    ...v,
+    label: labels[idx] || `W${idx}`
+  }));
+}
+
+/**
+ * Finds the nearest candle index not already occupied by an existing vertex,
+ * preventing accidental same-candle collisions when clicking to add/draw points.
+ */
+export function resolveFreeCandleIndex(
+  desiredIndex: number,
+  existingVertices: WaveVertex[],
+  candlesLength: number
+): number {
+  const maxIdx = Math.max(0, candlesLength - 1);
+  const clamped = Math.max(0, Math.min(maxIdx, Math.round(desiredIndex)));
+  if (candlesLength <= existingVertices.length) return clamped;
+
+  const occupied = new Set(existingVertices.map(v => v.candleIndex));
+  if (!occupied.has(clamped)) return clamped;
+
+  for (let offset = 1; offset <= maxIdx + 1; offset++) {
+    const right = clamped + offset;
+    if (right <= maxIdx && !occupied.has(right)) return right;
+    const left = clamped - offset;
+    if (left >= 0 && !occupied.has(left)) return left;
+  }
+  return clamped;
+}
+
+/**
+ * Builds a sensible, candle-bounded, decimal-precision-safe WaveVertex when appending a point
+ * from sidebar/table editors or quick actions.
+ */
+export function buildNextAppendVertex(params: {
+  vertices: WaveVertex[];
+  candles: Candle[];
+  patternType: PatternFamily;
+  direction: WaveDirection;
+  parentRole?: WaveRole;
+}): WaveVertex {
+  const { vertices, candles, patternType, direction, parentRole = 'ROOT' } = params;
+  const maxIdx = Math.max(0, candles.length - 1);
+  const nextLabel = getNextVertexLabel(patternType, vertices, parentRole);
+  const precision = candles.length > 0 ? getPriceFormatForCandles(candles).precision : 2;
+  const sorted = [...vertices].sort((a, b) => a.candleIndex - b.candleIndex);
+  const last = sorted[sorted.length - 1];
+
+  // Determine candle index safely inside [0, maxIdx] without colliding with existing points
+  let targetIdx = 0;
+  if (candles.length === 0) {
+    targetIdx = last ? last.candleIndex + 4 : 5;
+  } else if (!last) {
+    targetIdx = Math.min(maxIdx, Math.max(0, Math.floor(candles.length * 0.12)));
+  } else {
+    const step = Math.max(2, Math.min(12, Math.round(candles.length * 0.08)));
+    if (last.candleIndex < maxIdx) {
+      targetIdx = resolveFreeCandleIndex(Math.min(maxIdx, last.candleIndex + step), sorted, candles.length);
+    } else {
+      // Find the widest internal gap if the last vertex is already at the right edge
+      let bestGapStart = 0;
+      let bestGapSpan = -1;
+      for (let i = 0; i < sorted.length - 1; i++) {
+        const span = sorted[i + 1].candleIndex - sorted[i].candleIndex;
+        if (span > bestGapSpan) {
+          bestGapSpan = span;
+          bestGapStart = sorted[i].candleIndex;
+        }
+      }
+      if (bestGapSpan >= 2) {
+        targetIdx = Math.floor(bestGapStart + bestGapSpan / 2);
+      } else {
+        targetIdx = resolveFreeCandleIndex(Math.max(0, maxIdx - 1), sorted, candles.length);
+      }
+    }
+  }
+
+  const candle = candles[targetIdx];
+  const isOddWaveEnd = vertices.length % 2 === 1;
+  const wantPeak = direction === 'BULLISH' ? isOddWaveEnd : !isOddWaveEnd;
+
+  let price: number;
+  if (candle) {
+    price = roundByPrecision(wantPeak ? candle.high : candle.low, precision);
+  } else if (last) {
+    const delta = Math.max(1e-4, Math.abs(last.price) * 0.03);
+    price = roundByPrecision(wantPeak ? last.price + delta : Math.max(1e-4, last.price - delta), precision);
+  } else {
+    price = 100;
+  }
+
+  return {
+    label: nextLabel,
+    candleIndex: targetIdx,
+    price,
+    timestamp: candle?.timestamp ?? (last ? last.timestamp + 86400000 : Date.now()),
+    isConfirmed: true
+  };
+}
+
+/**
+ * Snaps a vertex price to the candle's exact high or low (or closest extreme).
+ */
+export function snapVertexToCandleExtreme(
+  vertex: WaveVertex,
+  candles: Candle[],
+  mode: 'AUTO' | 'HIGH' | 'LOW' = 'AUTO'
+): WaveVertex {
+  const candle = candles[vertex.candleIndex];
+  if (!candle) return vertex;
+  const precision = getPriceFormatForCandles(candles).precision;
+  let targetPrice = candle.high;
+  if (mode === 'LOW') {
+    targetPrice = candle.low;
+  } else if (mode === 'AUTO') {
+    targetPrice =
+      Math.abs(vertex.price - candle.high) <= Math.abs(vertex.price - candle.low)
+        ? candle.high
+        : candle.low;
+  }
+  return {
+    ...vertex,
+    price: roundByPrecision(targetPrice, precision),
+    timestamp: candle.timestamp
+  };
+}
+

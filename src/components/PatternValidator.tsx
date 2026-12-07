@@ -74,6 +74,7 @@ interface PatternValidatorProps {
   onApplyVertices?: (vertices: WaveVertex[]) => void;
   onValidationComplete?: (summary: ValidationSummary) => void;
   onHighlightLeg?: (legIndex: number | null) => void;
+  onUnlock?: () => void;
   onClose?: () => void;
   variant?: 'panel' | 'overlay';
 }
@@ -94,6 +95,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   onApplyVertices,
   onValidationComplete,
   onHighlightLeg,
+  onUnlock,
   onClose,
   variant = 'panel'
 }) => {
@@ -102,6 +104,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   const [auditTick, setAuditTick] = useState<number>(0);
   const [appliedFlash, setAppliedFlash] = useState<string | null>(null);
   const [showWaveTraits, setShowWaveTraits] = useState<boolean>(false);
+  const [showPreFlightInfo, setShowPreFlightInfo] = useState<boolean>(false);
   const [step1View, setStep1View] = useState<'ACTIVE' | 'ALL_PATTERNS'>('ACTIVE');
 
   const auditResult = useMemo(() => {
@@ -314,6 +317,9 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
     allRawFixes.forEach(fix => {
       if (seenIds.has(fix.id)) return;
+      const hasPatternChange = Boolean(fix.targetPattern && fix.targetPattern !== scenario.patternType);
+      const hasVertexChange = Boolean(fix.updatedVertices && fix.updatedVertices.length > 0);
+      if (!hasPatternChange && !hasVertexChange) return;
       seenIds.add(fix.id);
       const nextPattern = fix.targetPattern || scenario.patternType;
       const nextVerts = fix.updatedVertices || verts;
@@ -458,15 +464,16 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     }
   };
 
-  const handleApplySelectedAction = () => {
-    if (!selectedAction || scenario.isLocked) return;
-    if (selectedAction.kind === 'MORPH_PATTERN' && selectedAction.targetPattern && onApplyPattern) {
-      onApplyPattern(selectedAction.targetPattern);
-    } else if (selectedAction.kind === 'ADJUST_VERTICES' && selectedAction.updatedVertices && onApplyVertices) {
-      onApplyVertices(selectedAction.updatedVertices);
+  const handleApplyAction = (action: CorrectiveActionPlan | null) => {
+    if (!action || scenario.isLocked) return;
+    if (action.targetPattern && onApplyPattern) {
+      onApplyPattern(action.targetPattern);
     }
-    const nextPattern = selectedAction.targetPattern || scenario.patternType;
-    const nextVerts = selectedAction.updatedVertices || scenario.vertices;
+    if (action.updatedVertices && onApplyVertices) {
+      onApplyVertices(action.updatedVertices);
+    }
+    const nextPattern = action.targetPattern || scenario.patternType;
+    const nextVerts = action.updatedVertices || scenario.vertices;
     const updatedSummary = RulesEngine.validateStructure(
       nextPattern,
       nextVerts,
@@ -477,9 +484,13 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     );
     onValidationComplete?.(updatedSummary);
     onHighlightLeg?.(null);
-    setAppliedFlash(selectedAction.titleFa);
+    setAppliedFlash(action.titleFa);
     setAuditTick(t => t + 1);
     setActiveStep(1);
+  };
+
+  const handleApplySelectedAction = () => {
+    handleApplyAction(selectedAction);
   };
 
   const containerCls =
@@ -598,6 +609,24 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
       {/* Step Body */}
       <div className="p-3.5 overflow-y-auto space-y-3">
+        {scenario.isLocked && (
+          <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/45 text-amber-100 text-[11px] flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">این سناریو قفل است و امکان اعمال اصلاح خودکار ندارد.</span>
+            </span>
+            {onUnlock && (
+              <button
+                type="button"
+                onClick={onUnlock}
+                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10.5px] font-bold whitespace-nowrap shrink-0 transition-colors"
+              >
+                باز کردن قفل
+              </button>
+            )}
+          </div>
+        )}
+
         {appliedFlash && (
           <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/45 text-emerald-200 text-[11px] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -721,6 +750,33 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                   <span>اطمینان: {auditResult.summary.confidenceScore}%</span>
                 </div>
               </div>
+
+              {hasIssues && auditResult.correctiveActions.length > 0 && (() => {
+                const topAction = auditResult.correctiveActions[0];
+                const gain = topAction.projectedScore - auditResult.summary.validityScore;
+                return (
+                  <div className="p-2.5 rounded-xl bg-emerald-950/25 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[11px] font-bold text-emerald-200 flex items-center gap-1.5">
+                        <Wand2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="truncate">بهترین اصلاح: {topAction.titleFa}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-300 font-mono tabular-nums">
+                        اعتبار: {auditResult.summary.validityScore}% ← {topAction.projectedScore}%{' '}
+                        {gain > 0 ? `(+${gain}%)` : ''} · {topAction.impactBadgeFa}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={scenario.isLocked}
+                      onClick={() => handleApplyAction(topAction)}
+                      className="min-h-[34px] sm:min-h-0 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-[10.5px] font-bold whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      اعمال سریع
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
 
             {auditResult.summary.nonIdealPatternFlag?.isNonIdeal && (
@@ -928,93 +984,107 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
               ))}
             </div>
 
-            {/* Step 0 Pre-Flight + Session 4-6 Banners (Absolute Bottom, Extension, Mislabeling, Wave 5 Warning) */}
-            <div className="space-y-1.5 pt-1">
-              <div
-                className={`p-2 rounded-lg border text-[10.5px] flex items-center justify-between gap-2 ${
-                  auditResult.inputValidation.valid
-                    ? 'bg-slate-950/75 border-slate-800 text-slate-300'
-                    : 'bg-rose-950/35 border-rose-500/45 text-rose-200'
-                }`}
+            {/* Step 0 Pre-Flight + Session 4-6 Details (Collapsible to keep focus clean) */}
+            <div className="rounded-xl bg-slate-950/80 border border-slate-800 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowPreFlightInfo(v => !v)}
+                className="w-full px-3 py-2 flex items-center justify-between gap-2 text-[10.5px] text-slate-300 hover:bg-slate-900/70 transition-colors"
               >
-                <div className="flex items-center gap-1.5 min-w-0">
+                <span className="flex items-center gap-1.5 min-w-0 font-semibold">
                   <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                   <span className="truncate">
-                    گام ۰ سلامت داده: {auditResult.inputValidation.candleCount} کندل · دوجی{' '}
-                    <span className="font-mono tabular-nums">{auditResult.inputValidation.dojiPct}٪</span> · شروع پیشنهادی{' '}
-                    <span className="font-mono text-cyan-300">{auditResult.inputValidation.recommendedStartTf}</span>
+                    گام ۰ ({auditResult.inputValidation.candleCount} کندل · دوجی {auditResult.inputValidation.dojiPct}٪) و کف مطلق
                   </span>
-                </div>
-                <span
-                  className={`font-mono text-[10px] font-bold shrink-0 ${
-                    auditResult.inputValidation.valid ? 'text-emerald-400' : 'text-rose-300'
-                  }`}
-                >
-                  {auditResult.inputValidation.valid ? 'سالم' : 'نقص داده'}
                 </span>
-              </div>
-
-              <div
-                className={`p-2 rounded-lg border text-[10.5px] flex items-start gap-2 ${
-                  auditResult.absoluteBottom.validLowInvalidated
-                    ? 'bg-rose-950/35 border-rose-500/45 text-rose-200'
-                    : auditResult.absoluteBottom.formed
-                    ? 'bg-emerald-950/25 border-emerald-500/30 text-emerald-100'
-                    : 'bg-slate-950/75 border-slate-800 text-slate-300'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-2 font-bold">
-                    <span>کف مطلق و کف‌های معتبر (جلسه ۶):</span>
-                    <span className="font-mono tabular-nums text-cyan-300">
-                      {auditResult.absoluteBottom.absoluteBottomPrice.toLocaleString()}
+                <span className="font-mono text-[10px] text-cyan-300 shrink-0">
+                  {showPreFlightInfo ? 'بستن' : 'جزئیات'}
+                </span>
+              </button>
+              {showPreFlightInfo && (
+                <div className="p-2.5 border-t border-slate-800 space-y-1.5">
+                  <div
+                    className={`p-2 rounded-lg border text-[10.5px] flex items-center justify-between gap-2 ${
+                      auditResult.inputValidation.valid
+                        ? 'bg-slate-950/75 border-slate-800 text-slate-300'
+                        : 'bg-rose-950/35 border-rose-500/45 text-rose-200'
+                    }`}
+                  >
+                    <span className="truncate">
+                      پیشنهاد شروع: <span className="font-mono text-cyan-300">{auditResult.inputValidation.recommendedStartTf}</span>
+                    </span>
+                    <span
+                      className={`font-mono text-[10px] font-bold shrink-0 ${
+                        auditResult.inputValidation.valid ? 'text-emerald-400' : 'text-rose-300'
+                      }`}
+                    >
+                      {auditResult.inputValidation.valid ? 'داده سالم' : 'نقص داده'}
                     </span>
                   </div>
-                  <p className="text-[10px] opacity-90 leading-relaxed">{auditResult.absoluteBottom.reasonFa}</p>
-                </div>
-              </div>
 
-              {auditResult.summary.detectedExtension && (
-                <div className="p-2 rounded-lg bg-indigo-950/35 border border-indigo-500/40 text-indigo-100 text-[10.5px] flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                    <span>کشیدگی فعال (جلسه ۴): {auditResult.summary.detectedExtension}</span>
-                  </span>
-                  <span className="font-mono text-[10px] text-amber-300">کشیده</span>
-                </div>
-              )}
-
-              {auditResult.summary.mislabelingStatus && auditResult.summary.mislabelingStatus !== 'CLEAN' && (
-                <div
-                  className={`p-2 rounded-lg border text-[10.5px] flex items-start gap-2 ${
-                    auditResult.summary.mislabelingStatus === 'INVALID'
-                      ? 'bg-rose-950/35 border-rose-500/45 text-rose-100'
-                      : 'bg-amber-950/30 border-amber-500/40 text-amber-100'
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="space-y-0.5">
-                    <div className="font-bold">
-                      {auditResult.summary.mislabelingStatus === 'MISLABELING'
-                        ? 'هشدار برچسب‌گذاری نادرست (جلسه ۵)'
-                        : auditResult.summary.mislabelingStatus === 'VALID_ALTERNATIVE'
-                        ? 'الگوی جایگزین معتبر شناسایی شد'
-                        : 'ساختار نامعتبر'}
+                  <div
+                    className={`p-2 rounded-lg border text-[10.5px] flex items-start gap-2 ${
+                      auditResult.absoluteBottom.validLowInvalidated
+                        ? 'bg-rose-950/35 border-rose-500/45 text-rose-200'
+                        : auditResult.absoluteBottom.formed
+                        ? 'bg-emerald-950/25 border-emerald-500/30 text-emerald-100'
+                        : 'bg-slate-950/75 border-slate-800 text-slate-300'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 font-bold">
+                        <span>کف مطلق و کف‌های معتبر:</span>
+                        <span className="font-mono tabular-nums text-cyan-300">
+                          {auditResult.absoluteBottom.absoluteBottomPrice.toLocaleString()}
+                        </span>
+                      </div>
+                      <p className="text-[10px] opacity-90 leading-relaxed">{auditResult.absoluteBottom.reasonFa}</p>
                     </div>
-                    {auditResult.summary.mislabelingReasonFa && (
-                      <p className="text-[10px] opacity-90 leading-relaxed">
-                        {auditResult.summary.mislabelingReasonFa}
-                      </p>
-                    )}
                   </div>
-                </div>
-              )}
 
-              {auditResult.summary.wave5TerminalWarning && (
-                <div className="p-2 rounded-lg bg-rose-950/35 border border-rose-500/45 text-rose-100 text-[10.5px] flex items-center gap-2">
-                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                  <span>هشدار موج ۵ کشیده/ترمینال (CB-Wave ≥ 100٪ W4): ریسک چرخش ناگهانی بالا است.</span>
+                  {auditResult.summary.detectedExtension && (
+                    <div className="p-2 rounded-lg bg-indigo-950/35 border border-indigo-500/40 text-indigo-100 text-[10.5px] flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 font-semibold">
+                        <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>کشیدگی فعال: {auditResult.summary.detectedExtension}</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-amber-300">کشیده</span>
+                    </div>
+                  )}
+
+                  {auditResult.summary.mislabelingStatus && auditResult.summary.mislabelingStatus !== 'CLEAN' && (
+                    <div
+                      className={`p-2 rounded-lg border text-[10px] flex items-start gap-2 ${
+                        auditResult.summary.mislabelingStatus === 'INVALID'
+                          ? 'bg-rose-950/35 border-rose-500/45 text-rose-100'
+                          : 'bg-amber-950/30 border-amber-500/40 text-amber-100'
+                      }`}
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <div className="font-bold">
+                          {auditResult.summary.mislabelingStatus === 'MISLABELING'
+                            ? 'هشدار برچسب‌گذاری نادرست'
+                            : auditResult.summary.mislabelingStatus === 'VALID_ALTERNATIVE'
+                            ? 'الگوی جایگزین معتبر شناسایی شد'
+                            : 'ساختار نامعتبر'}
+                        </div>
+                        {auditResult.summary.mislabelingReasonFa && (
+                          <p className="text-[10px] opacity-90 leading-relaxed">
+                            {auditResult.summary.mislabelingReasonFa}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {auditResult.summary.wave5TerminalWarning && (
+                    <div className="p-2 rounded-lg bg-rose-950/35 border border-rose-500/45 text-rose-100 text-[10.5px] flex items-center gap-2">
+                      <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                      <span>هشدار موج ۵ کشیده/ترمینال (CB-Wave ≥ 100٪ W4): ریسک چرخش ناگهانی بالا است.</span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1340,9 +1410,23 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                         <span className="font-mono tabular-nums text-cyan-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
                           {action.previewDiffFa}
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-200 font-semibold">
-                          {action.impactBadgeFa}
-                        </span>
+                        <div className="flex items-center gap-1.5 mr-auto">
+                          <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-200 font-semibold">
+                            {action.impactBadgeFa}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={scenario.isLocked}
+                            onClick={e => {
+                              e.stopPropagation();
+                              setSelectedActionId(action.id);
+                              handleApplyAction(action);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[10.5px] font-bold whitespace-nowrap transition-colors"
+                          >
+                            اعمال فوری
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );

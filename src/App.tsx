@@ -15,10 +15,12 @@ import {
   WaveRole,
   Candle,
   DrillDownContext,
+  ScenarioCategory,
   ScenarioChartOverlayFlags,
   DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from './types/elliott';
 import { RulesEngine, ValidationSummary, SCENARIO_COLORS, inferWaveRole } from './engine/rulesEngine';
+import { deleteScenariosByIds, mergeRegeneratedCategoryScenarios } from './engine/scenarioBatchUtils';
 import {
   alignSubwaveToParentInterval,
   resolveWindowCandleBounds,
@@ -67,7 +69,13 @@ import {
   WizardAssetDraftPayload
 } from './engine/draftStorage';
 import { ChartStudio, ChartInteractionMode } from './components/ChartStudio';
-import { SleekSidebar } from './components/SleekSidebar';
+import { SleekSidebar, SidebarTab } from './components/SleekSidebar';
+import {
+  DockableWorkspacePanel,
+  CollapsedRailItem,
+  getFlexDirectionForDock,
+  useDockablePanelState
+} from './components/DockableWorkspacePanel';
 import { WizardWorkspace } from './components/WizardWorkspace';
 import { SddAndCodeViewer } from './components/SddAndCodeViewer';
 import { MarketSymbolSelector, CURATED_MARKET_CATALOG } from './components/MarketSymbolSelector';
@@ -81,7 +89,14 @@ import {
   CandlestickChart,
   SlidersHorizontal,
   Columns2,
-  X
+  X,
+  LayoutDashboard,
+  FolderGit2,
+  GitBranch,
+  ClipboardCheck,
+  Cpu,
+  Layers,
+  Crosshair
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'STUDIO' | 'SDD';
@@ -139,6 +154,8 @@ export default function App() {
   const [scenarioCreationError, setScenarioCreationError] = useState<string | null>(null);
   const [studioHoveredLegIndex, setStudioHoveredLegIndex] = useState<number | null>(null);
   const [studioMobileView, setStudioMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('CHART');
+  const [studioSidebarTab, setStudioSidebarTab] = useState<SidebarTab>('DASHBOARD');
+  const studioDock = useDockablePanelState('fei-studio-dock-v1', 'LEFT');
 
   const handleChangeStudioInteractionMode = useCallback((mode: ChartInteractionMode) => {
     setStudioInteractionMode(mode);
@@ -430,6 +447,32 @@ export default function App() {
   const currentStudioDrill = studioDrillStack.length > 0 ? studioDrillStack[studioDrillStack.length - 1] : null;
   const effectiveTimeframe = currentStudioDrill ? currentStudioDrill.targetTimeframe : selectedTimeframe;
 
+  const emptyStudioScenarioFallback: WaveScenario = useMemo(
+    () => ({
+      id: '__studio_empty__',
+      name: 'بدون سناریو (آماده ترسیم یا ایجاد مجدد)',
+      color: '#38bdf8',
+      isPrimary: false,
+      isLocked: false,
+      isSelectedForTree: false,
+      patternType: currentStudioDrill?.role === 'CORRECTIVE' ? 'ZIGZAG' : 'IDEAL_CYCLE',
+      degree: getDegreeForTimeframe(effectiveTimeframe),
+      direction: currentStudioDrill?.direction || 'BULLISH',
+      vertices: [],
+      currentWave: 'بدون موج',
+      completionPercentage: 0,
+      validityScore: 0,
+      idealnessScore: 0,
+      confidenceScore: 0,
+      invalidationPrice: 0,
+      targets: [],
+      rulesResults: [],
+      source: 'MANUAL_DRAW',
+      timeframe: effectiveTimeframe
+    }),
+    [currentStudioDrill?.role, currentStudioDrill?.direction, effectiveTimeframe]
+  );
+
   const activeStudioDrillRange = useMemo(
     () =>
       currentStudioDrill
@@ -455,11 +498,11 @@ export default function App() {
   }, [currentStudioDrill, studioSubScenariosByKey, scenarios]);
 
   const effectiveActiveScenario = useMemo(() => {
-    if (!currentStudioDrill) return activeScenario;
+    if (!currentStudioDrill) return activeScenario || emptyStudioScenarioFallback;
     const list = studioSubScenariosByKey[currentStudioDrill.key] || [];
     const targetId = studioActiveSubIdByKey[currentStudioDrill.key];
-    return list.find(s => s.id === targetId) || list[0] || activeScenario;
-  }, [currentStudioDrill, studioSubScenariosByKey, studioActiveSubIdByKey, activeScenario]);
+    return list.find(s => s.id === targetId) || list[0] || emptyStudioScenarioFallback;
+  }, [currentStudioDrill, studioSubScenariosByKey, studioActiveSubIdByKey, activeScenario, emptyStudioScenarioFallback]);
 
   const studioOverlayScopeKey = useMemo(() => {
     const base = makeStudioKey(selectedAssetId, selectedTimeframe);
@@ -890,14 +933,19 @@ export default function App() {
         currentStudioDrill.endTimestamp
       );
       let editedChild: WaveScenario | null = null;
+      let skipSyncForScratch = false;
       const updatedList = list.map(sc => {
         if (sc.id !== targetId) return sc;
-        const alignedVerts = alignSubwaveToParentInterval(
-          newVertices,
-          bounds.startIdx,
-          bounds.endIdx,
-          effectiveCandles
-        );
+        const isManualScratch = studioInteractionMode === 'DRAW_SCRATCH' && sc.source === 'MANUAL_DRAW';
+        if (isManualScratch) skipSyncForScratch = true;
+        const alignedVerts = isManualScratch
+          ? newVertices
+          : alignSubwaveToParentInterval(
+              newVertices,
+              bounds.startIdx,
+              bounds.endIdx,
+              effectiveCandles
+            );
         const val = RulesEngine.validateStructure(
           sc.patternType,
           alignedVerts,
@@ -923,7 +971,7 @@ export default function App() {
         );
         return editedChild;
       });
-      if (editedChild) {
+      if (editedChild && !skipSyncForScratch) {
         applyStudioBottomUpSync(editedChild, updatedList);
       } else {
         setStudioSubScenariosByKey(prev => ({ ...prev, [currentStudioDrill.key]: updatedList }));
@@ -1271,12 +1319,194 @@ export default function App() {
     if (effectiveScenarios.length <= 1) return;
     const remaining = effectiveScenarios.filter(s => s.id !== id);
     updateEffectiveScenarios(() => remaining);
+    setStudioOverlayIds(prev => prev.filter(x => x !== id));
     if (effectiveActiveScenario.id === id && remaining[0]) {
       if (currentStudioDrill) {
         setStudioActiveSubIdByKey(prev => ({ ...prev, [currentStudioDrill.key]: remaining[0].id }));
       } else {
         setActiveScenarioId(remaining[0].id);
       }
+    }
+  };
+
+  const handleDeleteBatchScenarios = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    const remaining = deleteScenariosByIds(effectiveScenarios, ids);
+    updateEffectiveScenarios(() => remaining);
+    setStudioOverlayIds(prev => prev.filter(x => !idSet.has(x)));
+    if (idSet.has(effectiveActiveScenario.id) || !remaining.some(s => s.id === effectiveActiveScenario.id)) {
+      const nextActiveId = remaining[0]?.id || '';
+      if (currentStudioDrill) {
+        setStudioActiveSubIdByKey(prev => ({ ...prev, [currentStudioDrill.key]: nextActiveId }));
+      } else {
+        setActiveScenarioId(nextActiveId);
+      }
+    }
+  };
+
+  const handleValidateBatchScenarios = (
+    items: Array<{ id: string; summary: ValidationSummary }>
+  ) => {
+    if (items.length === 0) return;
+    const summaryById = new Map<string, ValidationSummary>(
+      items.map(item => [item.id, item.summary])
+    );
+
+    if (currentStudioDrill) {
+      const list = studioSubScenariosByKey[currentStudioDrill.key] || [];
+      let syncTarget: WaveScenario | null = null;
+      const updatedList = list.map(sc => {
+        const summary = summaryById.get(sc.id);
+        if (!summary) return sc;
+        const nextSc = RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: summary.patternType,
+            validityScore: summary.validityScore,
+            idealnessScore: summary.idealnessScore,
+            confidenceScore: summary.confidenceScore,
+            invalidationPrice: summary.invalidationPrice,
+            targets: summary.targets,
+            rulesResults: summary.rules
+          },
+          summary,
+          effectiveCandles
+        );
+        if (sc.id === effectiveActiveScenario.id || !syncTarget) {
+          syncTarget = nextSc;
+        }
+        return nextSc;
+      });
+      if (syncTarget) {
+        applyStudioBottomUpSync(syncTarget, updatedList);
+      } else {
+        setStudioSubScenariosByKey(prev => ({ ...prev, [currentStudioDrill.key]: updatedList }));
+      }
+      return;
+    }
+
+    setScenarios(prev =>
+      prev.map(sc => {
+        const summary = summaryById.get(sc.id);
+        if (!summary) return sc;
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            patternType: summary.patternType,
+            validityScore: summary.validityScore,
+            idealnessScore: summary.idealnessScore,
+            confidenceScore: summary.confidenceScore,
+            invalidationPrice: summary.invalidationPrice,
+            targets: summary.targets,
+            rulesResults: summary.rules
+          },
+          summary,
+          candles
+        );
+      })
+    );
+  };
+
+  const handleRegenerateScenarios = (
+    category: 'ALL' | ScenarioCategory = 'ALL',
+    options?: { replaceOnlyIds?: string[]; preferValidCandidates?: boolean }
+  ) => {
+    setScenarioCreationError(null);
+    if (currentStudioDrill) {
+      const { startIdx, endIdx } = resolveWindowCandleBounds(
+        effectiveCandles,
+        currentStudioDrill.startTimestamp,
+        currentStudioDrill.endTimestamp
+      );
+      const rawGenerated = RulesEngine.generateCandidateScenarios(
+        effectiveCandles,
+        currentStudioDrill.targetTimeframe,
+        currentStudioDrill.degree,
+        startIdx,
+        currentStudioDrill.role,
+        currentStudioDrill.direction,
+        currentStudioDrill.parentScenarioId,
+        currentStudioDrill.waveLabel,
+        endIdx
+      );
+      const freshSubs = rawGenerated.map(sc => {
+        const aligned = alignSubwaveToParentInterval(
+          sc.vertices,
+          startIdx,
+          endIdx,
+          effectiveCandles
+        );
+        const val = RulesEngine.validateStructure(
+          sc.patternType,
+          aligned,
+          sc.direction,
+          currentStudioDrill.role,
+          currentStudioDrill.waveLabel,
+          effectiveCandles
+        );
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...sc,
+            vertices: aligned,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules
+          },
+          val,
+          effectiveCandles
+        );
+      });
+
+      const merged = mergeRegeneratedCategoryScenarios({
+        existingScenarios: effectiveScenarios,
+        freshCandidates: freshSubs,
+        category,
+        replaceOnlyIds: options?.replaceOnlyIds,
+        preferValidCandidates: options?.preferValidCandidates
+      });
+      setStudioSubScenariosByKey(prev => ({
+        ...prev,
+        [currentStudioDrill.key]: merged.scenarios
+      }));
+      if (merged.scenarios[0]) {
+        const activeStillExists = merged.scenarios.some(s => s.id === effectiveActiveScenario.id);
+        if (!activeStillExists) {
+          setStudioActiveSubIdByKey(prev => ({
+            ...prev,
+            [currentStudioDrill.key]: merged.scenarios[0].id
+          }));
+        }
+      }
+      return;
+    }
+
+    const freshRoots = buildStudioScenarios(candles, selectedTimeframe);
+    const merged = mergeRegeneratedCategoryScenarios({
+      existingScenarios: scenarios,
+      freshCandidates: freshRoots,
+      category,
+      replaceOnlyIds: options?.replaceOnlyIds,
+      preferValidCandidates: options?.preferValidCandidates
+    });
+    const scopeKey = makeStudioKey(selectedAssetId, selectedTimeframe);
+    const migratedFlags = migrateOverlayFlagsAcrossScenarioRefresh(
+      scenarios,
+      merged.scenarios,
+      studioOverlayFlagsRef.current,
+      scopeKey
+    );
+    setStudioOverlayFlagsByScenarioId(migratedFlags);
+    setScenarios(merged.scenarios);
+    if (merged.scenarios[0]) {
+      setActiveScenarioId(prev =>
+        merged.scenarios.some(s => s.id === prev) ? prev : merged.scenarios[0].id
+      );
+    } else {
+      setActiveScenarioId('');
     }
   };
 
@@ -1646,11 +1876,99 @@ export default function App() {
         </main>
       )}
 
-      {appMode === 'STUDIO' && (
+      {appMode === 'STUDIO' && (() => {
+        const studioRailItems: CollapsedRailItem[] = [
+          {
+            id: 'DASHBOARD',
+            label: 'داشبورد',
+            icon: LayoutDashboard,
+            isActive: studioSidebarTab === 'DASHBOARD',
+            onClick: () => {
+              setStudioSidebarTab('DASHBOARD');
+              studioDock.setIsCollapsed(false);
+            }
+          },
+          {
+            id: 'SCENARIOS',
+            label: 'سناریوها',
+            icon: FolderGit2,
+            isActive: studioSidebarTab === 'SCENARIOS',
+            onClick: () => {
+              setStudioSidebarTab('SCENARIOS');
+              studioDock.setIsCollapsed(false);
+            }
+          },
+          {
+            id: 'FRACTAL_TREE',
+            label: 'درخت فرکتالی',
+            icon: GitBranch,
+            isActive: studioSidebarTab === 'FRACTAL_TREE',
+            onClick: () => {
+              setStudioSidebarTab('FRACTAL_TREE');
+              studioDock.setIsCollapsed(false);
+            }
+          },
+          {
+            id: 'CONFIRMATION_REPORT',
+            label: 'گزارش تأییدیه',
+            icon: ClipboardCheck,
+            isActive: studioSidebarTab === 'CONFIRMATION_REPORT',
+            onClick: () => {
+              setStudioSidebarTab('CONFIRMATION_REPORT');
+              studioDock.setIsCollapsed(false);
+            }
+          },
+          {
+            id: 'COPILOT',
+            label: 'ممیزی و اصلاح',
+            icon: Cpu,
+            isActive: studioSidebarTab === 'COPILOT',
+            onClick: () => {
+              setStudioSidebarTab('COPILOT');
+              studioDock.setIsCollapsed(false);
+            }
+          },
+          {
+            id: 'PATTERN_INSPECTOR',
+            label: 'بازرس الگو',
+            icon: Layers,
+            isActive: studioSidebarTab === 'PATTERN_INSPECTOR',
+            onClick: () => {
+              setStudioSidebarTab('PATTERN_INSPECTOR');
+              studioDock.setIsCollapsed(false);
+            }
+          },
+          {
+            id: 'ANGLE_TARGETS',
+            label: 'تارگت‌ها',
+            icon: Crosshair,
+            isActive: studioSidebarTab === 'ANGLE_TARGETS',
+            onClick: () => {
+              setStudioSidebarTab('ANGLE_TARGETS');
+              studioDock.setIsCollapsed(false);
+            }
+          },
+          {
+            id: 'TF_BOUNDARY',
+            label: 'تایم‌فریم‌ها',
+            icon: Compass,
+            isActive: studioSidebarTab === 'TF_BOUNDARY',
+            onClick: () => {
+              setStudioSidebarTab('TF_BOUNDARY');
+              studioDock.setIsCollapsed(false);
+            }
+          }
+        ];
+
+        const isVerticalDock = studioDock.dockPosition === 'TOP' || studioDock.dockPosition === 'BOTTOM';
+
+        return (
         <main className="flex-1 min-h-0 flex flex-col gap-2 p-1.5 sm:p-2.5 md:p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-3 md:overflow-hidden">
-          <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-2.5 md:gap-3 md:overflow-hidden">
+          <div className={`flex-1 min-h-0 flex flex-col ${getFlexDirectionForDock(studioDock.dockPosition)} gap-2.5 md:gap-3 md:overflow-hidden`}>
             <section
               className={`flex-1 min-h-0 flex-col min-w-0 gap-2 ${
+                isVerticalDock ? 'md:min-h-[260px]' : ''
+              } ${
                 studioMobileView === 'PANEL'
                   ? 'hidden md:flex md:h-full'
                   : studioMobileView === 'CHART'
@@ -1726,8 +2044,25 @@ export default function App() {
               />
             </section>
 
-            <div className={studioMobileView === 'CHART' ? 'hidden md:flex md:h-full min-h-0 w-full md:w-auto' : 'flex md:h-full min-h-0 w-full md:w-auto'}>
+            <DockableWorkspacePanel
+              dockPosition={studioDock.dockPosition}
+              onChangeDockPosition={studioDock.setDockPosition}
+              sizePx={studioDock.currentSizePx}
+              onChangeSizePx={studioDock.setSizePx}
+              onResetSize={studioDock.resetSize}
+              isFullscreen={studioDock.isFullscreen}
+              onToggleFullscreen={studioDock.toggleFullscreen}
+              isCollapsed={studioDock.isCollapsed}
+              onToggleCollapse={() => studioDock.setIsCollapsed(prev => !prev)}
+              collapsedRailItems={studioRailItems}
+              title="پنل تحلیل و ممیزی"
+              mobileHidden={studioMobileView === 'CHART'}
+              testIdPrefix="studio-dock"
+            >
               <SleekSidebar
+                embeddedInDockPanel
+                controlledTab={studioSidebarTab}
+                onChangeTab={setStudioSidebarTab}
                 activeScenario={effectiveActiveScenario}
                 scenarios={effectiveScenarios}
                 activeScenarioId={effectiveActiveScenario.id}
@@ -1744,6 +2079,9 @@ export default function App() {
                 onRenameScenario={handleRenameScenario}
                 onSetPrimaryScenario={handleSetPrimaryScenario}
                 onDeleteScenario={handleDeleteScenario}
+                onDeleteBatchScenarios={handleDeleteBatchScenarios}
+                onValidateBatchScenarios={handleValidateBatchScenarios}
+                onRegenerateScenarios={handleRegenerateScenarios}
                 onNewScenario={() => handleNewScenario(false)}
                 onStartScratchDraw={() => {
                   handleNewScenario(true);
@@ -1814,7 +2152,7 @@ export default function App() {
                 onToggleScenarioOverlay={handleToggleStudioOverlay}
                 onResetScenarioOverlays={handleResetStudioOverlays}
               />
-            </div>
+            </DockableWorkspacePanel>
           </div>
 
           {/* Mobile Thumb-Zone Bottom Navigation Bar (<768px) */}
@@ -1862,7 +2200,8 @@ export default function App() {
             </button>
           </nav>
         </main>
-      )}
+        );
+      })()}
 
       {appMode === 'SDD' && (
         <main className="flex-1 overflow-y-auto p-2.5 sm:p-4">

@@ -85,7 +85,8 @@ interface ComputedAuditEntry {
   passedRules: RuleValidationItem[];
   topVertexFix: {
     titleFa: string;
-    vertices: WaveVertex[];
+    targetPattern?: PatternFamily;
+    vertices?: WaveVertex[];
   } | null;
 }
 
@@ -238,11 +239,16 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
           pRole,
           pLabel
         );
-        const vertFix = fixes.find(f => f.kind === 'ADJUST_VERTICES' && f.updatedVertices?.length);
-        if (vertFix && vertFix.updatedVertices) {
+        const executableFix = fixes.find(
+          f =>
+            (f.updatedVertices && f.updatedVertices.length > 0) ||
+            (f.targetPattern && f.targetPattern !== sc.patternType)
+        );
+        if (executableFix) {
           topVertexFix = {
-            titleFa: vertFix.titleFa,
-            vertices: vertFix.updatedVertices
+            titleFa: executableFix.titleFa,
+            targetPattern: executableFix.targetPattern,
+            vertices: executableFix.updatedVertices
           };
         }
       }
@@ -781,15 +787,22 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                         </button>
                       )}
 
-                    {entry.topVertexFix && onApplyVertices && !scenario.isLocked && (
+                    {entry.topVertexFix && !scenario.isLocked && (
                       <button
                         type="button"
-                        onClick={() => onApplyVertices(entry.topVertexFix!.vertices, scenario.id)}
+                        onClick={() => {
+                          if (entry.topVertexFix?.targetPattern && onApplyPattern) {
+                            onApplyPattern(entry.topVertexFix.targetPattern, scenario.id);
+                          }
+                          if (entry.topVertexFix?.vertices && onApplyVertices) {
+                            onApplyVertices(entry.topVertexFix.vertices, scenario.id);
+                          }
+                        }}
                         title={entry.topVertexFix.titleFa}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-indigo-200 font-bold transition-colors"
                       >
                         <Wand2 className="w-3 h-3 shrink-0" />
-                        <span>اصلاح پیوت‌ها</span>
+                        <span>اصلاح خودکار</span>
                       </button>
                     )}
 
