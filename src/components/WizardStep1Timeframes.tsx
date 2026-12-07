@@ -188,29 +188,22 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-[#0b1120]">
-      {/* Dedicated Two-Phase Header Switcher inside Stage 1 */}
-      <div className="px-4 pt-3.5 pb-3 border-b border-slate-800/90 space-y-3 shrink-0 bg-[#090f1d]">
+      {/* Slim Two-Phase Header Switcher inside Stage 1 */}
+      <div className="px-3 sm:px-3.5 pt-2 pb-2 border-b border-slate-800/90 space-y-2 shrink-0 bg-[#090f1d]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-7 h-7 rounded-lg bg-cyan-500/12 border border-cyan-500/30 flex items-center justify-center shrink-0">
+            <span className="w-6 h-6 rounded-lg bg-cyan-500/12 border border-cyan-500/30 flex items-center justify-center shrink-0">
               {phase === 'TIMEFRAMES' ? (
-                <Compass className="w-4 h-4 text-cyan-400" />
+                <Compass className="w-3.5 h-3.5 text-cyan-400" />
               ) : (
-                <Anchor className="w-4 h-4 text-amber-400" />
+                <Anchor className="w-3.5 h-3.5 text-amber-400" />
               )}
             </span>
-            <div className="min-w-0">
-              <h2 className="text-xs sm:text-sm font-bold text-white truncate">
-                {phase === 'TIMEFRAMES'
-                  ? 'فاز ۱: تعیین مرزهای تایم‌فریم'
-                  : 'فاز ۲: انتخاب کف مطلق و کندل شروع'}
-              </h2>
-              <p className="text-[10.5px] text-slate-400 truncate">
-                {phase === 'TIMEFRAMES'
-                  ? 'ابتدا بالاترین و پایین‌ترین تایم‌فریم معتبر شمارش را مشخص کنید'
-                  : `تنظیم نقطه شروع شمارش موج ۱ روی تایم‌فریم کلان ${confirmedHighestTF}`}
-              </p>
-            </div>
+            <h2 className="text-xs sm:text-sm font-bold text-white truncate">
+              {phase === 'TIMEFRAMES'
+                ? 'فاز ۱: تعیین مرزهای تایم‌فریم'
+                : 'فاز ۲: انتخاب کف مطلق و کندل شروع'}
+            </h2>
           </div>
         </div>
 
@@ -220,7 +213,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
             type="button"
             data-testid="step1-phase-timeframes-tab"
             onClick={() => onChangePhase('TIMEFRAMES')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+            className={`min-h-[40px] sm:min-h-0 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
               phase === 'TIMEFRAMES'
                 ? 'bg-cyan-600 text-white'
                 : timeframesConfirmed
@@ -246,7 +239,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
               if (timeframesConfirmed) onChangePhase('BOTTOM');
             }}
             title={!timeframesConfirmed ? 'ابتدا محدوده تایم‌فریم را تأیید کنید' : 'رفتن به انتخاب کف مطلق'}
-            className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
+            className={`min-h-[40px] sm:min-h-0 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap ${
               !timeframesConfirmed
                 ? 'text-slate-600 cursor-not-allowed'
                 : phase === 'BOTTOM'
@@ -290,8 +283,8 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
                 )}
               </div>
 
-              {/* 6-Node Interactive Visual Ladder */}
-              <div className="grid grid-cols-6 gap-1 bg-slate-950/90 border border-slate-800/90 rounded-lg p-1.5">
+              {/* 6-Node Interactive Visual Ladder (3x2 Touch Grid on Mobile, 6-Col on Tablet/Desktop) */}
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-1 bg-slate-950/90 border border-slate-800/90 rounded-lg p-1.5">
                 {TF_ORDER.map((tf, idx) => {
                   const ev = boundaryReport.evaluations[tf];
                   const isAvailable = Boolean(ev);
@@ -306,7 +299,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
                       type="button"
                       disabled={!isAvailable}
                       onClick={() => isAvailable && onSelectPreviewTF(tf)}
-                      className={`relative py-2 px-1 rounded-md text-center transition-colors ${
+                      className={`relative min-h-[44px] sm:min-h-0 py-2 px-1 rounded-md text-center transition-colors ${
                         !isAvailable
                           ? 'opacity-25 cursor-not-allowed text-slate-600'
                           : isHigh
@@ -321,7 +314,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
                       }`}
                     >
                       <span className="block font-mono text-[11px] leading-none">{tf}</span>
-                      <span className="block text-[9px] mt-1 leading-none truncate">
+                      <span className="block text-[9.5px] mt-1 leading-none truncate">
                         {isHigh ? 'شروع' : isLow ? 'سقف' : inSpan ? 'معتبر' : ev?.isEligibleForCounting ? 'مجاز' : 'محدود'}
                       </span>
                     </button>
@@ -739,16 +732,16 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
       </div>
 
       {/* Bottom Sticky CTA Strip */}
-      <div className="p-3.5 sm:p-4 border-t border-slate-800 bg-[#090f1d] shrink-0">
+      <div className="p-3 sm:p-4 border-t border-slate-800 bg-[#090f1d] shrink-0">
         {phase === 'TIMEFRAMES' ? (
           <button
             type="button"
             data-testid="step1-confirm-timeframes-btn"
             onClick={onConfirmTimeframesPhase}
             disabled={tfRangeInvalid}
-            className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+            className="w-full min-h-[44px] sm:min-h-0 py-2.5 px-3 sm:px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
           >
-            <span>تأیید محدوده تایم‌فریم ({confirmedHighestTF} ← {confirmedLowestTF}) و انتخاب کف مطلق</span>
+            <span className="truncate">تأیید تایم‌فریم ({confirmedHighestTF} ← {confirmedLowestTF}) و انتخاب کف</span>
             <ArrowLeft className="w-4 h-4 shrink-0" />
           </button>
         ) : (
@@ -756,7 +749,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
             <button
               type="button"
               onClick={() => onChangePhase('TIMEFRAMES')}
-              className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors"
+              className="min-h-[44px] sm:min-h-0 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1 shrink-0 transition-colors"
             >
               <ArrowRight className="w-3.5 h-3.5" />
               <span>تایم‌فریم</span>
@@ -767,9 +760,9 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
               data-testid="step1-confirm-bottom-btn"
               onClick={onProceedToStep2}
               disabled={!canProceedToStep2}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+              className="flex-1 min-h-[44px] sm:min-h-0 py-2.5 px-3 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
             >
-              <span>تأیید کف مطلق و کشف سناریوها</span>
+              <span className="truncate">تأیید کف مطلق و کشف سناریوها</span>
               <ArrowLeft className="w-4 h-4 shrink-0" />
             </button>
           </div>

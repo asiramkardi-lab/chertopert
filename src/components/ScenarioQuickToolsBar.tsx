@@ -71,14 +71,14 @@ export const ScenarioQuickToolsBar: React.FC<ScenarioQuickToolsBarProps> = ({
 
   return (
     <div className={`space-y-1.5 ${className}`}>
-      {/* Single Compact Action Strip (~32px) */}
+      {/* Single Compact Action Strip */}
       <div className="flex items-center justify-between gap-1.5">
         {onToggleScenarioOverlay ? (
           <button
             type="button"
             onClick={() => setLayersOpen(prev => !prev)}
             title={`نمایش یا تنظیم لایه‌های تحلیلی اختصاصی «${shortScenarioName}»`}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors min-w-0 ${
+            className={`min-h-[36px] sm:min-h-0 flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors min-w-0 ${
               layersOpen || activeLayerCount > 0
                 ? 'bg-slate-900 border-cyan-500/40 text-slate-100'
                 : 'bg-slate-950/80 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
@@ -117,7 +117,7 @@ export const ScenarioQuickToolsBar: React.FC<ScenarioQuickToolsBarProps> = ({
               type="button"
               onClick={() => onResetScenarioOverlays(scenario.id)}
               title="خاموش کردن لایه‌های فعال این سناریو"
-              className="px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-rose-500/40 text-[10px] text-rose-300 whitespace-nowrap transition-colors"
+              className="min-h-[36px] sm:min-h-0 px-2 sm:px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-rose-500/40 text-[10px] text-rose-300 whitespace-nowrap transition-colors"
             >
               خاموش
             </button>
@@ -128,7 +128,7 @@ export const ScenarioQuickToolsBar: React.FC<ScenarioQuickToolsBarProps> = ({
             data-testid={reportButtonTestId}
             onClick={() => onOpenConfirmationReport(scenario.id)}
             title={`مشاهده گزارش جامع تأییدیه «${shortScenarioName}»`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-100 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
+            className="min-h-[36px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-100 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
           >
             <ClipboardCheck className="w-3 h-3 text-cyan-400 shrink-0" />
             <span>گزارش تأییدیه</span>
@@ -165,7 +165,7 @@ export const ScenarioQuickToolsBar: React.FC<ScenarioQuickToolsBarProps> = ({
                   key={item.key}
                   type="button"
                   onClick={() => onToggleScenarioOverlay(item.key, scenario.id)}
-                  className={`flex items-center justify-center px-1.5 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
+                  className={`min-h-[36px] sm:min-h-0 flex items-center justify-center px-1.5 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
                     isOn
                       ? item.activeCls
                       : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'

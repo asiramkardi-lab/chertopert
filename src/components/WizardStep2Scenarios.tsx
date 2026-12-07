@@ -289,29 +289,24 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 
   return (
     <div className="flex flex-col h-full bg-[#0b1120]">
-      {/* Header & Editing Mode Bar */}
-      <div className="px-3.5 pt-2.5 pb-2 border-b border-slate-800/90 space-y-2 shrink-0 bg-[#090f1d]">
+      {/* Slim Top Header & 4-Tab Bar */}
+      <div className="px-3 pt-2 pb-1.5 border-b border-slate-800/90 space-y-1.5 shrink-0 bg-[#090f1d]">
         <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-bold text-white truncate">
-              {stepTitle || `مرحله ۳: سناریوهای کلان (${highestTF})`}
-            </h2>
-            <p className="text-[10.5px] text-slate-400 truncate mt-0.5">
-              مقایسه الگوهای اصلی، اصلاحی و توالی موجی · ویرایش نقاط و تأیید ساختار
-            </p>
-          </div>
+          <h2 className="text-xs sm:text-sm font-bold text-white truncate">
+            {stepTitle || `مرحله ۳: سناریوهای کلان (${highestTF})`}
+          </h2>
           <span className="text-[11px] font-mono text-cyan-300 tabular-nums shrink-0 font-semibold">
             {keptScenarios.length} منتخب
           </span>
         </div>
 
         {/* Smart 4-Tab Navigation inside Step 2 */}
-        <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px]">
+        <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10.5px]">
           <button
             type="button"
             data-testid="wizard2-tab-dashboard"
             onClick={() => setInnerTab('DASHBOARD')}
-            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
+            className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
               innerTab === 'DASHBOARD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -321,7 +316,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
             type="button"
             data-testid="wizard2-tab-list"
             onClick={() => setInnerTab('LIST')}
-            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
+            className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
               innerTab === 'LIST' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -334,7 +329,7 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               setInnerTab('CONFIRMATION');
               onHoverScenario?.(null);
             }}
-            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
+            className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
               innerTab === 'CONFIRMATION' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
@@ -347,45 +342,45 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               setInnerTab('EDIT_VERTICES');
               onHoverScenario?.(null);
             }}
-            className={`py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
+            className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
               innerTab === 'EDIT_VERTICES' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
             نقاط ({activeScenario?.vertices.length || 0})
           </button>
         </div>
+      </div>
 
-        {/* Ultra-Compact Collapsible Analytical Layers & Wave Confirmation Report Bar */}
+      {/* Scrollable Body (ScenarioQuickToolsBar scrolls smoothly inside body!) */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0">
         {activeScenario && (() => {
           const primaryPrz = activeProjection?.przZones.find(z => z.isPrimary) || activeProjection?.przZones[0];
           const primaryTmv = activeProjection?.tmvZones?.[0];
           return (
-            <ScenarioQuickToolsBar
-              scenario={activeScenario}
-              overlayFlags={scenarioOverlayFlags}
-              onToggleScenarioOverlay={onToggleScenarioOverlay}
-              onResetScenarioOverlays={onResetScenarioOverlays}
-              confirmationScore={quickConfirmationReport?.confirmationScore}
-              confirmationStatus={quickConfirmationReport?.confirmationStatus}
-              onOpenConfirmationReport={id => setReportScenarioId(id)}
-              reportButtonTestId="wizard2-wave-confirmation-report-btn"
-              przRangeText={
-                scenarioOverlayFlags.prz && primaryPrz
-                  ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}`
-                  : null
-              }
-              tmvRangeText={
-                scenarioOverlayFlags.tmv && primaryTmv
-                  ? `${primaryTmv.lowPrice.toLocaleString()}–${primaryTmv.highPrice.toLocaleString()}`
-                  : null
-              }
-            />
+            <div className="pb-2 border-b border-slate-800/70">
+              <ScenarioQuickToolsBar
+                scenario={activeScenario}
+                overlayFlags={scenarioOverlayFlags}
+                onToggleScenarioOverlay={onToggleScenarioOverlay}
+                onResetScenarioOverlays={onResetScenarioOverlays}
+                confirmationScore={quickConfirmationReport?.confirmationScore}
+                confirmationStatus={quickConfirmationReport?.confirmationStatus}
+                onOpenConfirmationReport={id => setReportScenarioId(id)}
+                reportButtonTestId="wizard2-wave-confirmation-report-btn"
+                przRangeText={
+                  scenarioOverlayFlags.prz && primaryPrz
+                    ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}`
+                    : null
+                }
+                tmvRangeText={
+                  scenarioOverlayFlags.tmv && primaryTmv
+                    ? `${primaryTmv.lowPrice.toLocaleString()}–${primaryTmv.highPrice.toLocaleString()}`
+                    : null
+                }
+              />
+            </div>
           );
         })()}
-      </div>
-
-      {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0">
         {innerTab === 'DASHBOARD' && (
           <ScenarioDashboardPanel
             scenarios={scenarios}
@@ -1257,19 +1252,21 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
       </div>
 
       {/* Footer Navigation */}
-      <div className="p-3.5 sm:p-4 border-t border-slate-800 bg-[#090f1d] flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+      <div className="p-3 sm:p-4 border-t border-slate-800 bg-[#090f1d] flex items-center gap-2 shrink-0">
         <button
+          type="button"
           onClick={onBackToStep1}
-          className="px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
+          className="min-h-[44px] sm:min-h-0 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
         >
           <ArrowRight className="w-3.5 h-3.5" />
           <span>کف مطلق</span>
         </button>
 
         <button
+          type="button"
           onClick={onProceedToStep3}
           disabled={keptScenarios.length === 0}
-          className="flex-1 min-w-0 py-2.5 px-3 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors"
+          className="flex-1 min-h-[44px] sm:min-h-0 min-w-0 py-2.5 px-3 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors"
         >
           <span className="truncate">{proceedLabel || `ورود به درخت فرکتالی (${keptScenarios.length} سناریو)`}</span>
           <ArrowLeft className="w-4 h-4 shrink-0" />

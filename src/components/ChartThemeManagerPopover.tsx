@@ -85,37 +85,43 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
   };
 
   return (
-    <div
-      data-testid="chart-theme-manager-popover"
-      onClick={e => e.stopPropagation()}
-      className="absolute inset-x-2 sm:inset-x-auto sm:left-0 top-full mt-1.5 sm:w-[340px] max-w-[calc(100vw-1rem)] max-h-[min(460px,68vh)] flex flex-col bg-[#0b1326] border border-slate-700/90 rounded-xl shadow-2xl z-50 overflow-hidden"
-    >
-      {/* Header */}
-      <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
-          <Palette className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <span>مدیریت تم گرافیکی چارت</span>
+    <>
+      <div
+        onClick={onClose}
+        className="sm:hidden fixed inset-0 z-[55] bg-slate-950/70 backdrop-blur-[2px]"
+      />
+      <div
+        data-testid="chart-theme-manager-popover"
+        onClick={e => e.stopPropagation()}
+        className="fixed inset-x-0 bottom-0 max-h-[82dvh] rounded-t-3xl pb-safe fei-sheet-up z-[60] sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-1.5 sm:w-[340px] sm:max-w-[calc(100vw-1rem)] sm:max-h-[min(460px,68vh)] sm:rounded-xl sm:z-50 flex flex-col bg-[#0b1326] border border-slate-700/90 shadow-2xl overflow-hidden"
+      >
+        <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
+        {/* Header */}
+        <div className="px-3 py-2.5 sm:py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
+            <Palette className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>مدیریت تم گرافیکی چارت</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleResetDefault}
+              title="بازگشت به تم پیش‌فرض"
+              className="min-h-[34px] sm:min-h-0 flex items-center gap-1 px-2 sm:px-1.5 py-1 sm:py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] sm:text-[10px] text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>پیش‌فرض</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[34px] min-w-[34px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 text-slate-400 hover:text-white rounded-md transition-colors"
+              title="بستن"
+            >
+              <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={handleResetDefault}
-            title="بازگشت به تم پیش‌فرض"
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-300 hover:text-white transition-colors whitespace-nowrap"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>پیش‌فرض</span>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 text-slate-400 hover:text-white rounded-md transition-colors"
-            title="بستن"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
 
       {/* Presets Strip */}
       <div className="px-3 py-2 border-b border-slate-800/80 space-y-1.5 shrink-0">
@@ -440,5 +446,6 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
         )}
       </div>
     </div>
+    </>
   );
 };

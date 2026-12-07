@@ -465,110 +465,110 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   }
 
   return (
-    <aside className="w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] md:h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
-      {/* Compact Header Strip: Active Scenario Summary + Chart Focus Collapse */}
-      <div className="bg-[#090f1d] border-b border-slate-800/90 px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
-          <span
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{ backgroundColor: activeScenario.color }}
-          />
-          <span className="font-bold text-slate-100 truncate">
-            {activeScenario.name.split('(')[0].trim()}
-          </span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="font-mono tabular-nums text-cyan-300 shrink-0">{activeScenario.timeframe || activeTimeframe}</span>
+    <aside className="w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0">
+      {/* Ultra-Slim Sticky Top Chrome: Active Scenario + Chart Focus + Single-Row Tabs */}
+      <div className="bg-[#090f1d] border-b border-slate-800/90 shrink-0">
+        <div className="px-3 py-1 flex items-center justify-between gap-2 border-b border-slate-800/60">
+          <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: activeScenario.color }}
+            />
+            <span className="font-bold text-slate-100 truncate">
+              {activeScenario.name.split('(')[0].trim()}
+            </span>
+            <span aria-hidden="true" className="text-slate-600">·</span>
+            <span className="font-mono tabular-nums text-cyan-300 shrink-0">{activeScenario.timeframe || activeTimeframe}</span>
+          </div>
+
+          <button
+            type="button"
+            data-testid="collapse-sidebar-btn"
+            onClick={() => setIsSidebarCollapsed(true)}
+            title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
+            className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
+            <span>تمرکز چارت</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          data-testid="collapse-sidebar-btn"
-          onClick={() => setIsSidebarCollapsed(true)}
-          title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
-          className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
-        >
-          <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
-          <span>تمرکز چارت</span>
-        </button>
+        {/* Compact Single-Row Scrollable Tab Bar (Saves ~44px of frozen vertical space!) */}
+        <div className="bg-[#0f172a]/90 px-1.5 py-1 flex items-center gap-1 overflow-x-auto scrollbar-none">
+          {tabs.map(tab => {
+            const Icon = tab.icon;
+            const isActive =
+              tab.id === 'PATTERN_INSPECTOR' ? isPatternInspectorTab : activeTab === tab.id;
+            const isPatternAlert =
+              tab.id === 'PATTERN_INSPECTOR' && (is335Identified || isTriangleIdentified || isComplexIdentified) && !isActive;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                data-testid={`sidebar-tab-${tab.id.toLowerCase()}`}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id !== 'SCENARIOS' && tab.id !== 'DASHBOARD') onHoverScenario?.(null);
+                }}
+                className={`min-h-[36px] sm:min-h-0 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[10.5px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  isActive
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : isPatternAlert
+                    ? 'bg-amber-950/40 border border-amber-500/40 text-amber-200 hover:bg-amber-950/60'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                }`}
+              >
+                <Icon className={`w-3 h-3 shrink-0 ${isActive ? 'text-white' : isPatternAlert ? 'text-amber-300' : 'text-slate-400'}`} />
+                <span>{tab.label}</span>
+                {'hasWarning' in tab && tab.hasWarning && (
+                  <span
+                    data-testid={
+                      tab.id === 'PATTERN_INSPECTOR'
+                        ? 'sidebar-triangle-tab-warning'
+                        : 'sidebar-scenarios-tab-warning'
+                    }
+                    title={
+                      tab.id === 'PATTERN_INSPECTOR'
+                        ? liveTriangleValidation.invalidTriangleReasonFa ||
+                          'هشدار مثلث نامعتبر (قرارگیری در موج ۱/۳/۵ یا ساختار غیر ۳-۳-۳-۳-۳)'
+                        : anyInvalidTriangle && !anyMarketPhaseWarning
+                        ? 'سناریوی مثلث نامعتبر در لیست وجود دارد (موج ۱، ۳ یا ۵ یا نقض ساختار ۳-۳-۳-۳-۳)'
+                        : anyInvalidTriangle && anyMarketPhaseWarning
+                        ? `${FLAT_MARKET_PHASE_TOOLTIP} | هشدار مثلث نامعتبر در لیست`
+                        : FLAT_MARKET_PHASE_TOOLTIP
+                    }
+                    className="inline-flex items-center text-rose-300 shrink-0"
+                  >
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                  </span>
+                )}
+                {tab.badge && (
+                  <span className={`text-[9.5px] font-mono tabular-nums shrink-0 ${
+                    isActive ? 'text-indigo-100' : 'text-slate-400'
+                  }`}>
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Smart 2-Row Segmented Tab Grid (All 8 sections visible at once, zero horizontal scroll) */}
-      <div className="bg-[#0f172a]/95 border-b border-slate-800 p-1.5 grid grid-cols-4 gap-1 shrink-0">
-        {tabs.map(tab => {
-          const Icon = tab.icon;
-          const isActive =
-            tab.id === 'PATTERN_INSPECTOR' ? isPatternInspectorTab : activeTab === tab.id;
-          const isPatternAlert =
-            tab.id === 'PATTERN_INSPECTOR' && (is335Identified || isTriangleIdentified || isComplexIdentified) && !isActive;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              data-testid={`sidebar-tab-${tab.id.toLowerCase()}`}
-              onClick={() => {
-                setActiveTab(tab.id);
-                if (tab.id !== 'SCENARIOS' && tab.id !== 'DASHBOARD') onHoverScenario?.(null);
-              }}
-              className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg text-[10.5px] font-semibold whitespace-nowrap min-w-0 transition-colors ${
-                isActive
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : isPatternAlert
-                  ? 'bg-amber-950/40 border border-amber-500/40 text-amber-200 hover:bg-amber-950/60'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-              }`}
-            >
-              <Icon className={`w-3 h-3 shrink-0 ${isActive ? 'text-white' : isPatternAlert ? 'text-amber-300' : 'text-slate-400'}`} />
-              <span className="truncate">{tab.label}</span>
-              {'hasWarning' in tab && tab.hasWarning && (
-                <span
-                  data-testid={
-                    tab.id === 'PATTERN_INSPECTOR'
-                      ? 'sidebar-triangle-tab-warning'
-                      : 'sidebar-scenarios-tab-warning'
-                  }
-                  title={
-                    tab.id === 'PATTERN_INSPECTOR'
-                      ? liveTriangleValidation.invalidTriangleReasonFa ||
-                        'هشدار مثلث نامعتبر (قرارگیری در موج ۱/۳/۵ یا ساختار غیر ۳-۳-۳-۳-۳)'
-                      : anyInvalidTriangle && !anyMarketPhaseWarning
-                      ? 'سناریوی مثلث نامعتبر در لیست وجود دارد (موج ۱، ۳ یا ۵ یا نقض ساختار ۳-۳-۳-۳-۳)'
-                      : anyInvalidTriangle && anyMarketPhaseWarning
-                      ? `${FLAT_MARKET_PHASE_TOOLTIP} | هشدار مثلث نامعتبر در لیست`
-                      : FLAT_MARKET_PHASE_TOOLTIP
-                  }
-                  className="inline-flex items-center text-rose-300 shrink-0"
-                >
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                </span>
-              )}
-              {tab.badge && (
-                <span className={`text-[9.5px] font-mono tabular-nums shrink-0 ${
-                  isActive ? 'text-indigo-100' : 'text-slate-400'
-                }`}>
-                  {tab.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Slim Collapsible Strip: Per-Scenario Analytical Layers & Confirmation Report */}
-      <div className="px-3 py-1.5 border-b border-slate-800/80 bg-[#0a1020] shrink-0">
-        <ScenarioQuickToolsBar
-          scenario={activeScenario}
-          overlayFlags={scenarioOverlayFlags}
-          onToggleScenarioOverlay={onToggleScenarioOverlay}
-          onResetScenarioOverlays={onResetScenarioOverlays}
-          confirmationScore={quickConfirmationReport.confirmationScore}
-          confirmationStatus={quickConfirmationReport.confirmationStatus}
-          onOpenConfirmationReport={id => setReportScenarioId(id)}
-          reportButtonTestId="open-wave-confirmation-report-btn"
-        />
-      </div>
-
-      {/* Tab Body Content Area */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-3 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
+      {/* Tab Body Content Area (QuickToolsBar scrolls naturally with body instead of freezing top!) */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
+        <div className="pb-2 border-b border-slate-800/70">
+          <ScenarioQuickToolsBar
+            scenario={activeScenario}
+            overlayFlags={scenarioOverlayFlags}
+            onToggleScenarioOverlay={onToggleScenarioOverlay}
+            onResetScenarioOverlays={onResetScenarioOverlays}
+            confirmationScore={quickConfirmationReport.confirmationScore}
+            confirmationStatus={quickConfirmationReport.confirmationStatus}
+            onOpenConfirmationReport={id => setReportScenarioId(id)}
+            reportButtonTestId="open-wave-confirmation-report-btn"
+          />
+        </div>
         {/* Session 14 Invalid Triangle Notification Banner */}
         {activeInvalidTriangle && (
           <div

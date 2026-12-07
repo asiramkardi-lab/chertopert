@@ -8,7 +8,7 @@
  * while a simpler valid pattern (e.g., Zigzag) is available.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Candle, PatternFamily, WaveRole, WaveScenario } from '../types/elliott';
 import { RulesEngine } from '../engine/rulesEngine';
 import { AlertTriangle, CheckCircle2, Info, Sparkles } from 'lucide-react';
@@ -39,6 +39,27 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
   onApplyPattern
 }) => {
   const [showLadderPopover, setShowLadderPopover] = useState(false);
+  const popoverContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showLadderPopover) return;
+    const onDocDown = (ev: MouseEvent | TouchEvent) => {
+      if (popoverContainerRef.current && !popoverContainerRef.current.contains(ev.target as Node)) {
+        setShowLadderPopover(false);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setShowLadderPopover(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('touchstart', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('touchstart', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showLadderPopover]);
 
   const priorityStatus = useMemo(
     () =>
@@ -55,7 +76,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
   const isHigherAvailable = !priorityStatus.isRightPosition && !isComplexWarning;
 
   return (
-    <div className="relative inline-flex items-center max-w-full">
+    <div ref={popoverContainerRef} className="relative inline-flex items-center max-w-full">
       <div
         data-testid="chart-priority-hierarchy-badge"
         title={`${priorityStatus.ladderSummaryFa}${

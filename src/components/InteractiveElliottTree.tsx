@@ -442,35 +442,62 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
     payload: TreeNodeTooltipPayload;
   } | null>(null);
   const graphScrollRef = useRef<HTMLDivElement | null>(null);
+  const tooltipTimerRef = useRef<number | null>(null);
+
+  const clearTooltipTimer = () => {
+    if (tooltipTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(tooltipTimerRef.current);
+      tooltipTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
-    const clearTooltip = () => setHoveredTooltip(null);
+    const clearTooltip = () => {
+      clearTooltipTimer();
+      setHoveredTooltip(null);
+    };
     window.addEventListener('scroll', clearTooltip, true);
     window.addEventListener('resize', clearTooltip);
     return () => {
+      clearTooltipTimer();
       window.removeEventListener('scroll', clearTooltip, true);
       window.removeEventListener('resize', clearTooltip);
     };
   }, []);
 
   const showNodeTooltip = (el: Element | null, payload: TreeNodeTooltipPayload | undefined) => {
+    clearTooltipTimer();
     if (!el || !payload) return;
+    // Skip aggressive hover popups on coarse touch devices; use explicit tap or inspect
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: none)').matches) {
+      return;
+    }
     const rect = el.getBoundingClientRect();
-    setHoveredTooltip({
-      rect: {
-        left: rect.left,
-        right: rect.right,
-        top: rect.top,
-        bottom: rect.bottom,
-        width: rect.width,
-        height: rect.height
-      },
-      payload
-    });
+    const snapshotRect = {
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom,
+      width: rect.width,
+      height: rect.height
+    };
+    if (typeof window !== 'undefined') {
+      tooltipTimerRef.current = window.setTimeout(() => {
+        setHoveredTooltip({ rect: snapshotRect, payload });
+        tooltipTimerRef.current = null;
+      }, 220);
+    } else {
+      setHoveredTooltip({ rect: snapshotRect, payload });
+    }
   };
 
-  const hideNodeTooltip = (nodeId: string) => {
-    setHoveredTooltip(prev => (prev && prev.payload.nodeId === nodeId ? null : prev));
+  const hideNodeTooltip = (nodeId?: string) => {
+    clearTooltipTimer();
+    setHoveredTooltip(prev => {
+      if (!prev) return null;
+      if (!nodeId || prev.payload.nodeId === nodeId) return null;
+      return prev;
+    });
   };
 
   // Precompute confirmation summary, invalidation price, and wave completion % for every node in the tree
@@ -806,7 +833,10 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
         {/* Scenario Row (clean elevation, zero thick stripe, zero static pills) */}
         <div
           data-testid={`${testIdPrefix}-scenario-node-${node.scenarioId}`}
-          onClick={() => onSelectScenarioNode(node)}
+          onClick={() => {
+            hideNodeTooltip();
+            onSelectScenarioNode(node);
+          }}
           onMouseEnter={e => {
             onHoverScenario?.(node.scenarioId);
             showNodeTooltip(e.currentTarget, scTooltip);
@@ -831,12 +861,17 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               {node.legs.length > 0 && (
                 <button
                   type="button"
+                  onMouseEnter={e => {
+                    e.stopPropagation();
+                    hideNodeTooltip();
+                  }}
                   onClick={e => {
                     e.stopPropagation();
+                    hideNodeTooltip();
                     setExpandedNodes(prev => ({ ...prev, [node.id]: !expanded }));
                   }}
                   aria-label={expanded ? 'بستن یال‌های موج' : 'باز کردن یال‌های موج'}
-                  className="p-1 -mr-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
+                  className="min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 -mr-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
                 >
                   {expanded ? (
                     <ChevronDown className="w-3.5 h-3.5" />
@@ -857,17 +892,25 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
+            <div
+              className="flex items-center gap-1.5 shrink-0"
+              onClick={e => e.stopPropagation()}
+              onMouseEnter={e => {
+                e.stopPropagation();
+                hideNodeTooltip();
+              }}
+            >
               {onToggleScenarioOverlay && (
                 <button
                   type="button"
                   data-testid={`${testIdPrefix}-layers-toggle-${node.scenarioId}`}
-                  onClick={() =>
+                  onClick={() => {
+                    hideNodeTooltip();
                     setExpandedLayersByNodeId(prev => ({
                       ...prev,
                       [node.id]: !isLayerExpanded
-                    }))
-                  }
+                    }));
+                  }}
                   title="لایه های تحلیلی اختصاصی این سناریو"
                   className={`flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors whitespace-nowrap ${
                     scActiveLayerCount > 0 || isLayerExpanded
@@ -1147,11 +1190,16 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <button
                           type="button"
-                          onClick={() =>
-                            setExpandedLegs(prev => ({ ...prev, [leg.id]: !legExpanded }))
-                          }
+                          onMouseEnter={e => {
+                            e.stopPropagation();
+                            hideNodeTooltip();
+                          }}
+                          onClick={() => {
+                            hideNodeTooltip();
+                            setExpandedLegs(prev => ({ ...prev, [leg.id]: !legExpanded }));
+                          }}
                           aria-label={legExpanded ? 'بستن زیرموج‌ها' : 'نمایش زیرموج‌ها'}
-                          className="p-0.5 rounded text-slate-500 hover:text-slate-200 transition-colors shrink-0"
+                          className="min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-0.5 rounded text-slate-500 hover:text-slate-200 transition-colors shrink-0"
                         >
                           {legExpanded ? (
                             <ChevronDown className="w-3 h-3" />
@@ -1190,8 +1238,15 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       {leg.canDrillDeeper && leg.targetTimeframe ? (
                         <button
                           type="button"
-                          onClick={() => onDrillLeg(node, leg)}
-                          className={`flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          onMouseEnter={e => {
+                            e.stopPropagation();
+                            hideNodeTooltip();
+                          }}
+                          onClick={() => {
+                            hideNodeTooltip();
+                            onDrillLeg(node, leg);
+                          }}
+                          className={`min-h-[34px] sm:min-h-0 flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                             hasDrilled
                               ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/45 text-cyan-200'
                               : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
@@ -1746,25 +1801,34 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
         </div>
       )}
 
-      {/* Viewport-Clamped Portal Hover Tooltip for Fractal Tree Nodes */}
+      {/* Viewport-Clamped Non-Overlapping Portal Hover Tooltip for Fractal Tree Nodes */}
       {hoveredTooltip &&
         typeof document !== 'undefined' &&
         createPortal(
           (() => {
             const { rect, payload } = hoveredTooltip;
-            const tooltipWidth = 284;
-            const estimatedHeight = 166;
             const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
             const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+            const tooltipWidth = Math.min(284, Math.max(220, vw - 20));
+            const estimatedHeight = 166;
 
-            let left = rect.left + rect.width / 2 - tooltipWidth / 2;
-            left = Math.max(10, Math.min(vw - tooltipWidth - 10, left));
+            // Prefer placing BESIDE the tree node (over chart margin) so sibling nodes & buttons inside the tree are never covered!
+            const fitsLeft = rect.left - tooltipWidth - 14 >= 10;
+            const fitsRight = rect.right + tooltipWidth + 14 <= vw - 10;
+            let left: number;
+            let top: number;
 
-            let top = rect.top - estimatedHeight - 10;
-            if (top < 10) {
-              top = Math.min(vh - estimatedHeight - 10, rect.bottom + 10);
+            if (vw >= 768 && (fitsLeft || fitsRight)) {
+              left = fitsLeft ? rect.left - tooltipWidth - 14 : rect.right + 14;
+              top = Math.max(10, Math.min(vh - estimatedHeight - 10, rect.top));
+            } else {
+              left = Math.max(10, Math.min(vw - tooltipWidth - 10, rect.left + rect.width / 2 - tooltipWidth / 2));
+              top = rect.top - estimatedHeight - 10;
+              if (top < 10) {
+                top = Math.min(vh - estimatedHeight - 10, rect.bottom + 10);
+              }
+              top = Math.max(10, top);
             }
-            top = Math.max(10, top);
 
             const statusColor =
               payload.confirmationStatus === 'CONFIRMED'

@@ -315,7 +315,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   );
   const [chartTheme, setChartTheme] = useState<ChartStudioTheme>(() => loadChartTheme());
   const [showMobileToolsBar, setShowMobileToolsBar] = useState<boolean>(false);
+  const [showDesktopToolsBar, setShowDesktopToolsBar] = useState<boolean>(true);
   const [showMobileDrawDock, setShowMobileDrawDock] = useState<boolean>(false);
+  const [dismissedInstructionStrip, setDismissedInstructionStrip] = useState<boolean>(false);
 
   const handleUpdateChartTheme = useCallback((next: ChartStudioTheme) => {
     setChartTheme(next);
@@ -490,13 +492,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     setTmvCustomRatio(null);
     dragMovedRef.current = false;
     setDragMoved(false);
+    setDismissedInstructionStrip(false);
     setScratchTemplateId(
       getScratchTemplateForPattern(
         activeScenario.patternType,
         activeScenario.vertices.map(v => v.label)
       )
     );
-  }, [activeScenario.id, interactionMode, timeframe]);
+  }, [activeScenario.id, interactionMode, timeframe, drawingTool]);
 
   // Reset open states & zoom viewport when timeframe or symbol changes
   useEffect(() => {
@@ -545,6 +548,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         setShowPatternMenu(false);
         setShowIndicatorsMenu(false);
         setShowThemeMenu(false);
+        setShowMobileToolsBar(false);
         setEditingNoteDraft(null);
         return;
       }
@@ -2615,12 +2619,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         setMousePos(null);
       }}
     >
-      {/* Top Pro Chart Toolbar (2 Structured Responsive Rows) */}
+      {/* Top Pro Chart Toolbar (Single Row on Mobile + Inline 2nd Row on Desktop / Bottom Sheet on Mobile) */}
       <div className="bg-[#0c1427] border-b border-slate-800 shrink-0">
-        {/* Row 1: Symbol/TF, Pattern & Live Diagnostics Badges, TradingView Mode, Core Actions */}
+        {/* Row 1: Symbol/TF/Scenario + Primary Mode & Quick Actions */}
         <div className="px-2 sm:px-3 py-1 sm:py-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap min-w-0 flex-1 sm:flex-initial">
-            <div className="flex items-center gap-1 sm:gap-2 whitespace-nowrap">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
+            <div className="flex items-center gap-1 sm:gap-2 whitespace-nowrap shrink-0">
               <span className="font-bold text-xs sm:text-sm text-white tracking-wide font-mono">{assetSymbol}</span>
               <span className="text-slate-600">·</span>
               <span className="text-[11px] sm:text-xs font-bold text-cyan-400 font-mono">{timeframe}</span>
@@ -2630,13 +2634,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
             {!hideZoneControls && (
               <>
-                <div className="h-4 w-px bg-slate-800 hidden sm:block" />
+                <div className="h-4 w-px bg-slate-800 hidden sm:block shrink-0" />
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: activeScenario.color }}
                   />
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-100 truncate max-w-[160px] sm:max-w-[260px]">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-100 truncate max-w-[110px] sm:max-w-[260px]">
                     {activeScenario.name}
                   </span>
                   <span className="hidden md:inline text-[10.5px] text-slate-400 whitespace-nowrap">
@@ -2647,8 +2651,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             )}
           </div>
 
-          {/* TradingView Engine Mode + Primary Audit / Lock / Fullscreen Controls */}
-          <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+          {/* TradingView Engine Mode + Primary Audit / Mobile Draw & Settings / Lock / Fullscreen Controls */}
+          <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap shrink-0">
             <div
               className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0"
               title="انتخاب موتور چارت: بوم تعاملی موج‌شماری یا ویجت زنده TradingView"
@@ -2656,7 +2660,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setChartEngineMode('LIGHTWEIGHT_PRO')}
-                className={`flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap ${
+                className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 ${
                   chartEngineMode === 'LIGHTWEIGHT_PRO'
                     ? 'bg-cyan-600 text-white font-bold'
                     : 'text-slate-400 hover:text-slate-200'
@@ -2669,7 +2673,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setChartEngineMode('TRADINGVIEW_LIVE')}
-                className={`flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap ${
+                className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 ${
                   chartEngineMode === 'TRADINGVIEW_LIVE'
                     ? 'bg-indigo-600 text-white font-bold'
                     : 'text-slate-400 hover:text-slate-200'
@@ -2686,7 +2690,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowMobileDrawDock(prev => !prev)}
-                  className={`sm:hidden flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  className={`sm:hidden flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap min-h-[32px] ${
                     showMobileDrawDock || drawingTool !== 'SELECT'
                       ? 'bg-indigo-600/25 border-indigo-500/50 text-indigo-200'
                       : 'bg-slate-900 border-slate-800 text-slate-300'
@@ -2698,15 +2702,35 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowMobileToolsBar(prev => !prev)}
-                  className={`md:hidden flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 text-[10px] sm:text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap ${
-                    showMobileToolsBar
+                  data-testid="mobile-chart-settings-toggle"
+                  onClick={() => {
+                    setShowPatternMenu(false);
+                    setShowIndicatorsMenu(false);
+                    setShowThemeMenu(false);
+                    setShowMobileToolsBar(prev => !prev);
+                  }}
+                  className={`md:hidden flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap min-h-[32px] ${
+                    showMobileToolsBar || hasAnyActiveOverlayLayer
                       ? 'bg-cyan-600/20 border-cyan-500/50 text-cyan-200'
                       : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
                   }`}
                 >
                   <SlidersHorizontal className="w-3 h-3" />
-                  <span>تنظیمات</span>
+                  <span>ابزار چارت</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="desktop-chart-toolbar-toggle"
+                  onClick={() => setShowDesktopToolsBar(prev => !prev)}
+                  title={showDesktopToolsBar ? 'جمع کردن نوار ابزار چارت برای فضای بیشتر' : 'نمایش نوار ابزار چارت'}
+                  className={`hidden md:flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                    showDesktopToolsBar
+                      ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
+                      : 'bg-cyan-600/20 border-cyan-500/50 text-cyan-200'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3 h-3" />
+                  <span>{showDesktopToolsBar ? 'نوار ابزار' : 'نمایش ابزار'}</span>
                 </button>
               </>
             )}
@@ -2725,7 +2749,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     }
                   }}
                   title="ارزیابی قوانین بهاری، تشخیص خودکار اصلاح و ممیزی ۴مرحله‌ای ساختار"
-                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap ${
+                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
                     diagnosticOpen || validatorOpen
                       ? 'bg-cyan-600 text-white border-cyan-500'
                       : activeHardFailsCount > 0
@@ -2784,7 +2808,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 type="button"
                 onClick={handleToggleFullscreen}
                 title={isFullscreen ? 'خروج از تمام‌صفحه' : 'نمایش تمام‌صفحه چارت'}
-                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors"
+                className="p-1.5 sm:p-1 text-slate-400 hover:text-white rounded-md transition-colors"
               >
                 {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-cyan-300" /> : <Maximize2 className="w-3.5 h-3.5" />}
               </button>
@@ -2792,45 +2816,105 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Wave Editing Tools, Elliott Overlays, TradingView Style/Scale/Indicators */}
+        {/* Row 2: Desktop Inline Secondary Bar / Mobile Slide-Up Bottom Sheet */}
         {chartEngineMode === 'LIGHTWEIGHT_PRO' && (
-          <div className={`relative px-2 sm:px-3 py-1.5 bg-[#091020] border-t border-slate-800/80 ${showMobileToolsBar ? 'flex max-h-[168px] overflow-y-auto overscroll-contain' : 'hidden md:flex'} md:max-h-none md:overflow-visible flex-wrap items-center justify-between gap-1.5`}>
-            {/* Mobile Quick Scenario Actions (Lock / Reset / PNG) */}
-            {!hideToolbarLockAndReset && (
-              <div className="sm:hidden w-full flex items-center justify-between gap-1.5 pb-1.5 mb-0.5 border-b border-slate-800/70">
-                <button
-                  type="button"
-                  onClick={onToggleLock}
-                  className={`flex-1 flex items-center justify-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap ${
-                    activeScenario.isLocked
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                      : 'bg-slate-900 text-slate-300 border-slate-800'
-                  }`}
-                >
-                  {activeScenario.isLocked ? <Lock className="w-3 h-3 text-amber-400" /> : <Unlock className="w-3 h-3 text-slate-400" />}
-                  <span>{activeScenario.isLocked ? 'باز کردن قفل' : 'قفل سناریو'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onResetToAI}
-                  className="flex items-center justify-center gap-1 px-2.5 py-1 text-[10.5px] text-slate-300 bg-slate-900 border border-slate-800 rounded-lg whitespace-nowrap"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>بازنشانی</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadScreenshot}
-                  className="flex items-center justify-center gap-1 px-2.5 py-1 text-[10.5px] text-cyan-300 bg-slate-900 border border-slate-800 rounded-lg whitespace-nowrap"
-                >
-                  <Camera className="w-3 h-3" />
-                  <span>PNG</span>
-                </button>
-              </div>
+          <>
+            {showMobileToolsBar && (
+              <div
+                onClick={() => setShowMobileToolsBar(false)}
+                className="md:hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-[2px]"
+              />
             )}
+            <div
+              data-testid="chart-studio-secondary-toolbar"
+              onClick={e => e.stopPropagation()}
+              className={
+                showMobileToolsBar
+                  ? `fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] flex flex-col bg-[#091020] border-t border-slate-700 rounded-t-3xl shadow-2xl fei-sheet-up pb-safe md:pb-0 md:static md:inset-auto md:z-auto md:max-h-none md:rounded-none md:shadow-none md:border-t md:border-slate-800/80 ${showDesktopToolsBar ? 'md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-1.5 md:px-3 md:py-1.5' : 'md:hidden'}`
+                  : `${showDesktopToolsBar ? 'hidden md:flex' : 'hidden'} relative px-3 py-1.5 bg-[#091020] border-t border-slate-800/80 flex-wrap items-center justify-between gap-1.5`
+              }
+            >
+              {/* Mobile Bottom Sheet Handle & Header */}
+              {showMobileToolsBar && (
+                <div className="md:hidden shrink-0 border-b border-slate-800 px-4 pt-2.5 pb-2.5">
+                  <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto mb-2.5" />
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                        <span>ابزارهای چارت و لایه‌های تحلیلی</span>
+                      </h4>
+                      <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-400 font-mono tabular-nums">
+                        <span
+                          className={
+                            marketTrend.regime === 'IMPULSE'
+                              ? 'text-emerald-400 font-semibold font-sans'
+                              : marketTrend.regime === 'CORRECTION'
+                              ? 'text-amber-300 font-semibold font-sans'
+                              : 'text-slate-300 font-sans'
+                          }
+                        >
+                          {marketTrend.shortLabelFa}
+                        </span>
+                        {hudInfo && (
+                          <>
+                            <span>·</span>
+                            <span>موج۲: {hudInfo.retrace2Pct}%</span>
+                            <span>·</span>
+                            <span>۳/۱: {hudInfo.w3Ratio}x</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileToolsBar(false)}
+                      className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white"
+                      title="بستن"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className={showMobileToolsBar ? 'flex-1 overflow-y-auto px-3.5 py-3 space-y-3 md:contents' : 'contents'}>
+                {/* Mobile Quick Scenario Actions (Lock / Reset / PNG) */}
+                {!hideToolbarLockAndReset && (
+                  <div className="sm:hidden w-full grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onToggleLock}
+                      className={`min-h-[40px] flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-medium rounded-xl border transition-colors whitespace-nowrap ${
+                        activeScenario.isLocked
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                          : 'bg-slate-900 text-slate-200 border-slate-800'
+                      }`}
+                    >
+                      {activeScenario.isLocked ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Unlock className="w-3.5 h-3.5 text-slate-400" />}
+                      <span>{activeScenario.isLocked ? 'باز کردن قفل' : 'قفل سناریو'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onResetToAI}
+                      className="min-h-[40px] flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] text-slate-200 bg-slate-900 border border-slate-800 rounded-xl whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>بازنشانی</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadScreenshot}
+                      className="min-h-[40px] flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] text-cyan-300 bg-slate-900 border border-slate-800 rounded-xl whitespace-nowrap"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>ذخیره PNG</span>
+                    </button>
+                  </div>
+                )}
 
             {/* Interaction & Rule Guard + Elliott Zones */}
-            <div className="flex items-center gap-1.5 flex-wrap max-w-full">
+            <div className="flex items-center gap-2 md:gap-1.5 flex-wrap max-w-full">
               {onChangeInteractionMode && (
                 <div className="flex items-center flex-wrap sm:flex-nowrap bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
                   <button
@@ -3136,35 +3220,51 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   <span>اندیکاتورها</span>
                 </button>
                 {showIndicatorsMenu && (
-                  <div
-                    onClick={e => e.stopPropagation()}
-                    className="absolute inset-x-2.5 sm:inset-x-auto sm:left-0 top-full mt-1.5 sm:w-56 max-w-[calc(100vw-1.5rem)] max-h-[min(320px,58vh)] overflow-y-auto overflow-x-hidden bg-[#0b1326] border border-slate-700 rounded-xl p-2 shadow-2xl z-40 space-y-1 text-[11px]"
-                  >
-                    {[
-                      { label: 'EMA (20)', active: showEMA20, toggle: () => setShowEMA20(v => !v), color: 'text-amber-300' },
-                      { label: 'EMA (50)', active: showEMA50, toggle: () => setShowEMA50(v => !v), color: 'text-sky-300' },
-                      { label: 'EMA (200)', active: showEMA200, toggle: () => setShowEMA200(v => !v), color: 'text-pink-300' },
-                      { label: 'SMA (20)', active: showSMA20, toggle: () => setShowSMA20(v => !v), color: 'text-teal-300' },
-                      { label: 'Bollinger (20, 2)', active: showBB, toggle: () => setShowBB(v => !v), color: 'text-indigo-300' },
-                      { label: 'VWAP', active: showVWAP, toggle: () => setShowVWAP(v => !v), color: 'text-orange-300' },
-                      { label: 'RSI (14) زیرچارت', active: showRSI, toggle: () => setShowRSI(v => !v), color: 'text-violet-300' },
-                      { label: 'MACD (12, 26, 9) زیرچارت', active: showMACD, toggle: () => setShowMACD(v => !v), color: 'text-cyan-300' }
-                    ].map(ind => (
-                      <button
-                        key={ind.label}
-                        type="button"
-                        onClick={ind.toggle}
-                        className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg border transition-colors ${
-                          ind.active
-                            ? 'bg-slate-800 border-cyan-500/40 text-white'
-                            : 'bg-slate-950/60 border-transparent text-slate-400 hover:bg-slate-900'
-                        }`}
-                      >
-                        <span className={`font-mono ${ind.active ? ind.color : ''}`}>{ind.label}</span>
-                        <span className="text-[10px]">{ind.active ? '✓' : ''}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <div
+                      onClick={() => setShowIndicatorsMenu(false)}
+                      className="sm:hidden fixed inset-0 z-[55] bg-slate-950/70 backdrop-blur-[2px]"
+                    />
+                    <div
+                      onClick={e => e.stopPropagation()}
+                      className="fixed inset-x-0 bottom-0 z-[60] max-h-[75dvh] rounded-t-3xl p-3 pb-safe fei-sheet-up sm:pb-2 sm:inset-x-auto sm:bottom-auto sm:left-0 sm:top-full sm:mt-1.5 sm:w-56 sm:max-w-[calc(100vw-1.5rem)] sm:max-h-[min(320px,58vh)] sm:rounded-xl sm:p-2 sm:z-40 overflow-y-auto overflow-x-hidden bg-[#0b1326] border border-slate-700 shadow-2xl space-y-1.5 sm:space-y-1 text-xs sm:text-[11px]"
+                    >
+                      <div className="sm:hidden flex items-center justify-between pb-2 mb-1 border-b border-slate-800">
+                        <span className="font-bold text-white text-xs">اندیکاتورهای تکنیکال</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowIndicatorsMenu(false)}
+                          className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {[
+                        { label: 'EMA (20)', active: showEMA20, toggle: () => setShowEMA20(v => !v), color: 'text-amber-300' },
+                        { label: 'EMA (50)', active: showEMA50, toggle: () => setShowEMA50(v => !v), color: 'text-sky-300' },
+                        { label: 'EMA (200)', active: showEMA200, toggle: () => setShowEMA200(v => !v), color: 'text-pink-300' },
+                        { label: 'SMA (20)', active: showSMA20, toggle: () => setShowSMA20(v => !v), color: 'text-teal-300' },
+                        { label: 'Bollinger (20, 2)', active: showBB, toggle: () => setShowBB(v => !v), color: 'text-indigo-300' },
+                        { label: 'VWAP', active: showVWAP, toggle: () => setShowVWAP(v => !v), color: 'text-orange-300' },
+                        { label: 'RSI (14) زیرچارت', active: showRSI, toggle: () => setShowRSI(v => !v), color: 'text-violet-300' },
+                        { label: 'MACD (12, 26, 9) زیرچارت', active: showMACD, toggle: () => setShowMACD(v => !v), color: 'text-cyan-300' }
+                      ].map(ind => (
+                        <button
+                          key={ind.label}
+                          type="button"
+                          onClick={ind.toggle}
+                          className={`w-full min-h-[42px] sm:min-h-0 flex items-center justify-between px-3 sm:px-2 py-2 sm:py-1.5 rounded-xl sm:rounded-lg border transition-colors ${
+                            ind.active
+                              ? 'bg-slate-800 border-cyan-500/40 text-white'
+                              : 'bg-slate-950/60 border-transparent text-slate-400 hover:bg-slate-900'
+                          }`}
+                        >
+                          <span className={`font-mono ${ind.active ? ind.color : ''}`}>{ind.label}</span>
+                          <span className="text-xs sm:text-[10px]">{ind.active ? '✓' : ''}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -3276,65 +3376,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-        )}
-
-        {/* Slim 1-Line Mobile/Tablet Metrics & Quick Lock Strip (Keeps Chart Canvas Clear!) */}
-        {chartEngineMode === 'LIGHTWEIGHT_PRO' && (
-          <div className="md:hidden px-2.5 py-1 bg-[#080f1f] border-t border-slate-800/70 flex items-center justify-between gap-2 text-[10px] overflow-x-auto scrollbar-none">
-            <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
-              <span
-                className={
-                  marketTrend.regime === 'IMPULSE'
-                    ? 'text-emerald-400 font-bold'
-                    : marketTrend.regime === 'CORRECTION'
-                    ? 'text-amber-300 font-bold'
-                    : 'text-slate-300 font-semibold'
-                }
-              >
-                {marketTrend.shortLabelFa}
-              </span>
-              {hudInfo && (
-                <>
-                  <span className="text-slate-700">|</span>
-                  <span className="text-slate-400 font-mono tabular-nums">
-                    موج۲: <strong className="text-cyan-400">{hudInfo.retrace2Pct}%</strong>
-                  </span>
-                  <span className="text-slate-700">|</span>
-                  <span className="text-slate-400 font-mono tabular-nums">
-                    ۳/۱: <strong className="text-indigo-400">{hudInfo.w3Ratio}x</strong>
-                  </span>
-                  <span className="text-slate-700">|</span>
-                  <span className={hudInfo.hasOverlap ? 'text-amber-400' : 'text-emerald-400'}>
-                    {hudInfo.hasOverlap ? 'هم‌پوشانی ۴-۱' : 'بدون تداخل'}
-                  </span>
-                </>
-              )}
-            </div>
-            {!hideToolbarLockAndReset && (
-              <div className="flex items-center gap-1 shrink-0 sm:hidden">
-                <button
-                  type="button"
-                  onClick={onToggleLock}
-                  className={`px-1.5 py-0.5 rounded border text-[9.5px] ${
-                    activeScenario.isLocked
-                      ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                      : 'bg-slate-900 border-slate-800 text-slate-300'
-                  }`}
-                >
-                  {activeScenario.isLocked ? 'قفل' : 'آزاد'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onResetToAI}
-                  title="بازنشانی"
-                  className="p-0.5 rounded border border-slate-800 bg-slate-900 text-slate-300"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                </button>
               </div>
-            )}
-          </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -3410,7 +3454,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         <div
           className={`${
             showMobileDrawDock || drawingTool !== 'SELECT' ? 'flex' : 'hidden sm:flex'
-          } w-10 sm:w-11 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1 shrink-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain`}
+          } w-11 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1.5 sm:gap-1 shrink-0 z-20 overflow-y-auto overflow-x-hidden overscroll-contain`}
           title="ابزارهای ترسیم و الگوهای TradingView (کلیک روی چارت)"
         >
           {showMobileDrawDock && (
@@ -3418,9 +3462,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               type="button"
               onClick={() => setShowMobileDrawDock(false)}
               title="بستن نوار ابزار رسم"
-              className="sm:hidden w-8 h-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 mb-0.5"
+              className="sm:hidden w-9 h-8 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 mb-0.5"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           )}
 
@@ -3433,7 +3477,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               setShowPatternMenu(prev => !prev);
             }}
             title="الگوهای هارمونیک و امواج الیوت TradingView (XABCD، Cypher، سر و شانه، 12345، ABC، WXYXZ)"
-            className={`relative w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+            className={`relative w-9 h-9 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
               showPatternMenu || isPatternDrawingTool(drawingTool)
                 ? 'bg-cyan-600 text-white shadow-sm'
                 : 'text-cyan-300/90 hover:text-white hover:bg-slate-800/85'
@@ -3482,7 +3526,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   }
                 }}
                 title={`${meta.nameEn} — ${meta.nameFa}`}
-                className={`w-8 h-7 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+                className={`w-9 h-9 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
                   active
                     ? 'bg-indigo-600 text-white'
                     : 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/80'
@@ -3526,7 +3570,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   setShowPatternMenu(false);
                 }}
                 title={tool.title}
-                className={`w-8 h-8 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
+                className={`w-9 h-9 sm:w-7 sm:h-7 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
                   active
                     ? 'bg-cyan-600 text-white shadow-sm'
                     : tool.id === 'LONG_POSITION'
@@ -7279,19 +7323,20 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
-        {/* Unified Rule Diagnostics & 4-Stage Pattern Audit Drawer (Responsive) */}
+        {/* Unified Rule Diagnostics & 4-Stage Pattern Audit Drawer (Mobile Bottom Sheet + Desktop Drawer) */}
         {(diagnosticOpen || validatorOpen) && (
           <div
             onClick={e => e.stopPropagation()}
-            className="absolute inset-2 sm:inset-auto sm:top-3 sm:left-3 sm:bottom-3 md:bottom-14 z-30 sm:w-[min(445px,calc(100%-1.5rem))] max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex flex-col justify-start pointer-events-auto"
+            className="fixed inset-x-0 bottom-0 top-12 sm:top-3 sm:left-3 sm:bottom-3 md:bottom-14 sm:right-auto sm:inset-auto sm:absolute z-50 sm:z-30 sm:w-[min(445px,calc(100%-1.5rem))] sm:max-w-[calc(100%-1rem)] sm:max-h-[calc(100%-1rem)] flex flex-col justify-end sm:justify-start pointer-events-auto"
           >
-            <div className="flex flex-col min-h-0 max-h-full rounded-2xl overflow-hidden bg-[#0a101f] border border-slate-700/80 shadow-2xl">
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[#080e1d] border-b border-slate-800 shrink-0">
+            <div className="flex flex-col min-h-0 max-h-full rounded-t-3xl sm:rounded-2xl overflow-hidden bg-[#0a101f] border border-slate-700/80 shadow-2xl fei-sheet-up sm:animate-none pb-safe sm:pb-0">
+              <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2 shrink-0" />
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 sm:py-1.5 bg-[#080e1d] border-b border-slate-800 shrink-0">
                 <div className="grid grid-cols-2 gap-1 flex-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]">
                   <button
                     type="button"
                     onClick={() => evaluateCurrentCount()}
-                    className={`py-1 px-2 rounded-md font-semibold transition-colors ${
+                    className={`min-h-[36px] sm:min-h-0 py-1 px-2 rounded-md font-semibold transition-colors ${
                       !validatorOpen ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -7303,7 +7348,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
                       setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: true }));
                     }}
-                    className={`py-1 px-2 rounded-md font-semibold transition-colors ${
+                    className={`min-h-[36px] sm:min-h-0 py-1 px-2 rounded-md font-semibold transition-colors ${
                       validatorOpen ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
@@ -7360,10 +7405,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
-        {/* TradingView-Style Guided Custom Scenario & Pattern Draw HUD */}
+        {/* TradingView-Style Guided Custom Scenario & Pattern Draw HUD (Hidden when Audit Drawer is open to avoid overlap) */}
         <CustomScenarioDrawHud
           mode={
-            isPatternDrawingTool(drawingTool)
+            diagnosticOpen || validatorOpen
+              ? 'NONE'
+              : isPatternDrawingTool(drawingTool)
               ? 'PATTERN_TOOL'
               : interactionMode === 'DRAW_SCRATCH'
               ? 'DRAW_SCRATCH'
@@ -7435,14 +7482,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           onClearSelectedDrawing={() => setSelectedDrawingId(null)}
         />
 
-        {/* Active Mode Instruction Strip (Shown only for PICK_BOTTOM, non-pattern tools, or post-edit prompt) */}
+        {/* Active Mode Instruction Strip (Dismissible; automatically hidden if Toast or Audit Drawer is visible) */}
         {(() => {
           const isHudHandling =
             interactionMode === 'DRAW_SCRATCH' ||
             interactionMode === 'ADD_VERTEX' ||
-            isPatternDrawingTool(drawingTool);
+            isPatternDrawingTool(drawingTool) ||
+            diagnosticOpen ||
+            validatorOpen ||
+            Boolean(violationToast || revertedToastMsg);
           const isActiveEditAction =
             !isHudHandling &&
+            !dismissedInstructionStrip &&
             (interactionMode !== 'EDIT' || drawingTool !== 'SELECT' || (!hideToolbarLockAndReset && isUserModifiedCount));
           if (!isActiveEditAction) return null;
           return (
@@ -7490,10 +7541,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 {activeScenario.isLocked
                   ? 'سناریو قفل است؛ برای تغییر نقاط قفل را باز کنید.'
                   : onDoubleClickWaveLeg && nextLowerValidTF
-                  ? `برای مشاهده داده‌ها و سناریوهای ${nextLowerValidTF} روی هر موج کلیک کنید، اسکرول برای زوم و کشیدن برای جابجایی چارت.`
+                  ? `برای مشاهده داده‌ها و سناریوهای ${nextLowerValidTF} روی هر موج کلیک کنید.`
                   : onDoubleClickWaveLeg
-                  ? `در پایین‌ترین تایم‌فریم معتبر (${lowestValidTimeframe || timeframe}) هستید؛ نقاط را جابجا یا زوم کنید.`
-                  : 'نقاط پیوت را بکشید، اسکرول برای زوم و برای تغییر لیبل روی هر نقطه کلیک کنید.'}
+                  ? `در پایین‌ترین تایم‌فریم معتبر (${lowestValidTimeframe || timeframe}) هستید.`
+                  : 'نقاط پیوت را بکشید یا برای تغییر لیبل روی هر نقطه کلیک کنید.'}
               </span>
               {!hideToolbarLockAndReset && isUserModifiedCount && (
                 <button
@@ -7501,7 +7552,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     e.stopPropagation();
                     evaluateCurrentCount();
                   }}
-                  className={`mr-1.5 flex items-center gap-1 px-2.5 py-0.5 rounded text-[10.5px] font-bold transition-colors ${
+                  className={`mr-1 flex items-center gap-1 px-2.5 py-0.5 rounded text-[10.5px] font-bold transition-colors ${
                     activeHardFailsCount > 0
                       ? 'bg-rose-600 hover:bg-rose-500 text-white'
                       : 'bg-emerald-600 hover:bg-emerald-500 text-white'
@@ -7513,6 +7564,17 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               )}
             </>
           )}
+          <button
+            type="button"
+            onClick={e => {
+              e.stopPropagation();
+              setDismissedInstructionStrip(true);
+            }}
+            title="بستن راهنما"
+            className="p-0.5 text-slate-500 hover:text-white rounded transition-colors shrink-0 mr-1"
+          >
+            <X className="w-3 h-3" />
+          </button>
         </div>
           );
         })()}

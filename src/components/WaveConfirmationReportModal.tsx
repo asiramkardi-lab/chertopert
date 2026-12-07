@@ -215,7 +215,7 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
       data-testid="wave-confirmation-report-backdrop"
       onClick={onClose}
       dir="rtl"
-      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-5"
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5"
     >
       <div
         role="dialog"
@@ -223,10 +223,11 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
         aria-labelledby="wave-confirmation-report-title"
         data-testid="wave-confirmation-report-modal"
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[92dvh] flex flex-col rounded-xl bg-[#080f1e] border border-slate-800 text-slate-100 shadow-2xl overflow-hidden"
+        className="w-full max-w-4xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-xl bg-[#080f1e] border border-slate-800 text-slate-100 shadow-2xl overflow-hidden fei-sheet-up sm:animate-none pb-safe sm:pb-0"
       >
+        <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
         {/* Header Bar */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-[#0b1324] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-3.5 sm:px-6 py-3 sm:py-3.5 border-b border-slate-800 bg-[#0b1324] flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2 min-w-0">
               <ClipboardCheck className="w-4 h-4 text-cyan-400 shrink-0" />
@@ -242,7 +243,7 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
                 className="w-2 h-2 rounded-full shrink-0"
                 style={{ backgroundColor: viewedScenario.color }}
               />
-              <span className="text-slate-200 font-semibold truncate max-w-[260px]">
+              <span className="text-slate-200 font-semibold truncate max-w-[200px] sm:max-w-[260px]">
                 {report.scenarioName}
               </span>
               <span aria-hidden="true">·</span>
@@ -261,12 +262,12 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setRefreshTick(t => t + 1)}
               title="محاسبه مجدد گزارش بر اساس آخرین داده‌ها"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
               <span>بروزرسانی</span>
@@ -276,7 +277,7 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
               type="button"
               data-testid="copy-wave-confirmation-report-btn"
               onClick={handleCopyText}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] sm:min-h-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
             >
               {copied ? (
                 <>
@@ -286,7 +287,8 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
               ) : (
                 <>
                   <Copy className="w-3.5 h-3.5 shrink-0" />
-                  <span>کپی گزارش متنی</span>
+                  <span className="hidden sm:inline">کپی گزارش متنی</span>
+                  <span className="sm:hidden">کپی</span>
                 </>
               )}
             </button>
@@ -296,7 +298,7 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
               data-testid="close-wave-confirmation-report-btn"
               onClick={onClose}
               aria-label="بستن گزارش"
-              className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
+              className="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
             </button>

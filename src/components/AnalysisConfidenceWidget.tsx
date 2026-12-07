@@ -6,7 +6,7 @@
  * showing Session 16's trader statistics (100k traders -> 20k Elliotticians -> 1k complex).
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { WaveScenario } from '../types/elliott';
 import { RulesEngine } from '../engine/rulesEngine';
 import { ShieldCheck, AlertTriangle, HelpCircle, Users } from 'lucide-react';
@@ -21,6 +21,27 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
   scenarios
 }) => {
   const [showStatsTooltip, setShowStatsTooltip] = useState(false);
+  const popoverContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!showStatsTooltip) return;
+    const onDocDown = (ev: MouseEvent | TouchEvent) => {
+      if (popoverContainerRef.current && !popoverContainerRef.current.contains(ev.target as Node)) {
+        setShowStatsTooltip(false);
+      }
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setShowStatsTooltip(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('touchstart', onDocDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('touchstart', onDocDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showStatsTooltip]);
 
   const confidence = useMemo(
     () => RulesEngine.evaluateAnalysisConfidence(activeScenario, scenarios),
@@ -82,18 +103,14 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
             {confidence.score}/100
           </div>
 
-          <div
-            className="relative"
-            onMouseEnter={() => setShowStatsTooltip(true)}
-            onMouseLeave={() => setShowStatsTooltip(false)}
-          >
+          <div ref={popoverContainerRef} className="relative">
             <button
               type="button"
               data-testid="analysis-confidence-tooltip-trigger"
               onClick={() => setShowStatsTooltip(prev => !prev)}
-              title={confidence.statsTooltipFa}
+              title="مشاهده آمار آموزشی تحلیلگران"
               aria-label="آمار آموزشی تحلیلگران الیوت و ترکیبی"
-              className="p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 transition-colors"
+              className="min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 transition-colors"
             >
               <HelpCircle className="w-3.5 h-3.5" />
             </button>

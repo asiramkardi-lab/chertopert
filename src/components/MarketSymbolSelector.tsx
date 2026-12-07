@@ -625,14 +625,14 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
 
   return (
     <>
-      {/* Workspace Context Bar */}
-      <div className="bg-[#090e1a] border-b border-slate-800/80 px-2.5 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 relative z-30">
-        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full flex-1">
-          {/* 1. Market Switcher (Segmented Control) */}
+      {/* Workspace Context Bar: Ultra-compact single-row on mobile (<768px), rich segmented controls on md+ */}
+      <div className="bg-[#090e1a] border-b border-slate-800/80 px-2 sm:px-4 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 relative z-30 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+          {/* 1. Desktop/Tablet Market Switcher (Hidden on tiny phones; accessible inside sheet trigger on <768px) */}
           <div
             role="group"
             aria-label="انتخاب بازار معاملاتی"
-            className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0"
+            className="hidden md:flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0"
           >
             {HUB_ORDER.map(hub => {
               const meta = getMarketHubMeta(hub);
@@ -642,7 +642,7 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
                   key={hub}
                   type="button"
                   onClick={() => handleSwitchMarketHub(hub)}
-                  className={`px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
                     isActive
                       ? 'bg-indigo-600 text-white'
                       : 'text-slate-400 hover:text-slate-200'
@@ -654,32 +654,36 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
             })}
           </div>
 
-          {/* 2. Active Symbol Selector Trigger */}
+          {/* 2. Unified Market & Active Symbol Selector Trigger */}
           <button
             type="button"
             onClick={() => openModalOnHub(activeMarketHub)}
             aria-haspopup="dialog"
             aria-expanded={modalOpen}
             title="انتخاب یا جستجوی نماد بر اساس بازار (Ctrl+K)"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0e1628] hover:bg-[#131d35] border border-slate-700/90 hover:border-cyan-500/50 text-slate-100 transition-colors min-w-0 max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="flex items-center gap-1.5 sm:gap-2 min-h-[38px] sm:min-h-0 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl sm:rounded-lg bg-[#0e1628] hover:bg-[#131d35] border border-slate-700/90 hover:border-cyan-500/50 text-slate-100 transition-colors min-w-0 max-w-full shrink-0 sm:shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <Search className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span className="md:hidden text-[10px] font-semibold text-indigo-300 whitespace-nowrap shrink-0">
+              {activeHubMeta.labelFa}
+            </span>
+            <span className="md:hidden text-slate-700 shrink-0">·</span>
             <span
               dir={isLtrTickerSymbol(currentAsset) ? 'ltr' : 'rtl'}
-              className="text-xs font-bold text-white whitespace-nowrap tabular-nums"
+              className="text-xs font-bold text-white whitespace-nowrap tabular-nums truncate max-w-[110px] sm:max-w-none"
             >
               {currentAsset.symbol}
             </span>
             <span className="hidden sm:inline text-[11px] text-slate-400 truncate max-w-[160px]">
               {currentAsset.name}
             </span>
-            <span className="hidden md:inline text-[10px] font-mono text-slate-500 border border-slate-800 rounded px-1 py-0.25 whitespace-nowrap">
+            <span className="hidden lg:inline text-[10px] font-mono text-slate-500 border border-slate-800 rounded px-1 py-0.25 whitespace-nowrap">
               Ctrl+K
             </span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           </button>
 
-          {/* 3. Single-Market Quick Switch Strip (Desktop, strictly scoped to active market) */}
+          {/* 3. Single-Market Quick Switch Strip (Desktop) */}
           <div className="hidden xl:flex items-center bg-slate-950/90 border border-slate-800/90 rounded-lg p-0.5 shrink-0">
             {quickPinsForActiveMarket.map(pin => {
               const selected = pin.id === currentAsset.id;
@@ -716,20 +720,25 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
             type="button"
             onClick={onRefreshMarketData}
             disabled={isMarketLoading}
+            aria-label="به‌روزرسانی داده‌های واقعی کندل‌ها"
             title="به‌روزرسانی داده‌های واقعی کندل‌ها"
-            className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-cyan-300 disabled:opacity-50 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            className="min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1.5 rounded-xl sm:rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-cyan-300 disabled:opacity-50 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isMarketLoading ? 'animate-spin text-cyan-400' : ''}`} />
           </button>
         </div>
 
-        {rightSlot}
+        {rightSlot && (
+          <div className="min-w-0 shrink overflow-x-auto scrollbar-none max-w-[52vw] sm:max-w-none">
+            {rightSlot}
+          </div>
+        )}
       </div>
 
-      {/* Market-First Symbol Explorer Modal */}
+      {/* Market-First Symbol Explorer Modal (Slide-up Bottom Sheet on Mobile, Centered Dialog on Tablet/Desktop) */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 pt-6 sm:pt-12"
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-start justify-center p-0 sm:p-6 sm:pt-12"
           onClick={() => setModalOpen(false)}
         >
           <div
@@ -737,23 +746,28 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
             aria-modal="true"
             aria-label="انتخاب بازار و نماد"
             onClick={e => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#0b1120] border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85dvh]"
+            className="fei-sheet-up w-full max-w-2xl bg-[#0b1120] border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] sm:max-h-[85dvh] pb-safe"
           >
+            {/* Mobile Drag Handle */}
+            <div className="sm:hidden flex justify-center pt-2.5 pb-1 shrink-0">
+              <span className="w-10 h-1 rounded-full bg-slate-700" aria-hidden="true" />
+            </div>
+
             {/* Modal Header */}
-            <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-800/80 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-white">
+            <div className="px-4 sm:px-5 pt-2 sm:pt-4 pb-3 border-b border-slate-800/80 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-white truncate">
                   انتخاب بازار و نماد تحلیلی
                 </h2>
-                <p className="text-[11.5px] text-slate-400 mt-0.5">
-                  ابتدا بازار را انتخاب کنید، سپس نماد را از فهرست یا جستجوی زنده برگزینید
+                <p className="text-[11px] sm:text-[11.5px] text-slate-400 mt-0.5 truncate">
+                  بازار را انتخاب کنید و نماد را از فهرست یا جستجوی زنده برگزینید
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="بستن پنجره انتخاب نماد"
-                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                className="min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-2 rounded-xl sm:rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

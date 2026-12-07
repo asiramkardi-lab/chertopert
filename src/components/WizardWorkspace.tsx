@@ -64,7 +64,19 @@ import {
   buildScopedScenarioIdKey,
   resolveScenarioOverlayFlags
 } from '../engine/draftStorage';
-import { Check, Compass, Anchor, Layers, GitBranch, Lock } from 'lucide-react';
+import {
+  Check,
+  Compass,
+  Anchor,
+  Layers,
+  GitBranch,
+  Lock,
+  CandlestickChart,
+  Columns2,
+  SlidersHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen
+} from 'lucide-react';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
 
@@ -135,7 +147,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const [isInspectingLowerWindow, setIsInspectingLowerWindow] = useState<boolean>(
     () => initialDraft?.isInspectingLowerWindow || false
   );
-  const [wizardMobileView, setWizardMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('SPLIT');
+  const [wizardMobileView, setWizardMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('PANEL');
+  const [isWizardSidebarCollapsed, setIsWizardSidebarCollapsed] = useState<boolean>(false);
 
   const highestTfCandles = useMemo(() => {
     return dataByTf[confirmedHighestTF] || dataByTf[asset.timeframes[0]] || [];
@@ -145,6 +158,13 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     initialDraft?.absoluteBottom || findAutoAbsoluteBottom(highestTfCandles)
   );
   const [interactionMode, setInteractionMode] = useState<ChartInteractionMode>('EDIT');
+
+  const handleWizardInteractionMode = useCallback((mode: ChartInteractionMode) => {
+    setInteractionMode(mode);
+    if (mode === 'PICK_BOTTOM' || mode === 'ADD_VERTEX' || mode === 'DRAW_SCRATCH') {
+      setWizardMobileView('CHART');
+    }
+  }, []);
 
   // Step 2 macro scenarios
   const [macroScenarios, setMacroScenarios] = useState<WaveScenario[]>(
@@ -1828,7 +1848,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 md:overflow-hidden">
       {/* Sleek 4-Milestone Sequential Journey Ribbon */}
-      <div className="bg-[#090f1d] border border-slate-800/90 rounded-xl px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+      <div className="bg-[#090f1d] border border-slate-800/90 rounded-xl px-1.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
         <div className="grid grid-cols-4 sm:flex items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
           {wizardMilestones.map((ms, idx) => {
             const Icon = ms.icon;
@@ -1839,7 +1859,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   data-testid={`wizard-milestone-${ms.id.toLowerCase()}`}
                   onClick={ms.onClick}
                   disabled={!ms.isAccessible}
-                  className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 py-1.5 px-1.5 sm:px-2.5 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
+                  className={`min-h-[38px] sm:min-h-0 flex items-center justify-center sm:justify-start gap-1 sm:gap-2 py-1 px-1 sm:px-2.5 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
                     ms.isCurrent
                       ? 'bg-slate-800/90 text-white font-bold border border-cyan-500/45'
                       : ms.isCompleted
@@ -1850,7 +1870,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   }`}
                 >
                   <span
-                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10.5px] font-mono font-bold shrink-0 ${
+                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold shrink-0 ${
                       ms.isCurrent
                         ? ms.id === 'BOTTOM'
                           ? 'bg-amber-600 text-white'
@@ -1893,38 +1913,27 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               </span>
             </>
           )}
+          <div className="h-4 w-px bg-slate-800/90" />
+          <button
+            type="button"
+            data-testid="wizard-toggle-chart-focus-btn"
+            onClick={() => setIsWizardSidebarCollapsed(prev => !prev)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] font-sans text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+            title={isWizardSidebarCollapsed ? 'باز کردن پنل مراحل ویزارد' : 'بستن موقت پنل برای تمرکز بیشتر روی چارت'}
+          >
+            {isWizardSidebarCollapsed ? (
+              <>
+                <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-400" />
+                <span>نمایش پنل</span>
+              </>
+            ) : (
+              <>
+                <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
+                <span>تمرکز چارت</span>
+              </>
+            )}
+          </button>
         </div>
-      </div>
-
-      {/* Mobile Focused View Switcher (<768px) */}
-      <div className="md:hidden grid grid-cols-3 gap-1 bg-[#0b1120] border border-slate-800 rounded-xl p-1 text-xs shrink-0">
-        <button
-          type="button"
-          onClick={() => setWizardMobileView('SPLIT')}
-          className={`py-1.5 rounded-lg font-semibold transition-colors ${
-            wizardMobileView === 'SPLIT' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          چارت و پنل
-        </button>
-        <button
-          type="button"
-          onClick={() => setWizardMobileView('CHART')}
-          className={`py-1.5 rounded-lg font-semibold transition-colors ${
-            wizardMobileView === 'CHART' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          فقط چارت
-        </button>
-        <button
-          type="button"
-          onClick={() => setWizardMobileView('PANEL')}
-          className={`py-1.5 rounded-lg font-semibold transition-colors ${
-            wizardMobileView === 'PANEL' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          پنل {activeMobilePanelLabel}
-        </button>
       </div>
 
       {/* Main Split Workspace: Chart on RIGHT (first in RTL), Step Controls on LEFT (second in RTL) */}
@@ -1935,8 +1944,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             wizardMobileView === 'PANEL'
               ? 'hidden md:flex md:h-full'
               : wizardMobileView === 'CHART'
-              ? 'flex h-[calc(100dvh-12rem)] min-h-[360px] md:h-full'
-              : 'flex h-[54dvh] min-h-[320px] sm:h-[58dvh] sm:min-h-[380px] md:h-full'
+              ? 'flex h-[calc(100dvh-13.25rem)] min-h-[340px] md:h-full'
+              : 'flex h-[46dvh] min-h-[290px] sm:h-[50dvh] sm:min-h-[340px] md:h-full'
           }`}
         >
           <ChartStudio
@@ -1964,7 +1973,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             timeframe={activeScenarioForChart.timeframe}
             assetSymbol={asset.symbol}
             interactionMode={interactionMode}
-            onChangeInteractionMode={setInteractionMode}
+            onChangeInteractionMode={handleWizardInteractionMode}
             absoluteBottom={absoluteBottomForChart}
             onUpdateAbsoluteBottom={
               step === 1 && step1Phase === 'BOTTOM'
@@ -1974,8 +1983,22 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   }
                 : undefined
             }
-            onStartScratchDraw={step >= 2 ? handleCreateScratchScenario : undefined}
-            onCreateCustomScenarioWithPattern={step >= 2 ? handleCreateCustomScenarioWithPattern : undefined}
+            onStartScratchDraw={
+              step >= 2
+                ? () => {
+                    handleCreateScratchScenario();
+                    setWizardMobileView('CHART');
+                  }
+                : undefined
+            }
+            onCreateCustomScenarioWithPattern={
+              step >= 2
+                ? (pattern, verts, name) => {
+                    handleCreateCustomScenarioWithPattern(pattern, verts, name);
+                    setWizardMobileView('CHART');
+                  }
+                : undefined
+            }
             parentWindowHighlight={parentWindowHighlight}
             hideToolbarLockAndReset={step === 1}
             lowestValidTimeframe={confirmedLowestTF}
@@ -2028,10 +2051,53 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           />
         </section>
 
-        {/* LEFT: Step-Specific Sleek Sidebar */}
+        {/* LEFT: Step-Specific Sleek Sidebar (Collapsible Rail on Desktop when Chart Focus is active) */}
+        {isWizardSidebarCollapsed && (
+          <aside
+            data-testid="wizard-sidebar-collapsed"
+            className="hidden md:flex md:w-12 md:h-full flex-col items-center py-2.5 gap-2 bg-[#0b1120] border border-slate-800/90 rounded-xl shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setIsWizardSidebarCollapsed(false)}
+              title="باز کردن پنل مراحل ویزارد"
+              className="p-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-cyan-300 transition-colors"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+            <div className="w-6 h-px bg-slate-800" />
+            {wizardMilestones.map(ms => {
+              const Icon = ms.icon;
+              return (
+                <button
+                  key={`rail-${ms.id}`}
+                  type="button"
+                  disabled={!ms.isAccessible}
+                  onClick={() => {
+                    ms.onClick();
+                    setIsWizardSidebarCollapsed(false);
+                  }}
+                  title={ms.label}
+                  className={`p-2 rounded-xl border transition-colors disabled:opacity-35 ${
+                    ms.isCurrent
+                      ? 'bg-indigo-600 border-indigo-500 text-white'
+                      : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </button>
+              );
+            })}
+          </aside>
+        )}
+
         <aside
           className={`w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] md:h-full min-h-0 flex-col bg-[#0b1120] border border-slate-800/90 rounded-xl overflow-hidden shrink-0 ${
-            wizardMobileView === 'CHART' ? 'hidden md:flex' : 'flex'
+            isWizardSidebarCollapsed
+              ? 'flex md:hidden'
+              : wizardMobileView === 'CHART'
+              ? 'hidden md:flex'
+              : 'flex'
           }`}
         >
           {step === 1 && (
@@ -2056,9 +2122,10 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               highestTfCandles={highestTfCandles}
               lowerTfCorrespondingCount={step1LowerWindowCandles.length}
               isPickingBottom={interactionMode === 'PICK_BOTTOM'}
-              onTogglePickBottom={() =>
-                setInteractionMode(prev => (prev === 'PICK_BOTTOM' ? 'EDIT' : 'PICK_BOTTOM'))
-              }
+              onTogglePickBottom={() => {
+                const next = interactionMode === 'PICK_BOTTOM' ? 'EDIT' : 'PICK_BOTTOM';
+                handleWizardInteractionMode(next);
+              }}
               onResetAutoBottom={() => {
                 userCustomBottomRef.current = false;
                 setAbsoluteBottom(findAutoAbsoluteBottom(highestTfCandles));
@@ -2075,7 +2142,13 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   isConfirmed: true
                 });
               }}
-              onInspectLowerTfWindow={() => setIsInspectingLowerWindow(prev => !prev)}
+              onInspectLowerTfWindow={() => {
+                setIsInspectingLowerWindow(prev => {
+                  const next = !prev;
+                  if (next) setWizardMobileView('CHART');
+                  return next;
+                });
+              }}
               isInspectingLowerWindow={isInspectingLowerWindow}
               onProceedToStep2={handleProceedToStep2}
             />
@@ -2124,8 +2197,11 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               onApplySuggestedAlternative={handlePatternChange}
               onUpdateVertices={handleUpdateVertices}
               interactionMode={interactionMode}
-              onChangeInteractionMode={setInteractionMode}
-              onCreateScratchScenario={handleCreateScratchScenario}
+              onChangeInteractionMode={handleWizardInteractionMode}
+              onCreateScratchScenario={() => {
+                handleCreateScratchScenario();
+                setWizardMobileView('CHART');
+              }}
               onBackToStep1={() => {
                 setInteractionMode('EDIT');
                 setStep(1);
@@ -2219,8 +2295,11 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               onPatternChange={handlePatternChange}
               onUpdateVertices={handleUpdateVertices}
               interactionMode={interactionMode}
-              onChangeInteractionMode={setInteractionMode}
-              onCreateScratchScenario={handleCreateScratchScenario}
+              onChangeInteractionMode={handleWizardInteractionMode}
+              onCreateScratchScenario={() => {
+                handleCreateScratchScenario();
+                setWizardMobileView('CHART');
+              }}
               onBackToStep2={() => {
                 setDrillStack([]);
                 setStep(2);
@@ -2248,6 +2327,50 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           )}
         </aside>
       </div>
+
+      {/* Mobile Thumb-Zone Bottom Navigation Bar (<768px) */}
+      <nav
+        aria-label="ناوبری موبایل ویزارد"
+        data-testid="wizard-mobile-bottom-bar"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#090f1d]/95 backdrop-blur-md border-t border-slate-800/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] grid grid-cols-3 gap-1.5"
+      >
+        <button
+          type="button"
+          onClick={() => setWizardMobileView('CHART')}
+          className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
+            wizardMobileView === 'CHART'
+              ? 'bg-cyan-600 text-white'
+              : 'bg-slate-900/70 text-slate-300 hover:text-white'
+          }`}
+        >
+          <CandlestickChart className="w-4 h-4 shrink-0" />
+          <span>چارت</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setWizardMobileView('SPLIT')}
+          className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
+            wizardMobileView === 'SPLIT'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-900/70 text-slate-300 hover:text-white'
+          }`}
+        >
+          <Columns2 className="w-4 h-4 shrink-0" />
+          <span>دوپنجره</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setWizardMobileView('PANEL')}
+          className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors truncate px-1 ${
+            wizardMobileView === 'PANEL'
+              ? 'bg-indigo-600 text-white'
+              : 'bg-slate-900/70 text-slate-300 hover:text-white'
+          }`}
+        >
+          <SlidersHorizontal className="w-4 h-4 shrink-0" />
+          <span className="truncate">پنل {activeMobilePanelLabel}</span>
+        </button>
+      </nav>
     </div>
   );
 };

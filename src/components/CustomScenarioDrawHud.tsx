@@ -94,7 +94,7 @@ export const CustomScenarioDrawHud: React.FC<CustomScenarioDrawHudProps> = ({
       <div
         data-testid="selected-drawing-toolbar"
         onClick={e => e.stopPropagation()}
-        className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-1.5rem)] bg-[#080f1f]/95 backdrop-blur-md border border-slate-700/90 rounded-xl px-3 py-1.5 shadow-2xl flex flex-wrap items-center gap-2 text-[11px]"
+        className="absolute top-2 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-0.75rem)] sm:max-w-[calc(100%-1.5rem)] bg-[#080f1f]/95 backdrop-blur-md border border-slate-700/90 rounded-xl px-2.5 sm:px-3 py-1.5 shadow-2xl flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px]"
       >
         <span className="font-bold text-white whitespace-nowrap">
           {meta ? meta.nameEn : selectedDrawing.kind}
@@ -164,7 +164,7 @@ export const CustomScenarioDrawHud: React.FC<CustomScenarioDrawHudProps> = ({
       <div
         data-testid="pattern-tool-draw-hud"
         onClick={e => e.stopPropagation()}
-        className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[min(680px,calc(100%-1.5rem))] bg-[#080f1f]/95 backdrop-blur-md border border-slate-700/90 rounded-xl px-3 py-2 shadow-2xl space-y-1.5"
+        className="absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-0.75rem)] sm:w-[min(680px,calc(100%-1.5rem))] bg-[#080f1f]/95 backdrop-blur-md border border-slate-700/90 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-2xl space-y-1.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-2 min-w-0">
@@ -278,7 +278,7 @@ export const CustomScenarioDrawHud: React.FC<CustomScenarioDrawHudProps> = ({
       <div
         data-testid="custom-scenario-draw-hud"
         onClick={e => e.stopPropagation()}
-        className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 w-[min(780px,calc(100%-1.5rem))] bg-[#080f1f]/95 backdrop-blur-md border border-cyan-500/35 rounded-xl px-3 py-2 shadow-2xl space-y-2"
+        className="absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-0.75rem)] sm:w-[min(780px,calc(100%-1.5rem))] bg-[#080f1f]/95 backdrop-blur-md border border-cyan-500/35 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-2xl space-y-1.5 sm:space-y-2"
       >
         {/* Row 1: Template Chooser + Direction + Actions */}
         <div className="flex flex-wrap items-center justify-between gap-2">

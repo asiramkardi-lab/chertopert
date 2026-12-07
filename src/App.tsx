@@ -78,6 +78,9 @@ import {
   FileCode2,
   RotateCcw,
   ArchiveRestore,
+  CandlestickChart,
+  SlidersHorizontal,
+  Columns2,
   X
 } from 'lucide-react';
 
@@ -135,7 +138,14 @@ export default function App() {
   );
   const [scenarioCreationError, setScenarioCreationError] = useState<string | null>(null);
   const [studioHoveredLegIndex, setStudioHoveredLegIndex] = useState<number | null>(null);
-  const [studioMobileView, setStudioMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('SPLIT');
+  const [studioMobileView, setStudioMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('CHART');
+
+  const handleChangeStudioInteractionMode = useCallback((mode: ChartInteractionMode) => {
+    setStudioInteractionMode(mode);
+    if (mode === 'ADD_VERTEX' || mode === 'DRAW_SCRATCH' || mode === 'PICK_BOTTOM') {
+      setStudioMobileView('CHART');
+    }
+  }, []);
 
   const [customAssets, setCustomAssets] = useState<MarketAssetConfig[]>(() => initialSavedCustomAssets);
 
@@ -1480,57 +1490,67 @@ export default function App() {
       className="min-h-dvh md:h-dvh w-full bg-[#070b14] text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
       dir="rtl"
     >
-      {/* Top 3-Zone Header Bar (Responsive across mobile, tablet, desktop) */}
-      <header className="min-h-11 sm:min-h-13 bg-[#0a101f] border-b border-slate-800 px-2.5 sm:px-4 py-1 sm:py-1.5 md:py-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-3 shrink-0">
+      {/* Top 3-Zone Header Bar (Strict single-row across mobile, tablet, desktop) */}
+      <header className="h-11 sm:h-12 bg-[#0a101f] border-b border-slate-800 px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-3 shrink-0">
         {/* Zone 1: Brand Wordmark */}
-        <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center">
-            <BrainCircuit className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
+        <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
+            <BrainCircuit className="w-4 h-4 text-white" />
           </div>
-          <span className="text-xs sm:text-sm font-black text-white tracking-wide">FEI Studio</span>
+          <span className="hidden min-[400px]:inline text-xs sm:text-sm font-black text-white tracking-wide">
+            FEI Studio
+          </span>
         </div>
 
         {/* Zone 2: Primary Mode Navigation */}
-        <nav className="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-xl p-0.5 sm:p-1 whitespace-nowrap overflow-x-auto scrollbar-none">
+        <nav className="flex items-center gap-0.5 sm:gap-1 bg-slate-950 border border-slate-800 rounded-xl p-0.5 sm:p-1 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0">
           <button
+            type="button"
             onClick={() => setAppMode('WIZARD')}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               appMode === 'WIZARD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Compass className="w-3.5 h-3.5" />
-            <span>ویزارد گام‌به‌گام</span>
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">ویزارد گام‌به‌گام</span>
+            <span className="sm:hidden">ویزارد</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setAppMode('STUDIO')}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               appMode === 'STUDIO' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <LayoutGrid className="w-3.5 h-3.5" />
-            <span>میزکار آزاد</span>
+            <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">میزکار آزاد</span>
+            <span className="sm:hidden">میزکار</span>
           </button>
 
           <button
+            type="button"
             onClick={() => setAppMode('SDD')}
-            className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               appMode === 'SDD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <FileCode2 className="w-3.5 h-3.5" />
-            <span>مستندات SDD</span>
+            <FileCode2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">مستندات SDD</span>
+            <span className="sm:hidden">SDD</span>
           </button>
         </nav>
 
         {/* Zone 3: 1 Primary Action */}
         <button
+          type="button"
           onClick={handleReset}
-          className="order-2 sm:order-3 flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] sm:text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+          aria-label="شروع مجدد تحلیل"
+          title="شروع مجدد تحلیل"
+          className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] sm:text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors"
         >
-          <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
           <span className="hidden sm:inline">شروع مجدد تحلیل</span>
-          <span className="sm:hidden">شروع مجدد</span>
         </button>
       </header>
 
@@ -1616,7 +1636,7 @@ export default function App() {
 
       {/* Main Content */}
       {appMode === 'WIZARD' && (
-        <main className="flex-1 min-h-0 flex flex-col p-1.5 sm:p-2.5 md:p-3 md:overflow-hidden">
+        <main className="flex-1 min-h-0 flex flex-col p-1.5 sm:p-2.5 md:p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-3 md:overflow-hidden">
           <WizardWorkspace
             asset={currentAsset}
             resetSignal={wizardResetCounter}
@@ -1627,46 +1647,15 @@ export default function App() {
       )}
 
       {appMode === 'STUDIO' && (
-        <main className="flex-1 min-h-0 flex flex-col gap-2 p-1.5 sm:p-2.5 md:p-3 md:overflow-hidden">
-          {/* Mobile Focused View Switcher (<768px; Tablet md+ uses true side-by-side layout) */}
-          <div className="md:hidden grid grid-cols-3 gap-1 bg-[#0b1120] border border-slate-800 rounded-xl p-1 text-xs shrink-0">
-            <button
-              type="button"
-              onClick={() => setStudioMobileView('SPLIT')}
-              className={`py-1.5 rounded-lg font-semibold transition-colors ${
-                studioMobileView === 'SPLIT' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              چارت و پنل
-            </button>
-            <button
-              type="button"
-              onClick={() => setStudioMobileView('CHART')}
-              className={`py-1.5 rounded-lg font-semibold transition-colors ${
-                studioMobileView === 'CHART' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              فقط چارت
-            </button>
-            <button
-              type="button"
-              onClick={() => setStudioMobileView('PANEL')}
-              className={`py-1.5 rounded-lg font-semibold transition-colors ${
-                studioMobileView === 'PANEL' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              فقط پنل تحلیل
-            </button>
-          </div>
-
+        <main className="flex-1 min-h-0 flex flex-col gap-2 p-1.5 sm:p-2.5 md:p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-3 md:overflow-hidden">
           <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-2.5 md:gap-3 md:overflow-hidden">
             <section
               className={`flex-1 min-h-0 flex-col min-w-0 gap-2 ${
                 studioMobileView === 'PANEL'
                   ? 'hidden md:flex md:h-full'
                   : studioMobileView === 'CHART'
-                  ? 'flex h-[calc(100dvh-11.25rem)] min-h-[360px] md:h-full'
-                  : 'flex h-[54dvh] min-h-[320px] sm:h-[58dvh] sm:min-h-[380px] md:h-full'
+                  ? 'flex h-[calc(100dvh-10.25rem)] min-h-[360px] md:h-full'
+                  : 'flex h-[48dvh] min-h-[300px] sm:h-[52dvh] sm:min-h-[350px] md:h-full'
               }`}
             >
               {scenarioCreationError && (
@@ -1697,9 +1686,15 @@ export default function App() {
                 timeframe={effectiveTimeframe}
                 assetSymbol={currentAsset.symbol}
                 interactionMode={studioInteractionMode}
-                onChangeInteractionMode={setStudioInteractionMode}
-                onStartScratchDraw={() => handleNewScenario(true)}
-                onCreateCustomScenarioWithPattern={handleCreateCustomScenarioWithPattern}
+                onChangeInteractionMode={handleChangeStudioInteractionMode}
+                onStartScratchDraw={() => {
+                  handleNewScenario(true);
+                  setStudioMobileView('CHART');
+                }}
+                onCreateCustomScenarioWithPattern={(pattern, verts, name) => {
+                  handleCreateCustomScenarioWithPattern(pattern, verts, name);
+                  setStudioMobileView('CHART');
+                }}
                 lowestValidTimeframe={boundaryReport.lowestValidTF}
                 validTimeframes={boundaryReport.recommendedTFs}
                 onDoubleClickWaveLeg={handleStudioDoubleClickWaveLeg}
@@ -1750,7 +1745,10 @@ export default function App() {
                 onSetPrimaryScenario={handleSetPrimaryScenario}
                 onDeleteScenario={handleDeleteScenario}
                 onNewScenario={() => handleNewScenario(false)}
-                onStartScratchDraw={() => handleNewScenario(true)}
+                onStartScratchDraw={() => {
+                  handleNewScenario(true);
+                  setStudioMobileView('CHART');
+                }}
                 onCreateCustomScenario={(pattern, name) =>
                   handleCreateCustomScenarioWithPattern(pattern, [], name)
                 }
@@ -1770,7 +1768,7 @@ export default function App() {
                 onHoverLeg={setStudioHoveredLegIndex}
                 onUpdateVertices={handleUpdateVertices}
                 interactionMode={studioInteractionMode}
-                onChangeInteractionMode={setStudioInteractionMode}
+                onChangeInteractionMode={handleChangeStudioInteractionMode}
                 drillContext={
                   currentStudioDrill
                     ? {
@@ -1818,6 +1816,51 @@ export default function App() {
               />
             </div>
           </div>
+
+          {/* Mobile Thumb-Zone Bottom Navigation Bar (<768px) */}
+          <nav
+            aria-label="نوار ناوبری سریع موبایل"
+            data-testid="studio-mobile-bottom-bar"
+            className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#090f1d]/95 backdrop-blur-md border-t border-slate-800/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] grid grid-cols-3 gap-1.5"
+          >
+            <button
+              type="button"
+              onClick={() => setStudioMobileView('CHART')}
+              className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
+                studioMobileView === 'CHART'
+                  ? 'bg-cyan-600 text-white'
+                  : 'bg-slate-900/70 text-slate-300 hover:text-white'
+              }`}
+            >
+              <CandlestickChart className="w-4 h-4 shrink-0" />
+              <span>چارت</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMobileView('SPLIT')}
+              className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
+                studioMobileView === 'SPLIT'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-900/70 text-slate-300 hover:text-white'
+              }`}
+            >
+              <Columns2 className="w-4 h-4 shrink-0" />
+              <span>دوپنجره</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMobileView('PANEL')}
+              className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
+                studioMobileView === 'PANEL'
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-slate-900/70 text-slate-300 hover:text-white'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" />
+              <span>پنل تحلیل</span>
+              <span className="font-mono text-[10px] opacity-80 tabular-nums">({effectiveScenarios.length})</span>
+            </button>
+          </nav>
         </main>
       )}
 
