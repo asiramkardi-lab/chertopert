@@ -16,6 +16,7 @@ import {
   DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA, getScenarioCategory } from '../engine/rulesEngine';
+import { adaptVerticesForPatternTransition } from '../engine/patternDrawingTools';
 import {
   auditScenariosForInvalidity,
   getCategoryFilterLabelFa
@@ -65,7 +66,8 @@ const WIZARD2_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: 
   { key: 'fibLayers', label: 'فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
-  { key: 'patternGuides', label: 'الگو' }
+  { key: 'patternGuides', label: 'الگو' },
+  { key: 'subwaves', label: 'زیر امواج' }
 ];
 
 interface WizardStep2ScenariosProps {
@@ -1060,11 +1062,18 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                         summary={scSummary}
                         candles={candles}
                         onApplyPattern={pattern => {
+                          if (sc.isLocked) return;
                           if (!isActive) onSelectScenario(sc.id);
                           onApplySuggestedAlternative(pattern, sc.id);
+                          const adapted = adaptVerticesForPatternTransition(
+                            sc.vertices,
+                            sc.patternType,
+                            pattern,
+                            'ROOT'
+                          );
                           const updated = RulesEngine.validateStructure(
                             pattern,
-                            sc.vertices,
+                            adapted,
                             sc.direction,
                             'ROOT',
                             '',

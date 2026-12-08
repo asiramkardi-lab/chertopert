@@ -17,9 +17,11 @@ import {
   DrillDownContext,
   ScenarioCategory,
   ScenarioChartOverlayFlags,
-  DEFAULT_SCENARIO_OVERLAY_FLAGS
+  DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  TreeHoverHighlight
 } from './types/elliott';
 import { RulesEngine, ValidationSummary, SCENARIO_COLORS, inferWaveRole } from './engine/rulesEngine';
+import { adaptVerticesForPatternTransition } from './engine/patternDrawingTools';
 import { deleteScenariosByIds, mergeRegeneratedCategoryScenarios } from './engine/scenarioBatchUtils';
 import {
   alignSubwaveToParentInterval,
@@ -277,6 +279,8 @@ export default function App() {
   );
   const [studioOverlayIds, setStudioOverlayIds] = useState<string[]>([]);
   const [hoveredStudioScenarioId, setHoveredStudioScenarioId] = useState<string | null>(null);
+  const [studioHoveredTreeHighlight, setStudioHoveredTreeHighlight] = useState<TreeHoverHighlight | null>(null);
+  const [studioSelectedTreeHighlight, setStudioSelectedTreeHighlight] = useState<TreeHoverHighlight | null>(null);
 
   const prevStudioAssetTfRef = useRef<{ assetId: string; tf: string }>({
     assetId: selectedAssetId,
@@ -316,6 +320,8 @@ export default function App() {
       );
       setStudioOverlayIds([]);
       setHoveredStudioScenarioId(null);
+      setStudioHoveredTreeHighlight(null);
+      setStudioSelectedTreeHighlight(null);
       return;
     }
 
@@ -328,6 +334,8 @@ export default function App() {
     setStudioOverlayFlagsByScenarioId(hydrateOverlayFlagsMapForScenarios(next, key, null));
     setStudioOverlayIds([]);
     setHoveredStudioScenarioId(null);
+    setStudioHoveredTreeHighlight(null);
+    setStudioSelectedTreeHighlight(null);
   }, [selectedAssetId, selectedTimeframe, candles, buildStudioScenarios]);
 
   // Re-run automatic AI discovery cleanly once real live candles arrive for an untouched Studio view,
@@ -1070,10 +1078,16 @@ export default function App() {
       const list = latestSubMap[currentStudioDrill.key] || [];
       let editedChild: WaveScenario | null = null;
       const updatedList = list.map(sc => {
-        if (sc.id !== targetId) return sc;
+        if (sc.id !== targetId || sc.isLocked) return sc;
+        const adaptedVertices = adaptVerticesForPatternTransition(
+          sc.vertices,
+          sc.patternType,
+          newPattern,
+          currentStudioDrill.role
+        );
         const val = RulesEngine.validateStructure(
           newPattern,
-          sc.vertices,
+          adaptedVertices,
           sc.direction,
           currentStudioDrill.role,
           currentStudioDrill.waveLabel,
@@ -1083,6 +1097,7 @@ export default function App() {
           {
             ...sc,
             patternType: newPattern,
+            vertices: adaptedVertices,
             validityScore: val.validityScore,
             idealnessScore: val.idealnessScore,
             confidenceScore: val.confidenceScore,
@@ -1108,12 +1123,14 @@ export default function App() {
 
     if (latestRoots.some(s => s.id === targetId)) {
       const nextRoots = latestRoots.map(sc => {
-        if (sc.id !== targetId) return sc;
-        const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, 'ROOT', '', candles);
+        if (sc.id !== targetId || sc.isLocked) return sc;
+        const adaptedVertices = adaptVerticesForPatternTransition(sc.vertices, sc.patternType, newPattern, 'ROOT');
+        const val = RulesEngine.validateStructure(newPattern, adaptedVertices, sc.direction, 'ROOT', '', candles);
         return RulesEngine.withScenarioValidationMetadata(
           {
             ...sc,
             patternType: newPattern,
+            vertices: adaptedVertices,
             validityScore: val.validityScore,
             idealnessScore: val.idealnessScore,
             confidenceScore: val.confidenceScore,
@@ -1135,14 +1152,16 @@ export default function App() {
     for (const [key, list] of Object.entries(latestSubMap)) {
       if (!list.some(s => s.id === targetId)) continue;
       const updatedList = list.map(sc => {
-        if (sc.id !== targetId) return sc;
+        if (sc.id !== targetId || sc.isLocked) return sc;
         const branchCandles = multiTfData[sc.timeframe] || effectiveCandles;
         const role = sc.parentLegLabel ? inferWaveRole(sc.parentLegLabel.split(/[←→]/).pop() || sc.parentLegLabel) : 'ROOT';
-        const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
+        const adaptedVertices = adaptVerticesForPatternTransition(sc.vertices, sc.patternType, newPattern, role);
+        const val = RulesEngine.validateStructure(newPattern, adaptedVertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
         return RulesEngine.withScenarioValidationMetadata(
           {
             ...sc,
             patternType: newPattern,
+            vertices: adaptedVertices,
             validityScore: val.validityScore,
             idealnessScore: val.idealnessScore,
             confidenceScore: val.confidenceScore,
@@ -2141,6 +2160,11 @@ export default function App() {
                 onSwitchDrillTimeframe={handleStudioSwitchDrillTimeframe}
                 hoveredScenario={hoveredStudioScenario}
                 highlightedLegIndex={studioHoveredLegIndex}
+                hoveredTreeHighlight={studioHoveredTreeHighlight}
+                selectedTreeHighlight={studioSelectedTreeHighlight}
+                onClearSelectedTreeHighlight={() => setStudioSelectedTreeHighlight(null)}
+                subScenariosByKey={studioSubScenariosByKey}
+                candlesByTf={multiTfData}
                 parentRole={currentStudioDrill?.role || 'ROOT'}
                 parentWaveLabel={currentStudioDrill?.waveLabel || ''}
                 onValidateActiveScenario={handleValidateScenario}
@@ -2212,6 +2236,12 @@ export default function App() {
                 onValidateScenario={handleValidateScenario}
                 onHoverScenario={setHoveredStudioScenarioId}
                 onHoverLeg={setStudioHoveredLegIndex}
+                onHoverTreeNode={setStudioHoveredTreeHighlight}
+                onSelectTreeLeg={highlight => {
+                  setStudioSelectedTreeHighlight(highlight);
+                  setStudioMobileView('CHART');
+                }}
+                selectedHighlightNodeId={studioSelectedTreeHighlight?.nodeId ?? null}
                 onUpdateVertices={handleUpdateVertices}
                 interactionMode={studioInteractionMode}
                 onChangeInteractionMode={handleChangeStudioInteractionMode}

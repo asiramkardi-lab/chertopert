@@ -21,6 +21,7 @@ import {
   PatternFamily,
   RuleValidationItem,
   ScenarioChartOverlayFlags,
+  TreeHoverHighlight,
   WaveScenario
 } from '../types/elliott';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
@@ -62,6 +63,15 @@ export interface InteractiveElliottTreeProps {
   onDrillLeg: (parentNode: ElliottTreeScenarioNode, leg: ElliottTreeLegBranch) => void;
   onHoverScenario?: (scenarioId: string | null) => void;
   onHoverLeg?: (legIndex: number | null, scenarioId: string) => void;
+  onHoverTreeNode?: (payload: TreeHoverHighlight | null) => void;
+  onSelectTreeLeg?: (
+    node: ElliottTreeScenarioNode,
+    leg: ElliottTreeLegBranch,
+    highlight: TreeHoverHighlight
+  ) => void;
+  selectedHighlightNodeId?: string | null;
+  showSubWaves?: boolean;
+  onToggleShowSubWaves?: () => void;
   onValidateScenario?: (node: ElliottTreeScenarioNode) => void;
   onOpenConfirmationReport?: (node: ElliottTreeScenarioNode) => void;
   validationReportsById?: Record<string, ValidationSummary>;
@@ -107,8 +117,149 @@ const TREE_LAYER_ITEMS: ReadonlyArray<{
   { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
   { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
   { key: 'expectedPath', label: 'مسیر', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
-  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' }
+  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' },
+  { key: 'subwaves', label: 'زیر امواج', activeCls: 'bg-teal-500/20 border-teal-500/50 text-teal-200' }
 ];
+
+function collectScenarioHighlightChildren(
+  scNode: ElliottTreeScenarioNode,
+  maxDepth = 3
+): NonNullable<TreeHoverHighlight['drilledChildren']> {
+  const out: NonNullable<TreeHoverHighlight['drilledChildren']> = [];
+  const walk = (node: ElliottTreeScenarioNode, d: number) => {
+    if (d > maxDepth) return;
+    for (const l of node.legs) {
+      for (const ch of l.drilledScenarios) {
+        if (!ch.isDiscarded && ch.scenario.vertices.length >= 2) {
+          out.push({
+            scenarioId: ch.scenarioId,
+            timeframe: ch.timeframe,
+            label: ch.scenario.name.split('(')[0].trim(),
+            color: ch.scenario.color || ch.degreeConfig.color,
+            vertices: ch.scenario.vertices
+          });
+          walk(ch, d + 1);
+        }
+      }
+    }
+  };
+  walk(scNode, 1);
+  return out;
+}
+
+function collectLegHighlightChildren(
+  leg: ElliottTreeLegBranch
+): NonNullable<TreeHoverHighlight['drilledChildren']> {
+  const out: NonNullable<TreeHoverHighlight['drilledChildren']> = [];
+  for (const ch of leg.drilledScenarios) {
+    if (!ch.isDiscarded && ch.scenario.vertices.length >= 2) {
+      out.push({
+        scenarioId: ch.scenarioId,
+        timeframe: ch.timeframe,
+        label: ch.scenario.name.split('(')[0].trim(),
+        color: ch.scenario.color || ch.degreeConfig.color,
+        vertices: ch.scenario.vertices
+      });
+      out.push(...collectScenarioHighlightChildren(ch, 2));
+    }
+  }
+  return out;
+}
+
+function buildScenarioHoverHighlight(node: ElliottTreeScenarioNode): TreeHoverHighlight {
+  const verts = node.scenario.vertices || [];
+  const startV = verts[0];
+  const endV = verts[verts.length - 1];
+  return {
+    kind: 'SCENARIO',
+    nodeId: node.id,
+    scenarioId: node.scenarioId,
+    parentScenarioId: node.parentScenarioId,
+    legIndex: node.parentLegIndex,
+    timeframe: node.timeframe,
+    label: node.scenario.name.split('(')[0].trim(),
+    subtitle: `${node.patternShortFa} · ${node.subdivisionSignature}`,
+    color: node.scenario.color || node.degreeConfig.color || '#38bdf8',
+    startTimestamp: startV?.timestamp ?? 0,
+    endTimestamp: endV?.timestamp ?? 0,
+    startPrice: startV?.price,
+    endPrice: endV?.price,
+    role: node.parentRole,
+    vertices: verts,
+    drilledChildren: collectScenarioHighlightChildren(node)
+  };
+}
+
+function buildLegHoverHighlight(
+  parentNode: ElliottTreeScenarioNode,
+  leg: ElliottTreeLegBranch
+): TreeHoverHighlight {
+  return {
+    kind: 'LEG',
+    nodeId: leg.id,
+    scenarioId: parentNode.scenarioId,
+    parentScenarioId: parentNode.scenarioId,
+    legIndex: leg.legIndex,
+    role: leg.role,
+    timeframe: leg.targetTimeframe || parentNode.timeframe,
+    label: leg.legLabel,
+    subtitle: `${leg.expectedRuleTagFa} · ${leg.expectedSubwaveCount} موجی`,
+    color: leg.role === 'MOTIVE' ? '#34d399' : '#fbbf24',
+    startTimestamp: leg.vStart.timestamp,
+    endTimestamp: leg.vEnd.timestamp,
+    startPrice: leg.vStart.price,
+    endPrice: leg.vEnd.price,
+    drilledChildren: collectLegHighlightChildren(leg)
+  };
+}
+
+function buildBlueprintHoverHighlight(
+  parentNode: ElliottTreeScenarioNode,
+  leg: ElliottTreeLegBranch,
+  subIndex?: number,
+  subFormattedLabel?: string,
+  subRole?: 'MOTIVE' | 'CORRECTIVE'
+): TreeHoverHighlight {
+  const totalSubs = Math.max(1, leg.expectedSubwaves.length);
+  const startTs = leg.vStart.timestamp;
+  const endTs = leg.vEnd.timestamp;
+  const startPrice = leg.vStart.price;
+  const endPrice = leg.vEnd.price;
+
+  let sliceStartTs = startTs;
+  let sliceEndTs = endTs;
+  let sliceStartPrice = startPrice;
+  let sliceEndPrice = endPrice;
+  let label = `زیرساختار ${leg.legLabel}`;
+
+  if (typeof subIndex === 'number' && subIndex >= 0 && subIndex < totalSubs) {
+    const f0 = subIndex / totalSubs;
+    const f1 = (subIndex + 1) / totalSubs;
+    sliceStartTs = startTs + (endTs - startTs) * f0;
+    sliceEndTs = startTs + (endTs - startTs) * f1;
+    sliceStartPrice = startPrice + (endPrice - startPrice) * f0;
+    sliceEndPrice = startPrice + (endPrice - startPrice) * f1;
+    label = `ریزموج ${subFormattedLabel || subIndex + 1} از ${leg.legLabel}`;
+  }
+
+  return {
+    kind: 'BLUEPRINT',
+    nodeId: typeof subIndex === 'number' ? `${leg.id}__bp_${subIndex}` : `${leg.id}__bp`,
+    scenarioId: parentNode.scenarioId,
+    parentScenarioId: parentNode.scenarioId,
+    legIndex: leg.legIndex,
+    role: subRole || leg.role,
+    timeframe: leg.targetTimeframe || parentNode.timeframe,
+    label,
+    subtitle: `${leg.expectedRuleTagFa} · الگوی ${leg.expectedSubwaveCount} موجی`,
+    color: (subRole || leg.role) === 'MOTIVE' ? '#2dd4bf' : '#f59e0b',
+    startTimestamp: sliceStartTs,
+    endTimestamp: sliceEndTs,
+    startPrice: sliceStartPrice,
+    endPrice: sliceEndPrice,
+    drilledChildren: collectLegHighlightChildren(leg)
+  };
+}
 
 function getExpectedPatternLegsCount(patternType: PatternFamily, scenario: WaveScenario): number {
   const seqPhases =
@@ -220,33 +371,35 @@ function computeSpatialGraphLayout(
     leg: ElliottTreeLegBranch
   ): TempTreeItem => {
     const legChildren: TempTreeItem[] = [];
-    if (leg.drilledScenarios.length > 0) {
-      for (const childSc of leg.drilledScenarios) {
-        legChildren.push(buildScenarioItem(childSc));
+    if (showBlueprintLeaves) {
+      if (leg.drilledScenarios.length > 0) {
+        for (const childSc of leg.drilledScenarios) {
+          legChildren.push(buildScenarioItem(childSc));
+        }
+      } else {
+        const bpSeq = leg.expectedSubwaves.map(s => s.formattedLabel).join(' · ');
+        legChildren.push({
+          id: `${leg.id}__bp`,
+          kind: 'BLUEPRINT',
+          title:
+            leg.expectedSubwaveCount === 5
+              ? `الگوی ۵ موجی (${bpSeq})`
+              : `الگوی ۳ موجی (${bpSeq})`,
+          subtitle: leg.canDrillDeeper
+            ? `ساختار مورد انتظار در تایم‌فریم ${leg.targetTimeframe}`
+            : leg.stopReasonFa || 'مرز عمق فرکتالی',
+          meta: leg.expectedRuleTagFa,
+          accentColor: leg.role === 'MOTIVE' ? '#10b981' : '#f59e0b',
+          isActive: false,
+          isInvalid: false,
+          role: leg.role,
+          width: 236,
+          height: 68,
+          legBranch: leg,
+          parentScenarioNode: parentSc,
+          children: []
+        });
       }
-    } else if (showBlueprintLeaves) {
-      const bpSeq = leg.expectedSubwaves.map(s => s.formattedLabel).join(' · ');
-      legChildren.push({
-        id: `${leg.id}__bp`,
-        kind: 'BLUEPRINT',
-        title:
-          leg.expectedSubwaveCount === 5
-            ? `الگوی ۵ موجی (${bpSeq})`
-            : `الگوی ۳ موجی (${bpSeq})`,
-        subtitle: leg.canDrillDeeper
-          ? `ساختار مورد انتظار در تایم‌فریم ${leg.targetTimeframe}`
-          : leg.stopReasonFa || 'مرز عمق فرکتالی',
-        meta: leg.expectedRuleTagFa,
-        accentColor: leg.role === 'MOTIVE' ? '#10b981' : '#f59e0b',
-        isActive: false,
-        isInvalid: false,
-        role: leg.role,
-        width: 236,
-        height: 68,
-        legBranch: leg,
-        parentScenarioNode: parentSc,
-        children: []
-      });
     }
 
     const pctTxt = leg.pctChange >= 0 ? `+${leg.pctChange}%` : `${leg.pctChange}%`;
@@ -418,6 +571,11 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   onDrillLeg,
   onHoverScenario,
   onHoverLeg,
+  onHoverTreeNode,
+  onSelectTreeLeg,
+  selectedHighlightNodeId = null,
+  showSubWaves: controlledShowSubWaves,
+  onToggleShowSubWaves,
   onValidateScenario,
   onOpenConfirmationReport,
   validationReportsById = {},
@@ -432,6 +590,120 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   testIdPrefix = 'tree',
   assetLabel = 'ساختار الیوت'
 }) => {
+  const effectiveShowSubWaves = Boolean(
+    controlledShowSubWaves ?? overlayFlagsByScenarioId[activeScenarioId]?.subwaves
+  );
+
+  const handleToggleSubWaves = () => {
+    if (onToggleShowSubWaves) {
+      onToggleShowSubWaves();
+      return;
+    }
+    if (onToggleScenarioOverlay) {
+      onToggleScenarioOverlay('subwaves', activeScenarioId);
+    }
+  };
+
+  const canControlSubWaves = Boolean(onToggleShowSubWaves || onToggleScenarioOverlay);
+
+  const renderShowSubWavesCheckbox = (compact = false) => {
+    if (!canControlSubWaves) return null;
+    const subTreeCount = forest.totalDrilledBranchesCount || 0;
+    return (
+      <label
+        data-testid={`${testIdPrefix}-show-subwaves-toggle`}
+        title="نمایش یا مخفی کردن ساختار زیرموج‌های درختی (زیردرخت) مستقیم روی کندل‌های تایم‌فریم جاری چارت"
+        className={`group inline-flex items-center gap-1.5 cursor-pointer select-none rounded-lg border transition-all duration-150 whitespace-nowrap shrink-0 ${
+          compact ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1 text-[11px]'
+        } ${
+          effectiveShowSubWaves
+            ? 'bg-teal-500/15 border-teal-400/55 text-teal-100 shadow-[0_0_0_1px_rgba(45,212,191,0.12)]'
+            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+        }`}
+      >
+        <input
+          type="checkbox"
+          checked={effectiveShowSubWaves}
+          onChange={handleToggleSubWaves}
+          className="sr-only"
+        />
+        <span
+          aria-hidden="true"
+          className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-colors shrink-0 ${
+            effectiveShowSubWaves
+              ? 'bg-teal-400 border-teal-300 text-slate-950'
+              : 'bg-slate-900 border-slate-600 text-transparent group-hover:border-slate-400'
+          }`}
+        >
+          <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 fill-none stroke-current" strokeWidth="2.2">
+            <path d="M2.5 6.2L5 8.7L9.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <span className="font-semibold">نمایش زیر امواج</span>
+        {subTreeCount > 0 && (
+          <span
+            className={`font-mono text-[9.5px] tabular-nums px-1 rounded ${
+              effectiveShowSubWaves ? 'bg-teal-400/20 text-teal-200' : 'bg-slate-800 text-slate-400'
+            }`}
+          >
+            {subTreeCount}
+          </span>
+        )}
+      </label>
+    );
+  };
+  const [showTreeSubWaves, setShowTreeSubWaves] = useState(true);
+  const [localSelectedLegId, setLocalSelectedLegId] = useState<string | null>(null);
+  const activeSelectedHighlightId = selectedHighlightNodeId ?? localSelectedLegId;
+
+  const triggerSelectLeg = (
+    parentNode: ElliottTreeScenarioNode,
+    leg: ElliottTreeLegBranch,
+    payload: TreeHoverHighlight
+  ) => {
+    setLocalSelectedLegId(payload.nodeId);
+    onSelectTreeLeg?.(parentNode, leg, {
+      ...payload,
+      isSelected: true,
+      focusNonce: Date.now()
+    });
+  };
+
+  const renderTreeSubWavesSwitch = (compact = false) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={showTreeSubWaves}
+      data-testid={`${testIdPrefix}-subwaves-visibility-switch`}
+      onClick={() => {
+        setShowTreeSubWaves(prev => {
+          const next = !prev;
+          setGraphShowBlueprints(next);
+          return next;
+        });
+      }}
+      title="نمایش یا مخفی‌سازی زیرموج‌ها و زیردرخت‌ها درون نمای درختی"
+      className={`inline-flex items-center gap-1.5 rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+        compact ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1 text-[11px]'
+      } ${
+        showTreeSubWaves
+          ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-100'
+          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+      }`}
+    >
+      <span
+        dir="ltr"
+        aria-hidden="true"
+        className={`w-7 h-4 rounded-full p-0.5 flex items-center transition-colors shrink-0 ${
+          showTreeSubWaves ? 'bg-cyan-500 justify-end' : 'bg-slate-700 justify-start'
+        }`}
+      >
+        <span className="w-3 h-3 rounded-full bg-white shadow-sm" />
+      </span>
+      <span className="font-semibold">زیرموج‌های درخت</span>
+    </button>
+  );
+
   const [filterMode, setFilterMode] = useState<TreeFilterMode>('ALL');
   const [surfaceMode, setSurfaceMode] = useState<TreeSurfaceMode>('OUTLINER');
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
@@ -816,8 +1088,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   }, [graphOnlyActiveScenario, forest.roots, filteredRoots, activeScenarioId]);
 
   const spatialGraph = useMemo(
-    () => computeSpatialGraphLayout(graphRoots, graphShowBlueprints, assetLabel),
-    [graphRoots, graphShowBlueprints, assetLabel]
+    () => computeSpatialGraphLayout(graphRoots, showTreeSubWaves && graphShowBlueprints, assetLabel),
+    [graphRoots, showTreeSubWaves, graphShowBlueprints, assetLabel]
   );
 
   const selectedGraphNode = useMemo(
@@ -883,10 +1155,12 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           }}
           onMouseEnter={e => {
             onHoverScenario?.(node.scenarioId);
+            onHoverTreeNode?.(buildScenarioHoverHighlight(node));
             showNodeTooltip(e.currentTarget, scTooltip);
           }}
           onMouseLeave={() => {
             onHoverScenario?.(null);
+            onHoverTreeNode?.(null);
             hideNodeTooltip(node.id);
           }}
           className={`group rounded-xl border px-3 py-2.5 cursor-pointer transition-colors duration-150 space-y-1.5 ${
@@ -1215,42 +1489,55 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
                   <div
                     data-testid={`${testIdPrefix}-leg-node-${leg.id}`}
+                    onClick={e => {
+                      e.stopPropagation();
+                      hideNodeTooltip();
+                      triggerSelectLeg(node, leg, buildLegHoverHighlight(node, leg));
+                    }}
                     onMouseEnter={e => {
                       onHoverLeg?.(leg.legIndex, node.scenarioId);
+                      onHoverTreeNode?.(buildLegHoverHighlight(node, leg));
                       showNodeTooltip(e.currentTarget, legTooltipById[leg.id]);
                     }}
                     onMouseLeave={() => {
                       onHoverLeg?.(null, node.scenarioId);
+                      onHoverTreeNode?.(null);
                       hideNodeTooltip(leg.id);
                     }}
-                    className={`rounded-lg border px-2.5 py-2 transition-colors duration-150 space-y-1.5 ${
-                      leg.isOnActiveDrillPath
+                    title="کلیک برای زوم و تمرکز نرم چارت روی بازه کندل‌های این موج"
+                    className={`rounded-lg border px-2.5 py-2 cursor-pointer transition-colors duration-150 space-y-1.5 ${
+                      activeSelectedHighlightId === leg.id
+                        ? 'bg-[#0e203d] border-cyan-400/80 ring-1 ring-cyan-400/35'
+                        : leg.isOnActiveDrillPath
                         ? 'bg-[#0b182e] border-cyan-500/55'
-                        : 'bg-[#070d19] border-slate-800/75 hover:border-slate-700'
+                        : 'bg-[#070d19] border-slate-800/75 hover:border-cyan-500/45'
                     }`}
                   >
                     {/* Leg Header Line */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                        <button
-                          type="button"
-                          onMouseEnter={e => {
-                            e.stopPropagation();
-                            hideNodeTooltip();
-                          }}
-                          onClick={() => {
-                            hideNodeTooltip();
-                            setExpandedLegs(prev => ({ ...prev, [leg.id]: !legExpanded }));
-                          }}
-                          aria-label={legExpanded ? 'بستن زیرموج‌ها' : 'نمایش زیرموج‌ها'}
-                          className="min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-0.5 rounded text-slate-500 hover:text-slate-200 transition-colors shrink-0"
-                        >
-                          {legExpanded ? (
-                            <ChevronDown className="w-3 h-3" />
-                          ) : (
-                            <ChevronLeft className="w-3 h-3" />
-                          )}
-                        </button>
+                        {showTreeSubWaves && (
+                          <button
+                            type="button"
+                            onMouseEnter={e => {
+                              e.stopPropagation();
+                              hideNodeTooltip();
+                            }}
+                            onClick={e => {
+                              e.stopPropagation();
+                              hideNodeTooltip();
+                              setExpandedLegs(prev => ({ ...prev, [leg.id]: !legExpanded }));
+                            }}
+                            aria-label={legExpanded ? 'بستن زیرموج‌ها' : 'نمایش زیرموج‌ها'}
+                            className="min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-0.5 rounded text-slate-500 hover:text-slate-200 transition-colors shrink-0"
+                          >
+                            {legExpanded ? (
+                              <ChevronDown className="w-3 h-3" />
+                            ) : (
+                              <ChevronLeft className="w-3 h-3" />
+                            )}
+                          </button>
+                        )}
 
                         {isUp ? (
                           <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -1286,7 +1573,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                             e.stopPropagation();
                             hideNodeTooltip();
                           }}
-                          onClick={() => {
+                          onClick={e => {
+                            e.stopPropagation();
                             hideNodeTooltip();
                             onDrillLeg(node, leg);
                           }}
@@ -1335,25 +1623,65 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     </div>
 
                     {/* Canonical Elliott Expected Subwaves Strip + Rule Hint */}
-                    {legExpanded && (
+                    {showTreeSubWaves && legExpanded && (
                       <div className="pr-4 pt-1 border-t border-slate-800/60 space-y-1.5">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-1 font-mono text-[10px] tabular-nums">
                             <span className="font-sans text-slate-500 ml-1">ساختار زیرموج:</span>
-                            {leg.expectedSubwaves.map((sw, sIdx) => (
-                              <React.Fragment key={`${leg.id}-sw-${sw.rawLabel}`}>
-                                <span
-                                  className={`font-bold ${
-                                    sw.role === 'MOTIVE' ? 'text-emerald-300' : 'text-amber-300'
-                                  }`}
-                                >
-                                  {sw.formattedLabel}
-                                </span>
-                                {sIdx < leg.expectedSubwaves.length - 1 && (
-                                  <span className="text-slate-600">─</span>
-                                )}
-                              </React.Fragment>
-                            ))}
+                            {leg.expectedSubwaves.map((sw, sIdx) => {
+                              const bpId = `${leg.id}__bp_${sIdx}`;
+                              const isBpSelected = activeSelectedHighlightId === bpId;
+                              return (
+                                <React.Fragment key={`${leg.id}-sw-${sw.rawLabel}`}>
+                                  <span
+                                    data-testid={`${testIdPrefix}-blueprint-leaf-${leg.id}-${sIdx}`}
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      triggerSelectLeg(
+                                        node,
+                                        leg,
+                                        buildBlueprintHoverHighlight(
+                                          node,
+                                          leg,
+                                          sIdx,
+                                          sw.formattedLabel,
+                                          sw.role === 'CORRECTIVE' ? 'CORRECTIVE' : 'MOTIVE'
+                                        )
+                                      );
+                                    }}
+                                    onMouseEnter={e => {
+                                      e.stopPropagation();
+                                      onHoverTreeNode?.(
+                                        buildBlueprintHoverHighlight(
+                                          node,
+                                          leg,
+                                          sIdx,
+                                          sw.formattedLabel,
+                                          sw.role === 'CORRECTIVE' ? 'CORRECTIVE' : 'MOTIVE'
+                                        )
+                                      );
+                                    }}
+                                    onMouseLeave={e => {
+                                      e.stopPropagation();
+                                      onHoverTreeNode?.(buildLegHoverHighlight(node, leg));
+                                    }}
+                                    title={`هوور برای ردیاب نورانی و کلیک برای زوم چارت روی ریزموج ${sw.formattedLabel}`}
+                                    className={`font-bold px-1.5 py-0.5 rounded cursor-pointer transition-colors hover:bg-slate-800/90 ${
+                                      isBpSelected
+                                        ? 'bg-cyan-500/25 ring-1 ring-cyan-400/60 text-white'
+                                        : sw.role === 'MOTIVE'
+                                        ? 'text-emerald-300'
+                                        : 'text-amber-300'
+                                    }`}
+                                  >
+                                    {sw.formattedLabel}
+                                  </span>
+                                  {sIdx < leg.expectedSubwaves.length - 1 && (
+                                    <span className="text-slate-600">─</span>
+                                  )}
+                                </React.Fragment>
+                              );
+                            })}
                           </div>
                           {!leg.canDrillDeeper && leg.stopReasonFa && (
                             <span className="text-[10px] text-amber-300/90">{leg.stopReasonFa}</span>
@@ -1367,7 +1695,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   </div>
 
                   {/* Recursive Drilled Sub-Scenarios for this Leg */}
-                  {legExpanded && hasDrilled && (
+                  {showTreeSubWaves && legExpanded && hasDrilled && (
                     <div className="mr-2 pr-2 sm:mr-3 sm:pr-3 mt-1.5 space-y-1.5 relative">
                       {leg.drilledScenarios.map((childSc, cIdx) =>
                         renderScenarioBranch(
@@ -1605,17 +1933,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             >
               {graphOnlyActiveScenario ? 'فقط سناریوی فعال' : `همه سناریوها (${forest.roots.length})`}
             </button>
-            <button
-              type="button"
-              onClick={() => setGraphShowBlueprints(v => !v)}
-              className={`min-h-[32px] sm:min-h-0 px-2.5 py-1 rounded-lg border font-semibold whitespace-nowrap transition-colors ${
-                graphShowBlueprints
-                  ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
-              }`}
-            >
-              {graphShowBlueprints ? 'با زیرموج‌ها' : 'فقط گره‌های بازشده'}
-            </button>
+            {renderTreeSubWavesSwitch(true)}
+            {renderTreeSubWavesSwitch(true)}
+            {renderShowSubWavesCheckbox(true)}
           </div>
 
           <div className="flex items-center gap-1 font-mono tabular-nums shrink-0 flex-wrap">
@@ -1786,12 +2106,18 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     if (graphDragRef.current?.moved) return;
                     if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
                       onHoverScenario?.(gNode.scenarioNode.scenarioId);
+                      onHoverTreeNode?.(buildScenarioHoverHighlight(gNode.scenarioNode));
                     } else if (
                       (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
                       gNode.parentScenarioNode &&
                       gNode.legBranch
                     ) {
                       onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
+                      onHoverTreeNode?.(
+                        gNode.kind === 'BLUEPRINT'
+                          ? buildBlueprintHoverHighlight(gNode.parentScenarioNode, gNode.legBranch)
+                          : buildLegHoverHighlight(gNode.parentScenarioNode, gNode.legBranch)
+                      );
                     }
                     showNodeTooltip(e.currentTarget, graphTooltip);
                   }}
@@ -1801,6 +2127,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     } else if (gNode.parentScenarioNode) {
                       onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
                     }
+                    onHoverTreeNode?.(null);
                     if (graphTooltip) hideNodeTooltip(graphTooltip.nodeId);
                   }}
                   onClick={e => {
@@ -1815,6 +2142,11 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       gNode.legBranch
                     ) {
                       onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
+                      const payload =
+                        gNode.kind === 'BLUEPRINT'
+                          ? buildBlueprintHoverHighlight(gNode.parentScenarioNode, gNode.legBranch)
+                          : buildLegHoverHighlight(gNode.parentScenarioNode, gNode.legBranch);
+                      triggerSelectLeg(gNode.parentScenarioNode, gNode.legBranch, payload);
                     }
                   }}
                   className={`absolute rounded-xl border ${borderCol} ${bgCol} px-3 py-2 flex flex-col justify-between shadow-lg cursor-pointer transition-colors overflow-hidden`}
@@ -2035,6 +2367,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               </>
             )}
 
+            {renderShowSubWavesCheckbox(true)}
+
             <button
               type="button"
               onClick={() =>
@@ -2202,6 +2536,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-wrap">
+                    {renderTreeSubWavesSwitch(false)}
+                    {renderShowSubWavesCheckbox(false)}
                     <button
                       type="button"
                       onClick={() => expandOrCollapseAll(true)}

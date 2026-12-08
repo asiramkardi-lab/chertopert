@@ -337,7 +337,8 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
         data-testid="chart-drawing-dock"
         className={`${
           showMobileDrawDock || drawingTool !== 'SELECT' ? 'flex' : 'hidden sm:flex'
-        } w-11 h-full min-h-0 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1 shrink-0 overflow-y-auto overflow-x-hidden overscroll-contain`}
+        } w-12 h-full min-h-0 bg-[#0a1020] border-l border-slate-800 py-1.5 flex-col items-center gap-1 shrink-0 overflow-y-auto overflow-x-hidden overscroll-contain scrollbar-thin`}
+        onWheel={e => e.stopPropagation()}
         title="ابزارهای ترسیم و الگوهای TradingView (برای مشاهده بقیه ابزارها اسکرول کنید)"
       >
         {showMobileDrawDock && (
@@ -603,7 +604,8 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
           role="menu"
           data-testid="draw-catalog-flyout"
           onClick={e => e.stopPropagation()}
-          className="hidden sm:flex flex-col absolute right-12 top-1.5 bottom-1.5 max-h-[min(460px,calc(100%-0.75rem))] z-50 w-72 bg-[#0a1120] border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden"
+          onWheel={e => e.stopPropagation()}
+          className="hidden sm:flex flex-col absolute right-[52px] top-1.5 bottom-1.5 max-h-[min(460px,calc(100%-0.75rem))] z-50 w-72 bg-[#0a1120] border border-slate-700/90 rounded-xl shadow-2xl overflow-hidden"
         >
           <div className="px-3 py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
             <div>
@@ -619,7 +621,7 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin p-2 space-y-3">
             {CATEGORY_META.map(cat => {
               const tools = DRAWING_TOOL_CATALOG.filter(t => t.category === cat.id);
               return (
@@ -680,7 +682,8 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
         <div
           role="menu"
           onClick={e => e.stopPropagation()}
-          className="hidden sm:block absolute right-12 bottom-3 z-50 w-44 bg-[#0b1326] border border-slate-700/90 rounded-xl shadow-2xl p-2 space-y-1.5"
+          onWheel={e => e.stopPropagation()}
+          className="hidden sm:block absolute right-[52px] bottom-3 z-50 w-44 bg-[#0b1326] border border-slate-700/90 rounded-xl shadow-2xl p-2 space-y-1.5"
         >
           <div className="text-[10px] font-semibold text-slate-400 px-1">رنگ ترسیم فعال</div>
           <div className="grid grid-cols-3 gap-1">

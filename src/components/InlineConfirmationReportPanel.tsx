@@ -18,6 +18,7 @@ import {
   RulesEngine,
   WaveConfirmationBullet
 } from '../engine/rulesEngine';
+import { getPatternLabelShort } from '../engine/patternDrawingTools';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -247,11 +248,12 @@ export const InlineConfirmationReportPanel: React.FC<InlineConfirmationReportPan
             !scenario.isLocked && (
               <button
                 type="button"
-                onClick={() => onApplyPattern(report.suggestedPattern!, scenario.id)}
-                className="w-full min-h-[34px] py-1.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-100 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                disabled={scenario.isLocked}
+                onClick={() => !scenario.isLocked && onApplyPattern(report.suggestedPattern!, scenario.id)}
+                className="w-full min-h-[34px] py-1.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed border border-amber-500/45 text-amber-100 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Wand2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span>اصلاح خودکار به {PATTERN_LABELS_FA[report.suggestedPattern]}</span>
+                <span>اصلاح خودکار به {getPatternLabelShort(report.suggestedPattern)}</span>
               </button>
             )}
         </div>

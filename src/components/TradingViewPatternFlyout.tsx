@@ -313,7 +313,8 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
       <div
         data-testid="tv-pattern-flyout-menu"
         onClick={e => e.stopPropagation()}
-        className="fixed inset-x-0 bottom-0 max-h-[84dvh] rounded-t-3xl pb-safe fei-sheet-up z-50 sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-11 sm:top-1 sm:max-h-[min(560px,calc(100%-0.5rem))] sm:w-[min(325px,calc(100vw-3.5rem))] sm:rounded-xl sm:z-40 bg-[#0a1120] border border-slate-700/90 shadow-2xl flex flex-col overflow-hidden"
+        onWheel={e => e.stopPropagation()}
+        className="fixed inset-x-0 bottom-0 max-h-[84dvh] rounded-t-3xl pb-safe fei-sheet-up z-50 sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-12 sm:top-1 sm:max-h-[min(560px,calc(100%-0.5rem))] sm:w-[min(325px,calc(100vw-3.5rem))] sm:rounded-xl sm:z-40 bg-[#0a1120] border border-slate-700/90 shadow-2xl flex flex-col overflow-hidden"
       >
         <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
         {/* Header + Search */}

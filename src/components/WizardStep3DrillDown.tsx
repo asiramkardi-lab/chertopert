@@ -14,9 +14,11 @@ import {
   PatternFamily,
   WaveVertex,
   ScenarioChartOverlayFlags,
-  DEFAULT_SCENARIO_OVERLAY_FLAGS
+  DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  TreeHoverHighlight
 } from '../types/elliott';
 import { RulesEngine, ValidationSummary, PATTERN_LABELS_FA, inferWaveRole } from '../engine/rulesEngine';
+import { adaptVerticesForPatternTransition, getPatternLabelShort } from '../engine/patternDrawingTools';
 import { filterPatternsForRole } from '../engine/fractalSyncEngine';
 import { DEGREE_CONFIGS } from '../engine/fractalEngine';
 import { getLowerTimeframe } from '../data/sampleMarketData';
@@ -77,7 +79,8 @@ const WIZARD3_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: 
   { key: 'fibLayers', label: 'فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
-  { key: 'patternGuides', label: 'الگو' }
+  { key: 'patternGuides', label: 'الگو' },
+  { key: 'subwaves', label: 'زیر امواج' }
 ];
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
@@ -128,6 +131,11 @@ interface WizardStep3DrillDownProps {
   onValidateScenario?: (id: string, summary: ValidationSummary) => void;
   onHoverScenario?: (id: string | null) => void;
   onHoverLeg?: (legIndex: number | null) => void;
+  onHoverTreeNode?: (payload: TreeHoverHighlight | null) => void;
+  onSelectTreeLeg?: (highlight: TreeHoverHighlight) => void;
+  selectedHighlightNodeId?: string | null;
+  showSubWaves?: boolean;
+  onToggleShowSubWaves?: () => void;
   candles?: Candle[];
   candlesByTf?: Record<string, Candle[]>;
   marketType?: 'CRYPTO' | 'TSE_IRAN' | 'COMMODITY' | 'FOREX';
@@ -178,6 +186,11 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   onValidateScenario,
   onHoverScenario,
   onHoverLeg,
+  onHoverTreeNode,
+  onSelectTreeLeg,
+  selectedHighlightNodeId = null,
+  showSubWaves = false,
+  onToggleShowSubWaves,
   candles = [],
   candlesByTf,
   marketType = 'CRYPTO',
@@ -1027,6 +1040,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               onDrillLeg={handleTreeDrillLeg}
               onHoverScenario={onHoverScenario}
               onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
+              onHoverTreeNode={onHoverTreeNode}
+              onSelectTreeLeg={(_node, _leg, highlight) => onSelectTreeLeg?.(highlight)}
+              selectedHighlightNodeId={selectedHighlightNodeId}
               onValidateScenario={handleValidateTreeNode}
               onOpenConfirmationReport={node => {
                 handleTreeSelectNode(node);
@@ -1041,13 +1057,30 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 })
               }
               onApplyPattern={(pattern, scId) => {
+                const scMatch =
+                  allTreeBranchItems.find(b => b.scenario.id === scId)?.scenario ||
+                  levelScenariosPool.find(s => s.id === scId);
+                if (scMatch?.isLocked) return;
                 onPatternChange(pattern, scId);
                 setValidationReportsById(prev => {
-                  if (!prev[scId]) return prev;
-                  const scMatch = allTreeBranchItems.find(b => b.scenario.id === scId)?.scenario || levelScenariosPool.find(s => s.id === scId);
-                  if (!scMatch) return prev;
-                  const role = scMatch.parentLegLabel ? inferWaveRole(scMatch.parentLegLabel.split(/[←→]/).pop() || scMatch.parentLegLabel) : 'ROOT';
-                  const updated = RulesEngine.validateStructure(pattern, scMatch.vertices, scMatch.direction, role, scMatch.parentLegLabel || '', candles);
+                  if (!prev[scId] || !scMatch) return prev;
+                  const role = scMatch.parentLegLabel
+                    ? inferWaveRole(scMatch.parentLegLabel.split(/[←→]/).pop() || scMatch.parentLegLabel)
+                    : 'ROOT';
+                  const adapted = adaptVerticesForPatternTransition(
+                    scMatch.vertices,
+                    scMatch.patternType,
+                    pattern,
+                    role
+                  );
+                  const updated = RulesEngine.validateStructure(
+                    pattern,
+                    adapted,
+                    scMatch.direction,
+                    role,
+                    scMatch.parentLegLabel || '',
+                    candles
+                  );
                   return { ...prev, [scId]: updated };
                 });
               }}
@@ -1059,6 +1092,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               overlayFlagsByScenarioId={overlayFlagsByScenarioId}
               onToggleScenarioOverlay={onToggleScenarioOverlay}
               onResetScenarioOverlays={onResetScenarioOverlays}
+              showSubWaves={showSubWaves}
+              onToggleShowSubWaves={onToggleShowSubWaves}
             />
           </div>
         )}
@@ -1153,7 +1188,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           : subAvailablePatterns[0] || 'IDEAL_CYCLE';
                         onCreateCustomScenario(
                           chosenPattern,
-                          newSubName.trim() || PATTERN_LABELS_FA[chosenPattern].split('(')[0].trim()
+                          newSubName.trim() || getPatternLabelShort(chosenPattern)
                         );
                         setNewSubName('');
                         setShowSubCreateDrawer(false);
@@ -1203,6 +1238,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 onDrillLeg={handleTreeDrillLeg}
                 onHoverScenario={onHoverScenario}
                 onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
+                onHoverTreeNode={onHoverTreeNode}
+                onSelectTreeLeg={(_node, _leg, highlight) => onSelectTreeLeg?.(highlight)}
+                selectedHighlightNodeId={selectedHighlightNodeId}
                 onValidateScenario={handleValidateTreeNode}
                 onOpenConfirmationReport={node => {
                   handleTreeSelectNode(node);
@@ -1217,13 +1255,30 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   })
                 }
                 onApplyPattern={(pattern, scId) => {
+                  const scMatch =
+                    allTreeBranchItems.find(b => b.scenario.id === scId)?.scenario ||
+                    levelScenariosPool.find(s => s.id === scId);
+                  if (scMatch?.isLocked) return;
                   onPatternChange(pattern, scId);
                   setValidationReportsById(prev => {
-                    if (!prev[scId]) return prev;
-                    const scMatch = allTreeBranchItems.find(b => b.scenario.id === scId)?.scenario || levelScenariosPool.find(s => s.id === scId);
-                    if (!scMatch) return prev;
-                    const role = scMatch.parentLegLabel ? inferWaveRole(scMatch.parentLegLabel.split(/[←→]/).pop() || scMatch.parentLegLabel) : 'ROOT';
-                    const updated = RulesEngine.validateStructure(pattern, scMatch.vertices, scMatch.direction, role, scMatch.parentLegLabel || '', candles);
+                    if (!prev[scId] || !scMatch) return prev;
+                    const role = scMatch.parentLegLabel
+                      ? inferWaveRole(scMatch.parentLegLabel.split(/[←→]/).pop() || scMatch.parentLegLabel)
+                      : 'ROOT';
+                    const adapted = adaptVerticesForPatternTransition(
+                      scMatch.vertices,
+                      scMatch.patternType,
+                      pattern,
+                      role
+                    );
+                    const updated = RulesEngine.validateStructure(
+                      pattern,
+                      adapted,
+                      scMatch.direction,
+                      role,
+                      scMatch.parentLegLabel || '',
+                      candles
+                    );
                     return { ...prev, [scId]: updated };
                   });
                 }}
@@ -1235,6 +1290,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 overlayFlagsByScenarioId={overlayFlagsByScenarioId}
                 onToggleScenarioOverlay={onToggleScenarioOverlay}
                 onResetScenarioOverlays={onResetScenarioOverlays}
+                showSubWaves={showSubWaves}
+                onToggleShowSubWaves={onToggleShowSubWaves}
               />
             )}
 
@@ -1615,11 +1672,18 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                       parentRole={currentDrill.role}
                       parentWaveLabel={currentDrill.waveLabel}
                       onApplyPattern={pattern => {
+                        if (sc.isLocked) return;
                         if (!isActive) onSelectSubScenario(sc.id);
                         onPatternChange(pattern, sc.id);
+                        const adapted = adaptVerticesForPatternTransition(
+                          sc.vertices,
+                          sc.patternType,
+                          pattern,
+                          currentDrill.role
+                        );
                         const updated = RulesEngine.validateStructure(
                           pattern,
-                          sc.vertices,
+                          adapted,
                           sc.direction,
                           currentDrill.role,
                           currentDrill.waveLabel,
@@ -1832,6 +1896,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 overlayFlagsByScenarioId={overlayFlagsByScenarioId}
                 onToggleScenarioOverlay={onToggleScenarioOverlay}
                 onResetScenarioOverlays={onResetScenarioOverlays}
+                onUpdateVertices={onUpdateVertices}
+                onToggleLock={id => onToggleLock?.(id || activeLevelScenario.id)}
               />
             ) : (
               <BahariSession1819Panel

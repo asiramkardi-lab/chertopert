@@ -117,7 +117,7 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
   }, [selectedSymbol, tvInterval, widgetLocale, showSideWatchlist, reloadNonce]);
 
   return (
-    <div className="flex-1 flex flex-col w-full h-full min-h-[240px] sm:min-h-[380px] bg-[#080d1a] relative overflow-hidden">
+    <div className="flex-1 flex flex-col w-full h-full min-h-0 bg-[#080d1a] relative overflow-hidden">
       {/* Official TradingView Live Control Strip */}
       <div className="bg-[#0b1326] border-b border-slate-800 px-2.5 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -230,7 +230,7 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
       )}
 
       {/* Official TradingView Live Container */}
-      <div className="flex-1 relative w-full h-full min-h-[420px]">
+      <div className="flex-1 relative w-full h-full min-h-0">
         <div ref={hostRef} className="w-full h-full" />
 
         {scriptError && (

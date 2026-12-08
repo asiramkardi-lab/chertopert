@@ -19,7 +19,8 @@ import {
   TimeframeBoundaryReport,
   ScenarioCategory,
   ScenarioChartOverlayFlags,
-  DEFAULT_SCENARIO_OVERLAY_FLAGS
+  DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  TreeHoverHighlight
 } from '../types/elliott';
 import {
   MarketAssetConfig,
@@ -43,6 +44,7 @@ import {
   SCENARIO_COLORS,
   inferWaveRole
 } from '../engine/rulesEngine';
+import { adaptVerticesForPatternTransition } from '../engine/patternDrawingTools';
 import {
   alignSubwaveToParentInterval,
   resolveWindowCandleBounds,
@@ -201,6 +203,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   );
   const [hoveredWizardScenarioId, setHoveredWizardScenarioId] = useState<string | null>(null);
   const [highlightedLegIndex, setHighlightedLegIndex] = useState<number | null>(null);
+  const [hoveredTreeHighlight, setHoveredTreeHighlight] = useState<TreeHoverHighlight | null>(null);
+  const [selectedTreeHighlight, setSelectedTreeHighlight] = useState<TreeHoverHighlight | null>(null);
   const [overlayFlagsByScenarioId, setOverlayFlagsByScenarioId] = useState<
     Record<string, ScenarioChartOverlayFlags>
   >(() =>
@@ -317,6 +321,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setActiveSubIdByKey({});
     setHoveredWizardScenarioId(null);
     setHighlightedLegIndex(null);
+    setHoveredTreeHighlight(null);
+    setSelectedTreeHighlight(null);
     setOverlayFlagsByScenarioId({});
   }, [asset.id, resetSignal, isLiveMarketData, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
 
@@ -1039,6 +1045,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   useEffect(() => {
     setHoveredWizardScenarioId(null);
     setHighlightedLegIndex(null);
+    setHoveredTreeHighlight(null);
   }, [step, currentDrillKey]);
 
   const hoveredScenarioForChart: WaveScenario | null = useMemo(() => {
@@ -1268,10 +1275,16 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       const list = latestSubMap[activeDrillKey] || [];
       let editedChild: WaveScenario | null = null;
       const updatedList: WaveScenario[] = list.map((sc): WaveScenario => {
-        if (sc.id !== targetId) return sc;
+        if (sc.id !== targetId || sc.isLocked) return sc;
+        const adaptedVertices = adaptVerticesForPatternTransition(
+          sc.vertices,
+          sc.patternType,
+          newPattern,
+          activeDrillCtx.role
+        );
         const val = RulesEngine.validateStructure(
           newPattern,
-          sc.vertices,
+          adaptedVertices,
           sc.direction,
           activeDrillCtx.role,
           activeDrillCtx.waveLabel,
@@ -1281,6 +1294,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           {
             ...sc,
             patternType: newPattern,
+            vertices: adaptedVertices,
             validityScore: val.validityScore,
             idealnessScore: val.idealnessScore,
             confidenceScore: val.confidenceScore,
@@ -1329,12 +1343,14 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     if (latestRoots.some(s => s.id === targetId)) {
       let editedRoot: WaveScenario | null = null;
       const nextRoots = latestRoots.map(sc => {
-        if (sc.id !== targetId) return sc;
-        const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, 'ROOT', '', highestTfCandles);
+        if (sc.id !== targetId || sc.isLocked) return sc;
+        const adaptedVertices = adaptVerticesForPatternTransition(sc.vertices, sc.patternType, newPattern, 'ROOT');
+        const val = RulesEngine.validateStructure(newPattern, adaptedVertices, sc.direction, 'ROOT', '', highestTfCandles);
         editedRoot = RulesEngine.withScenarioValidationMetadata(
           {
             ...sc,
             patternType: newPattern,
+            vertices: adaptedVertices,
             validityScore: val.validityScore,
             idealnessScore: val.idealnessScore,
             confidenceScore: val.confidenceScore,
@@ -1355,7 +1371,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         const hardValid = scObj.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
         const nextTree = latestTree.map(n =>
           n.scenarioId === scObj.id
-            ? { ...n, patternType: newPattern, validityScore: scObj.validityScore, isValid: hardValid }
+            ? { ...n, patternType: newPattern, vertices: scObj.vertices, validityScore: scObj.validityScore, isValid: hardValid }
             : n
         );
         fractalTreeNodesRef.current = nextTree;
@@ -1369,14 +1385,16 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       if (!list.some(s => s.id === targetId)) continue;
       let editedChild: WaveScenario | null = null;
       const updatedList = list.map(sc => {
-        if (sc.id !== targetId) return sc;
+        if (sc.id !== targetId || sc.isLocked) return sc;
         const branchCandles = dataByTf[sc.timeframe] || activeChartCandles;
         const role = sc.parentLegLabel ? inferWaveRole(sc.parentLegLabel.split(/[←→]/).pop() || sc.parentLegLabel) : 'ROOT';
-        const val = RulesEngine.validateStructure(newPattern, sc.vertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
+        const adaptedVertices = adaptVerticesForPatternTransition(sc.vertices, sc.patternType, newPattern, role);
+        const val = RulesEngine.validateStructure(newPattern, adaptedVertices, sc.direction, role, sc.parentLegLabel || '', branchCandles);
         editedChild = RulesEngine.withScenarioValidationMetadata(
           {
             ...sc,
             patternType: newPattern,
+            vertices: adaptedVertices,
             validityScore: val.validityScore,
             idealnessScore: val.idealnessScore,
             confidenceScore: val.confidenceScore,
@@ -1399,6 +1417,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         const nextTree = updateFractalTreeNodeRecursively(latestTree, scObj.id, n => ({
           ...n,
           patternType: newPattern,
+          vertices: scObj.vertices,
           validityScore: scObj.validityScore,
           isValid: hardValid
         }));
@@ -2487,6 +2506,12 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             onResetScenarioOverlays={handleResetScenarioOverlays}
             hideZoneControls={step === 1}
             highlightedLegIndex={highlightedLegIndex}
+            hoveredTreeHighlight={hoveredTreeHighlight}
+            selectedTreeHighlight={selectedTreeHighlight}
+            onClearSelectedTreeHighlight={() => setSelectedTreeHighlight(null)}
+            subScenariosByKey={subScenariosByKey}
+            candlesByTf={dataByTf}
+            fractalTreeNodes={fractalTreeNodes}
             drillTrail={
               step === 3 && drillStack.length > 0
                 ? drillStack.map(d => ({ label: d.waveLabel, timeframe: d.targetTimeframe }))
@@ -2755,6 +2780,14 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               onValidateScenario={handleValidateWizardScenario}
               onHoverScenario={setHoveredWizardScenarioId}
               onHoverLeg={setHighlightedLegIndex}
+              onHoverTreeNode={setHoveredTreeHighlight}
+              onSelectTreeLeg={highlight => {
+                setSelectedTreeHighlight(highlight);
+                setWizardMobileView('CHART');
+              }}
+              selectedHighlightNodeId={selectedTreeHighlight?.nodeId ?? null}
+              showSubWaves={Boolean(activeScenarioOverlayFlags.subwaves)}
+              onToggleShowSubWaves={() => handleToggleScenarioOverlay('subwaves', activeScenarioForChart.id)}
               candles={activeChartCandles}
               candlesByTf={dataByTf}
               marketType={asset.marketType}

@@ -60,7 +60,8 @@ const DASHBOARD_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label
   { key: 'fibLayers', label: 'فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
-  { key: 'patternGuides', label: 'الگو' }
+  { key: 'patternGuides', label: 'الگو' },
+  { key: 'subwaves', label: 'زیر امواج' }
 ];
 
 type DashboardFilter = 'ALL' | 'PINNED' | 'CONFIRMED';

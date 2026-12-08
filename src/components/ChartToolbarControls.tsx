@@ -69,6 +69,8 @@ export interface ChartToolbarControlsProps {
   effectiveShowTargets: boolean;
   effectiveShowExpectedPath: boolean;
   effectiveShowPatternGuides: boolean;
+  effectiveShowSubWaves?: boolean;
+  subWavesCount?: number;
   hasAnyActiveOverlayLayer: boolean;
   onToggleOverlayLayer: (layer: keyof ScenarioChartOverlayFlags) => void;
   onResetAllOverlays: () => void;
@@ -178,6 +180,8 @@ export const ChartToolbarControls: React.FC<ChartToolbarControlsProps> = ({
   effectiveShowTargets,
   effectiveShowExpectedPath,
   effectiveShowPatternGuides,
+  effectiveShowSubWaves = false,
+  subWavesCount = 0,
   hasAnyActiveOverlayLayer,
   onToggleOverlayLayer,
   onResetAllOverlays,
@@ -630,6 +634,45 @@ export const ChartToolbarControls: React.FC<ChartToolbarControlsProps> = ({
                   </button>
                 )}
               </div>
+
+              <label
+                data-testid="overlay-toggle-subwaves"
+                title="نمایش یا عدم نمایش ساختار زیر امواج درختی (در صورت وجود زیردرخت) روی کندل‌های چارت"
+                className={`group min-h-[40px] md:min-h-0 inline-flex items-center justify-center md:justify-start gap-1.5 px-2.5 md:px-2 py-1 text-[11px] md:text-[10.5px] rounded-lg border cursor-pointer select-none whitespace-nowrap shrink-0 transition-all duration-150 ${
+                  effectiveShowSubWaves
+                    ? 'bg-teal-500/15 border-teal-400/55 text-teal-100 shadow-[0_0_0_1px_rgba(45,212,191,0.12)]'
+                    : 'bg-slate-950 border-slate-800/90 text-slate-300 hover:border-slate-700 hover:text-white'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={effectiveShowSubWaves}
+                  onChange={() => onToggleOverlayLayer('subwaves')}
+                  className="sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-colors shrink-0 ${
+                    effectiveShowSubWaves
+                      ? 'bg-teal-400 border-teal-300 text-slate-950'
+                      : 'bg-slate-900 border-slate-600 text-transparent group-hover:border-slate-400'
+                  }`}
+                >
+                  <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 fill-none stroke-current" strokeWidth="2.2">
+                    <path d="M2.5 6.2L5 8.7L9.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+                <span className="font-semibold">نمایش زیر امواج</span>
+                {subWavesCount > 0 && (
+                  <span
+                    className={`font-mono text-[9.5px] tabular-nums px-1 rounded ${
+                      effectiveShowSubWaves ? 'bg-teal-400/20 text-teal-200' : 'bg-slate-800 text-slate-400'
+                    }`}
+                  >
+                    {subWavesCount}
+                  </span>
+                )}
+              </label>
 
               {effectiveShowTMV && (
                 <div

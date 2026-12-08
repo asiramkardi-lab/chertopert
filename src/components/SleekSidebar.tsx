@@ -16,6 +16,7 @@ import {
   TimeframeBoundaryReport,
   ScenarioCategory,
   ScenarioChartOverlayFlags,
+  TreeHoverHighlight,
   DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
 import { RulesEngine, ValidationSummary, inferWaveRole, isExcludedFlat, isInvalidTriangle } from '../engine/rulesEngine';
@@ -116,6 +117,9 @@ interface SleekSidebarProps {
   onValidateScenario?: (id: string, summary: ValidationSummary) => void;
   onHoverScenario?: (id: string | null) => void;
   onHoverLeg?: (legIndex: number | null) => void;
+  onHoverTreeNode?: (payload: TreeHoverHighlight | null) => void;
+  onSelectTreeLeg?: (highlight: TreeHoverHighlight) => void;
+  selectedHighlightNodeId?: string | null;
   onUpdateVertices?: (vertices: WaveVertex[], targetScenarioId?: string) => void;
   interactionMode?: ChartInteractionMode;
   onChangeInteractionMode?: (mode: ChartInteractionMode) => void;
@@ -195,6 +199,9 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   onValidateScenario,
   onHoverScenario,
   onHoverLeg,
+  onHoverTreeNode,
+  onSelectTreeLeg,
+  selectedHighlightNodeId = null,
   onUpdateVertices,
   interactionMode,
   onChangeInteractionMode,
@@ -1174,6 +1181,11 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               overlayFlagsByScenarioId={overlayFlagsByScenarioId}
               onToggleScenarioOverlay={onToggleScenarioOverlay}
               onResetScenarioOverlays={onResetScenarioOverlays}
+              onHoverTreeNode={onHoverTreeNode}
+              onSelectTreeLeg={(_node, _leg, highlight) => onSelectTreeLeg?.(highlight)}
+              selectedHighlightNodeId={selectedHighlightNodeId}
+              showSubWaves={Boolean(scenarioOverlayFlags.subwaves)}
+              onToggleShowSubWaves={() => onToggleScenarioOverlay?.('subwaves', activeScenario.id)}
               liveTreeContext={
                 liveTreeContext
                   ? {
@@ -1181,6 +1193,11 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                       candlesByTf: liveTreeContext.candlesByTf || candlesByTf,
                       onHoverScenario,
                       onHoverLeg,
+                      onHoverTreeNode,
+                      onSelectTreeLeg: (_node, _leg, highlight) => onSelectTreeLeg?.(highlight),
+                      selectedHighlightNodeId,
+                      showSubWaves: Boolean(scenarioOverlayFlags.subwaves),
+                      onToggleShowSubWaves: () => onToggleScenarioOverlay?.('subwaves', activeScenario.id),
                       onApplyPattern: onPatternChange,
                       onApplyVertices: onUpdateVertices,
                       onValidateScenario

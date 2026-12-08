@@ -456,8 +456,13 @@ function getTargetTimeframeAndStopRule(
 }
 
 function parseKeyLegIndex(key: string): number | null {
-  const m = key.match(/__(?:leg)?(\d+)__[^_]+$/);
-  return m ? parseInt(m[1], 10) : null;
+  const mDoubleWithTf = key.match(/__(?:leg)?(\d+)__[^_]+$/);
+  if (mDoubleWithTf) return parseInt(mDoubleWithTf[1], 10);
+  const mDoubleNoTf = key.match(/__(?:leg)?(\d+)$/);
+  if (mDoubleNoTf) return parseInt(mDoubleNoTf[1], 10);
+  const mSingle = key.match(/_leg(\d+)(?:_[^_]+)?$/);
+  if (mSingle) return parseInt(mSingle[1], 10);
+  return null;
 }
 
 function findMatchingDrillKeysForLeg(
@@ -475,12 +480,21 @@ function findMatchingDrillKeysForLeg(
     const keyLeg = parseKeyLegIndex(key);
     if (keyLeg !== legIndex) continue;
 
-    // Match explicit parentScope + parentScenarioId prefix first
-    const exactMatch = parentScopeIds.some(
-      scopeId =>
-        key.startsWith(`${scopeId}__${parentScenarioId}__${legIndex}__`) ||
-        key.startsWith(`${scopeId}__${parentScenarioId}__leg${legIndex}__`)
-    );
+    // Match explicit parentScope + parentScenarioId prefix first (canonical & compact formats)
+    const exactMatch =
+      key === `${parentScenarioId}__${legIndex}` ||
+      key === `${parentScenarioId}__leg${legIndex}` ||
+      key.startsWith(`${parentScenarioId}__${legIndex}__`) ||
+      key.startsWith(`${parentScenarioId}__leg${legIndex}__`) ||
+      parentScopeIds.some(
+        scopeId =>
+          key === `${scopeId}__${parentScenarioId}__${legIndex}` ||
+          key === `${scopeId}__${parentScenarioId}__leg${legIndex}` ||
+          key === `${scopeId}_${parentScenarioId}_leg${legIndex}` ||
+          key.startsWith(`${scopeId}__${parentScenarioId}__${legIndex}__`) ||
+          key.startsWith(`${scopeId}__${parentScenarioId}__leg${legIndex}__`) ||
+          key.startsWith(`${scopeId}_${parentScenarioId}_leg${legIndex}_`)
+      );
     if (exactMatch) {
       matched.push(key);
     }
@@ -492,7 +506,7 @@ function findMatchingDrillKeysForLeg(
   if (parentScopeIds.includes('ROOT') || parentScopeIds.includes(`node_${parentScenarioId}`)) {
     const escapedParent = parentScenarioId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const directRootKeyRegex = new RegExp(
-      `^(?:ROOT|node_(?:(?!__).)+)__${escapedParent}__(?:leg)?${legIndex}__[^_]+$`
+      `^(?:ROOT|node_(?:(?!__).)+)__${escapedParent}__(?:leg)?${legIndex}(?:__[^_]+)?$|^ROOT_${escapedParent}_leg${legIndex}(?:_[^_]+)?$`
     );
     for (const key of allKeys) {
       const list = subScenariosByKey[key];
@@ -962,3 +976,294 @@ export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottF
     degreeAssignment
   };
 }
+
+// ─── Cross-Timeframe Chart Projection & Candle Highlighting Helpers ─────────────────────
+
+export interface CrossTfCandleSpanMatch {
+  startIndex: number;
+  endIndex: number;
+  indices: number[];
+  matchedCount: number;
+  minPrice: number;
+  maxPrice: number;
+  isSubCandleContained: boolean;
+}
+
+export interface ProjectedSubwaveSeries {
+  id: string;
+  parentScenarioId: string;
+  parentLegIndex?: number;
+  timeframe: string;
+  degree: WaveDegree;
+  patternType: PatternFamily;
+  color: string;
+  direction: 'BULLISH' | 'BEARISH';
+  role: WaveRole;
+  depth: number;
+  validityScore: number;
+  vertices: Array<WaveVertex & { displayLabel: string }>;
+}
+
+function toEpochMs(ts: number): number {
+  if (!Number.isFinite(ts) || ts <= 0) return 0;
+  return ts > 1e12 ? ts : ts * 1000;
+}
+
+function inferMedianCandleStepMs(candles: Candle[]): number {
+  if (candles.length < 2) return 3600_000;
+  const diffs: number[] = [];
+  const sampleLimit = Math.min(candles.length - 1, 48);
+  for (let i = 0; i < sampleLimit; i++) {
+    const d = toEpochMs(candles[i + 1].timestamp) - toEpochMs(candles[i].timestamp);
+    if (d > 0) diffs.push(d);
+  }
+  if (diffs.length === 0) return 3600_000;
+  diffs.sort((a, b) => a - b);
+  return diffs[Math.floor(diffs.length / 2)] || 3600_000;
+}
+
+/**
+ * Resolves all higher-timeframe candles whose bar intervals overlap [startTimestamp, endTimestamp].
+ * Automatically falls back to the containing or nearest single candle when an entire lower-TF
+ * wave completes inside one macro candle.
+ */
+export function resolveCandlesForTimestampSpan(
+  candles: Candle[],
+  startTimestamp: number,
+  endTimestamp: number
+): CrossTfCandleSpanMatch | null {
+  if (!Array.isArray(candles) || candles.length === 0) return null;
+  const rawLo = toEpochMs(startTimestamp);
+  const rawHi = toEpochMs(endTimestamp);
+  if (rawLo <= 0 && rawHi <= 0) return null;
+
+  const lo = Math.min(rawLo || rawHi, rawHi || rawLo);
+  const hi = Math.max(rawLo || rawHi, rawHi || rawLo);
+  const medianStep = inferMedianCandleStepMs(candles);
+
+  const overlapping: number[] = [];
+  for (let i = 0; i < candles.length; i++) {
+    const barStart = toEpochMs(candles[i].timestamp);
+    const nextStart =
+      i + 1 < candles.length ? toEpochMs(candles[i + 1].timestamp) : barStart + medianStep;
+    const barEnd = Math.max(barStart + 1, nextStart - 1);
+    if (barStart <= hi && barEnd >= lo) {
+      overlapping.push(i);
+    }
+  }
+
+  let indices = overlapping;
+  if (indices.length === 0) {
+    const mid = (lo + hi) / 2;
+    let bestIdx = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < candles.length; i++) {
+      const barStart = toEpochMs(candles[i].timestamp);
+      const nextStart =
+        i + 1 < candles.length ? toEpochMs(candles[i + 1].timestamp) : barStart + medianStep;
+      const barMid = (barStart + nextStart) / 2;
+      const dist = Math.abs(barMid - mid);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    indices = [bestIdx];
+  }
+
+  let minPrice = Number.POSITIVE_INFINITY;
+  let maxPrice = Number.NEGATIVE_INFINITY;
+  for (const idx of indices) {
+    const c = candles[idx];
+    if (!c) continue;
+    if (Number.isFinite(c.low) && c.low < minPrice) minPrice = c.low;
+    if (Number.isFinite(c.high) && c.high > maxPrice) maxPrice = c.high;
+  }
+  if (!Number.isFinite(minPrice) || !Number.isFinite(maxPrice)) {
+    minPrice = 0;
+    maxPrice = 0;
+  }
+
+  return {
+    startIndex: indices[0],
+    endIndex: indices[indices.length - 1],
+    indices,
+    matchedCount: indices.length,
+    minPrice,
+    maxPrice,
+    isSubCandleContained: indices.length <= 1
+  };
+}
+
+/**
+ * Maps an arbitrary timestamp onto a continuous fractional index [0, candles.length - 1]
+ * on the displayed chart so lower-timeframe sub-waves draw with smooth sub-bar alignment.
+ */
+export function getFractionalCandleIndex(
+  candles: Candle[],
+  timestamp: number
+): { index: number; fraction: number; continuousIndex: number } {
+  if (!Array.isArray(candles) || candles.length === 0) {
+    return { index: 0, fraction: 0, continuousIndex: 0 };
+  }
+  const targetMs = toEpochMs(timestamp);
+  const firstMs = toEpochMs(candles[0].timestamp);
+  if (candles.length === 1 || targetMs <= firstMs) {
+    return { index: 0, fraction: 0, continuousIndex: 0 };
+  }
+  const lastIdx = candles.length - 1;
+  const lastMs = toEpochMs(candles[lastIdx].timestamp);
+  const medianStep = inferMedianCandleStepMs(candles);
+  if (targetMs >= lastMs) {
+    const extraFrac = Math.max(0, Math.min(0.85, (targetMs - lastMs) / Math.max(1, medianStep)));
+    return { index: lastIdx, fraction: extraFrac, continuousIndex: lastIdx + extraFrac };
+  }
+
+  let lo = 0;
+  let hi = lastIdx;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const midMs = toEpochMs(candles[mid].timestamp);
+    if (midMs <= targetMs) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const idx = Math.max(0, Math.min(lastIdx, hi));
+  const barStart = toEpochMs(candles[idx].timestamp);
+  const nextStart =
+    idx + 1 < candles.length ? toEpochMs(candles[idx + 1].timestamp) : barStart + medianStep;
+  const span = Math.max(1, nextStart - barStart);
+  const fraction = Math.max(0, Math.min(0.98, (targetMs - barStart) / span));
+  return {
+    index: idx,
+    fraction,
+    continuousIndex: idx + fraction
+  };
+}
+
+/**
+ * Collects all non-discarded recursive drilled child sub-wave scenarios under a root/parent scenario
+ * so ChartStudio can project and highlight the fractal sub-tree directly on higher-timeframe candles.
+ */
+export function collectDescendantSubwaves(params: {
+  rootScenario: WaveScenario;
+  subScenariosByKey?: Record<string, WaveScenario[]>;
+  fractalTreeNodes?: FractalNode[];
+  maxDepth?: number;
+}): ProjectedSubwaveSeries[] {
+  const { rootScenario, subScenariosByKey = {}, fractalTreeNodes = [], maxDepth = 4 } = params;
+  const out: ProjectedSubwaveSeries[] = [];
+  const visitedScenarioIds = new Set<string>([rootScenario.id]);
+
+  const matchedRootNode = fractalTreeNodes.find(n => n.scenarioId === rootScenario.id);
+  const rootScopeIds = ['ROOT', `node_${rootScenario.id}`, matchedRootNode?.id || ''].filter(Boolean);
+
+  const walk = (
+    parentSc: WaveScenario,
+    parentScopeIds: string[],
+    parentFractalNode: FractalNode | undefined,
+    depth: number
+  ) => {
+    if (depth > maxDepth || !parentSc.vertices || parentSc.vertices.length < 2) return;
+
+    for (let legIdx = 0; legIdx < parentSc.vertices.length - 1; legIdx++) {
+      const vStart = parentSc.vertices[legIdx];
+      const vEnd = parentSc.vertices[legIdx + 1];
+      const legLabel = `موج ${vStart.label}→${vEnd.label}`;
+      const role = inferWaveRole(vEnd.label, parentSc.patternType, legIdx, parentSc);
+
+      const matchedKeys = findMatchingDrillKeysForLeg(
+        subScenariosByKey,
+        parentScopeIds,
+        parentSc.id,
+        legIdx
+      );
+
+      const children: Array<{ sc: WaveScenario; key: string; fNode?: FractalNode }> = [];
+      for (const mKey of matchedKeys) {
+        const list = subScenariosByKey[mKey] || [];
+        for (const subSc of list) {
+          if (!subSc.isDiscarded && subSc.vertices.length >= 2 && !visitedScenarioIds.has(subSc.id)) {
+            children.push({ sc: subSc, key: mKey });
+          }
+        }
+      }
+
+      if (parentFractalNode && parentFractalNode.children.length > 0) {
+        for (const fn of parentFractalNode.children) {
+          const matchesLeg =
+            fn.legIndex !== undefined ? fn.legIndex === legIdx : fn.waveLabel === legLabel;
+          if (!matchesLeg) continue;
+          const already = children.find(c => c.sc.id === fn.scenarioId);
+          if (already) {
+            already.fNode = fn;
+          } else if (fn.vertices.length >= 2 && !visitedScenarioIds.has(fn.scenarioId)) {
+            const foundInMap =
+              fn.drillKey && subScenariosByKey[fn.drillKey]
+                ? subScenariosByKey[fn.drillKey].find(s => s.id === fn.scenarioId)
+                : undefined;
+            if (foundInMap) {
+              if (!foundInMap.isDiscarded) {
+                children.push({ sc: foundInMap, key: fn.drillKey || '', fNode: fn });
+              }
+            } else {
+              children.push({
+                sc: {
+                  ...parentSc,
+                  id: fn.scenarioId,
+                  name: fn.scenarioName,
+                  color: fn.color,
+                  timeframe: fn.timeframe,
+                  degree: fn.degree,
+                  patternType: fn.patternType,
+                  vertices: fn.vertices,
+                  validityScore: fn.validityScore,
+                  isDiscarded: false
+                },
+                key: fn.drillKey || `${parentSc.id}__leg${legIdx}`,
+                fNode: fn
+              });
+            }
+          }
+        }
+      }
+
+      for (const childEntry of children) {
+        const child = childEntry.sc;
+        if (visitedScenarioIds.has(child.id)) continue;
+        visitedScenarioIds.add(child.id);
+
+        out.push({
+          id: child.id,
+          parentScenarioId: parentSc.id,
+          parentLegIndex: legIdx,
+          timeframe: child.timeframe,
+          degree: child.degree,
+          patternType: child.patternType,
+          color: child.color || (role === 'MOTIVE' ? '#22d3ee' : '#fbbf24'),
+          direction: child.direction,
+          role,
+          depth,
+          validityScore: child.validityScore,
+          vertices: child.vertices.map(v => ({
+            ...v,
+            displayLabel: formatVertexLabelForDegree(v.label, child.degree)
+          }))
+        });
+
+        walk(
+          child,
+          [childEntry.key, childEntry.fNode?.id || ''].filter(Boolean),
+          childEntry.fNode,
+          depth + 1
+        );
+      }
+    }
+  };
+
+  walk(rootScenario, rootScopeIds, matchedRootNode, 1);
+  return out;
+}
+

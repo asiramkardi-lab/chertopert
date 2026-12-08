@@ -14,6 +14,7 @@ import {
   RulesEngine,
   ValidationSummary
 } from '../engine/rulesEngine';
+import { adaptVerticesForPatternTransition, getPatternLabelShort } from '../engine/patternDrawingTools';
 import { PatternEngines } from '../engine/patternEngines';
 import { AllPatternsEvaluationMatrix } from './AllPatternsEvaluationMatrix';
 import { UnifiedPatternDetectionSummary } from './UnifiedPatternDetectionSummary';
@@ -280,13 +281,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       const sorted = [...verts].sort((a, b) => a.candleIndex - b.candleIndex);
       for (let i = 1; i < sorted.length; i++) {
         if (sorted[i].candleIndex <= sorted[i - 1].candleIndex) {
-          const nextIdx = Math.min(candles.length - 1, sorted[i - 1].candleIndex + 3);
+          const nextIdx = Math.max(0, Math.min(candles.length - 1, sorted[i - 1].candleIndex + 3));
+          const candleRef = candles[nextIdx];
+          if (!candleRef) continue;
           const isBullLeg = scenario.direction === 'BULLISH' ? i % 2 === 1 : i % 2 === 0;
           sorted[i] = {
             ...sorted[i],
             candleIndex: nextIdx,
-            price: isBullLeg ? candles[nextIdx].high : candles[nextIdx].low,
-            timestamp: candles[nextIdx].timestamp
+            price: isBullLeg ? candleRef.high : candleRef.low,
+            timestamp: candleRef.timestamp
           };
         }
       }
@@ -337,17 +340,19 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       const expectUp = isBull ? brokenVertIdx % 2 === 1 : brokenVertIdx % 2 === 0;
       const minC = Math.max(0, prevV.candleIndex + 1);
       const maxC = nextV ? Math.min(candles.length - 1, nextV.candleIndex - 1) : candles.length - 1;
-      if (minC <= maxC) {
+      if (minC <= maxC && candles[minC]) {
         let bestIdx = minC;
         let bestP = expectUp ? candles[minC].high : candles[minC].low;
         for (let c = minC; c <= maxC; c++) {
-          const candP = expectUp ? candles[c].high : candles[c].low;
+          const curCandle = candles[c];
+          if (!curCandle) continue;
+          const candP = expectUp ? curCandle.high : curCandle.low;
           if ((expectUp && candP > bestP) || (!expectUp && candP < bestP)) {
             bestP = candP;
             bestIdx = c;
           }
         }
-        if ((expectUp && bestP > prevV.price) || (!expectUp && bestP < prevV.price)) {
+        if (((expectUp && bestP > prevV.price) || (!expectUp && bestP < prevV.price)) && candles[bestIdx]) {
           const repaired = verts.map((v, idx) =>
             idx === brokenVertIdx
               ? { ...v, candleIndex: bestIdx, price: bestP, timestamp: candles[bestIdx].timestamp }
@@ -468,7 +473,11 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       if (!hasPatternChange && !hasVertexChange) return;
       seenIds.add(fix.id);
       const nextPattern = fix.targetPattern || scenario.patternType;
-      const nextVerts = fix.updatedVertices || verts;
+      const nextVerts =
+        fix.updatedVertices ||
+        (nextPattern !== scenario.patternType
+          ? adaptVerticesForPatternTransition(verts, scenario.patternType, nextPattern, parentRole)
+          : verts);
       const sim = RulesEngine.validateStructure(
         nextPattern,
         nextVerts,
@@ -617,9 +626,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   const handleApplyPatternChoice = (pattern: PatternFamily) => {
     if (scenario.isLocked || !onApplyPattern) return;
     onApplyPattern(pattern);
+    const adaptedVerts = adaptVerticesForPatternTransition(
+      scenario.vertices,
+      scenario.patternType,
+      pattern,
+      parentRole
+    );
     const updated = RulesEngine.validateStructure(
       pattern,
-      scenario.vertices,
+      adaptedVerts,
       scenario.direction,
       parentRole,
       parentWaveLabel,
@@ -627,7 +642,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     );
     onValidationComplete?.(updated);
     onHighlightLeg?.(null);
-    setAppliedFlash(PATTERN_LABELS_FA[pattern].split('(')[0].trim());
+    setAppliedFlash(getPatternLabelShort(pattern));
     setAuditTick(t => t + 1);
   };
 
@@ -640,7 +655,11 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       onApplyVertices(action.updatedVertices);
     }
     const nextPattern = action.targetPattern || scenario.patternType;
-    const nextVerts = action.updatedVertices || scenario.vertices;
+    const nextVerts =
+      action.updatedVertices ||
+      (nextPattern !== scenario.patternType
+        ? adaptVerticesForPatternTransition(scenario.vertices, scenario.patternType, nextPattern, parentRole)
+        : scenario.vertices);
     const updatedSummary = RulesEngine.validateStructure(
       nextPattern,
       nextVerts,

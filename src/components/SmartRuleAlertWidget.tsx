@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { Candle, PatternFamily, WaveRole, WaveScenario } from '../types/elliott';
 import { PATTERN_LABELS_FA } from '../engine/rulesEngine';
+import { getPatternLabelShort } from '../engine/patternDrawingTools';
 import { SmartRuleAlertEngine } from '../engine/smartRuleAlertEngine';
 import {
   AlertTriangle,
@@ -136,12 +137,13 @@ export const SmartRuleAlertWidget: React.FC<SmartRuleAlertWidgetProps> = ({
       {report.suggestedPattern && onApplyPattern && report.suggestedPattern !== scenario.patternType && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-950/80 border border-indigo-500/35 rounded-lg px-2.5 py-1.5">
           <span className="text-[11px] text-indigo-200 min-w-0">
-            الگوی جایگزین مجاز: <strong>{PATTERN_LABELS_FA[report.suggestedPattern]}</strong>
+            الگوی جایگزین مجاز: <strong>{getPatternLabelShort(report.suggestedPattern)}</strong>
           </span>
           <button
             type="button"
-            onClick={() => onApplyPattern(report.suggestedPattern!)}
-            className="flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-[10.5px] font-semibold whitespace-nowrap shrink-0 transition-colors"
+            disabled={scenario.isLocked}
+            onClick={() => !scenario.isLocked && onApplyPattern(report.suggestedPattern!)}
+            className="flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[10.5px] font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
             <Sparkles className="w-3 h-3" />
             <span>اعمال اصلاح</span>

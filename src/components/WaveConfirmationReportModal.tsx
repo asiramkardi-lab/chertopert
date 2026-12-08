@@ -18,6 +18,7 @@ import {
   WaveConfirmationBullet,
   WaveConfirmationReport
 } from '../engine/rulesEngine';
+import { getPatternLabelShort } from '../engine/patternDrawingTools';
 import {
   AlertTriangle,
   Check,
@@ -430,12 +431,15 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
                 onApplyPattern && (
                   <button
                     type="button"
+                    disabled={viewedScenario.isLocked}
                     data-testid="confirmation-apply-suggested-pattern-btn"
-                    onClick={() => onApplyPattern(report.suggestedPattern!, viewedScenario.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                    onClick={() =>
+                      !viewedScenario.isLocked && onApplyPattern(report.suggestedPattern!, viewedScenario.id)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                   >
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>تغییر به {PATTERN_LABELS_FA[report.suggestedPattern]}</span>
+                    <span>تغییر به {getPatternLabelShort(report.suggestedPattern)}</span>
                   </button>
                 )}
             </div>

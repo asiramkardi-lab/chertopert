@@ -57,6 +57,8 @@ export interface TradingViewCanvasBridge {
   fitContent: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
+  getVisibleLogicalRange: () => { from: number; to: number } | null;
+  setVisibleLogicalRange: (from: number, to: number) => void;
   resetAutoScale: () => void;
   takeScreenshot: () => HTMLCanvasElement | null;
 }
@@ -917,6 +919,19 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             from: center - nextSpan / 2,
             to: center + nextSpan / 2
           });
+          scheduleViewportSync();
+        },
+        getVisibleLogicalRange: () => {
+          const chart = chartRef.current;
+          if (!chart) return null;
+          const lr = chart.timeScale().getVisibleLogicalRange();
+          return lr ? { from: Number(lr.from), to: Number(lr.to) } : null;
+        },
+        setVisibleLogicalRange: (from: number, to: number) => {
+          const chart = chartRef.current;
+          if (!chart || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) return;
+          chart.priceScale('right').applyOptions({ autoScale: true });
+          chart.timeScale().setVisibleLogicalRange({ from, to });
           scheduleViewportSync();
         },
         resetAutoScale: () => {

@@ -8,7 +8,7 @@ export default defineConfig({
     }
   },
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
     exclude: ['tests/cardinalRules.test.ts'],
     environment: 'node'
   }

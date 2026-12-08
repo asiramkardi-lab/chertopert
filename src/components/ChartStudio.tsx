@@ -7,6 +7,7 @@
  */
 
 import React, { useState, useRef, useMemo, useEffect, useLayoutEffect, useCallback } from 'react';
+import gsap from 'gsap';
 import { scaleLinear, scaleLog } from 'd3-scale';
 import {
   Candle,
@@ -18,10 +19,17 @@ import {
   RuleValidationItem,
   ScenarioChartOverlayFlags,
   DEFAULT_SCENARIO_OVERLAY_FLAGS,
+  TreeHoverHighlight,
+  FractalNode,
   WaveDirection
 } from '../types/elliott';
 import { DEGREE_CONFIGS, FractalEngine, calculateProjection } from '../engine/fractalEngine';
 import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary, inferWaveRole } from '../engine/rulesEngine';
+import {
+  collectDescendantSubwaves,
+  getFractionalCandleIndex,
+  resolveCandlesForTimestampSpan
+} from '../engine/fractalTreeBuilder';
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
 import { TrendStrengthIndicator, TrendSignalLevel } from '../engine/trendStrengthIndicator';
 import { guardManualVertexEdit } from '../engine/waveToleranceLayer';
@@ -65,6 +73,7 @@ import {
   convertDrawingToScenarioVertices,
   getLabelSequenceForPattern,
   getNextVertexLabel,
+  getPatternLabelShort,
   getPatternToolMeta,
   getScratchTemplateForPattern,
   isPatternDrawingTool,
@@ -157,6 +166,12 @@ interface ChartStudioProps {
   onResetScenarioOverlays?: (scenarioId?: string) => void;
   hideZoneControls?: boolean;
   highlightedLegIndex?: number | null;
+  hoveredTreeHighlight?: TreeHoverHighlight | null;
+  selectedTreeHighlight?: TreeHoverHighlight | null;
+  onClearSelectedTreeHighlight?: () => void;
+  subScenariosByKey?: Record<string, WaveScenario[]>;
+  candlesByTf?: Record<string, Candle[]>;
+  fractalTreeNodes?: FractalNode[];
   onDirectionChange?: (dir: WaveDirection) => void;
   onCreateCustomScenarioWithPattern?: (
     pattern: PatternFamily,
@@ -205,6 +220,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   onResetScenarioOverlays,
   hideZoneControls = false,
   highlightedLegIndex = null,
+  hoveredTreeHighlight = null,
+  selectedTreeHighlight = null,
+  onClearSelectedTreeHighlight,
+  subScenariosByKey,
+  candlesByTf,
+  fractalTreeNodes,
   onDirectionChange,
   onCreateCustomScenarioWithPattern
 }) => {
@@ -217,6 +238,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
   const dragMovedRef = useRef<boolean>(false);
   const frozenBoundsRef = useRef<{ minPrice: number; priceRange: number } | null>(null);
+  const viewportTweenRef = useRef<gsap.core.Tween | null>(null);
+  const fractalHighlightGroupRef = useRef<SVGGElement>(null);
+  const pathTracerStrokeRef = useRef<SVGPolylineElement>(null);
+  const pathTracerOrbRef = useRef<SVGCircleElement>(null);
+  const lastFocusedNonceRef = useRef<string>('');
   const [chartEngineMode, setChartEngineMode] = useState<'LIGHTWEIGHT_PRO' | 'TRADINGVIEW_LIVE'>('LIGHTWEIGHT_PRO');
   const [tvEngineAvailable, setTvEngineAvailable] = useState<boolean>(false);
   const [tvSyncTick, setTvSyncTick] = useState<number>(0);
@@ -348,13 +374,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const effectiveShowTargets = !hideZoneControls && activeOverlayFlags.targets;
   const effectiveShowExpectedPath = !hideZoneControls && activeOverlayFlags.expectedPath;
   const effectiveShowPatternGuides = !hideZoneControls && activeOverlayFlags.patternGuides;
+  const effectiveShowSubWaves = !hideZoneControls && Boolean(activeOverlayFlags.subwaves);
   const hasAnyActiveOverlayLayer =
     effectiveShowPRZ ||
     effectiveShowTMV ||
     effectiveShowFibLayers ||
     effectiveShowTargets ||
     effectiveShowExpectedPath ||
-    effectiveShowPatternGuides;
+    effectiveShowPatternGuides ||
+    effectiveShowSubWaves;
 
   const toggleOverlayLayer = (layer: keyof ScenarioChartOverlayFlags) => {
     if (onToggleScenarioOverlay) {
@@ -387,7 +415,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       return;
     }
     if (onToggleScenarioOverlay) {
-      (['prz', 'tmv', 'fibLayers', 'targets', 'expectedPath', 'patternGuides'] as const).forEach(k => {
+      (['prz', 'tmv', 'fibLayers', 'targets', 'expectedPath', 'patternGuides', 'subwaves'] as const).forEach(k => {
         if (activeOverlayFlags[k]) onToggleScenarioOverlay(k, activeScenario.id);
       });
       return;
@@ -494,6 +522,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
   // Reset open states & zoom viewport when timeframe or symbol changes
   useEffect(() => {
+    viewportTweenRef.current?.kill();
+    lastFocusedNonceRef.current = '';
     setDiagnosticOpenById({});
     setDiagnosticSummaryById({});
     setValidatorOpenById({});
@@ -544,6 +574,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         setShowMobileDrawDock(false);
         setEditingNoteDraft(null);
         setValidatorHighlightLeg(null);
+        onClearSelectedTreeHighlight?.();
         setDiagnosticOpenById(prev =>
           prev[activeScenario.id] ? { ...prev, [activeScenario.id]: false } : prev
         );
@@ -583,8 +614,6 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     drawColor,
     selectedDrawingId,
     interactionMode,
-    activeScenario.vertices,
-    activeScenario.isLocked,
     onUpdateVertices
   ]);
 
@@ -795,7 +824,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     parentRole,
     parentWaveLabel,
     interactionMode,
-    draggingVertexIndex
+    draggingVertexIndex,
+    candles
   ]);
 
   const handleRevertToLastValidState = () => {
@@ -1225,6 +1255,222 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     },
     [tvEngineAvailable, yScale, scaleMode, minPrice, maxPrice, percentBaseline, tvSyncTick]
   );
+
+  const getTimestampX = useCallback(
+    (timestamp: number) => {
+      if (candles.length === 0) return padding.left;
+      if (candles.length === 1) return getX(0);
+      const { index, fraction } = getFractionalCandleIndex(candles, timestamp);
+      const x0 = getX(index);
+      const nextIdx = Math.min(candles.length - 1, index + 1);
+      if (nextIdx === index) return x0;
+      const x1 = getX(nextIdx);
+      return x0 + (x1 - x0) * fraction;
+    },
+    [candles, getX, padding.left]
+  );
+
+  const projectedSubwaves = useMemo(() => {
+    return collectDescendantSubwaves({
+      rootScenario: activeScenario,
+      subScenariosByKey,
+      fractalTreeNodes
+    });
+  }, [activeScenario, subScenariosByKey, fractalTreeNodes]);
+
+  const effectiveTreeHighlight = hoveredTreeHighlight || selectedTreeHighlight || null;
+  const isTreeHighlightSelectionActive = Boolean(
+    selectedTreeHighlight &&
+      (!hoveredTreeHighlight || hoveredTreeHighlight.nodeId === selectedTreeHighlight.nodeId)
+  );
+
+  const treeHighlightMatch = useMemo(() => {
+    if (!effectiveTreeHighlight || candles.length === 0) return null;
+    return resolveCandlesForTimestampSpan(
+      candles,
+      effectiveTreeHighlight.startTimestamp,
+      effectiveTreeHighlight.endTimestamp
+    );
+  }, [effectiveTreeHighlight, candles]);
+
+  // Smooth GSAP center & zoom transition when selecting a wave leg / sub-wave from the Tree view
+  useEffect(() => {
+    if (typeof window === 'undefined' || !selectedTreeHighlight || candles.length < 3) {
+      return;
+    }
+    const focusKey = `${selectedTreeHighlight.nodeId}::${selectedTreeHighlight.focusNonce ?? 0}::${assetSymbol}::${timeframe}`;
+    if (lastFocusedNonceRef.current === focusKey) return;
+    lastFocusedNonceRef.current = focusKey;
+
+    const match = resolveCandlesForTimestampSpan(
+      candles,
+      selectedTreeHighlight.startTimestamp,
+      selectedTreeHighlight.endTimestamp
+    );
+    if (!match) return;
+
+    const spanBars = Math.max(1, match.endIndex - match.startIndex + 1);
+    const minVisibleSpan = Math.min(candles.length, 10);
+    const desiredTotal = Math.max(minVisibleSpan, Math.round(spanBars * 2.15));
+    const pad = Math.max(3, Math.round((desiredTotal - spanBars) / 2));
+
+    const targetStart = Math.max(0, match.startIndex - pad);
+    const targetEnd = Math.min(candles.length - 1, match.endIndex + pad);
+    const rightMargin =
+      match.endIndex >= candles.length - 3 ? Math.min(6, Math.max(2, Math.round(pad * 0.45))) : 0.6;
+    const tvFrom = Math.max(-0.6, targetStart - 0.5);
+    const tvTo = Math.max(tvFrom + minVisibleSpan, match.endIndex + pad + rightMargin);
+
+    const prefersReduced = Boolean(
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+
+    viewportTweenRef.current?.kill();
+
+    if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
+      const bridge = tvBridgeRef.current;
+      const curr = bridge.getVisibleLogicalRange();
+      if (prefersReduced || !curr) {
+        bridge.setVisibleLogicalRange(tvFrom, tvTo);
+      } else {
+        const proxy = { from: curr.from, to: curr.to };
+        viewportTweenRef.current = gsap.to(proxy, {
+          from: tvFrom,
+          to: tvTo,
+          duration: 0.78,
+          ease: 'power3.out',
+          onUpdate: () => {
+            tvBridgeRef.current?.setVisibleLogicalRange(proxy.from, proxy.to);
+          }
+        });
+      }
+      return;
+    }
+
+    const svgStart = Math.max(0, Math.min(candles.length - 2, targetStart));
+    const svgEnd = Math.max(svgStart + 1, Math.min(candles.length - 1, targetEnd));
+    if (prefersReduced) {
+      setViewRange({ start: svgStart, end: svgEnd });
+    } else {
+      const startCur = viewRange ? viewRange.start : 0;
+      const endCur = viewRange ? viewRange.end : Math.max(1, candles.length - 1);
+      const proxy = { start: startCur, end: endCur };
+      viewportTweenRef.current = gsap.to(proxy, {
+        start: svgStart,
+        end: svgEnd,
+        duration: 0.75,
+        ease: 'power3.out',
+        onUpdate: () => {
+          const s = Math.max(0, Math.min(candles.length - 2, Math.round(proxy.start)));
+          const e = Math.max(s + 1, Math.min(candles.length - 1, Math.round(proxy.end)));
+          setViewRange({ start: s, end: e });
+        }
+      });
+    }
+
+    return () => {
+      viewportTweenRef.current?.kill();
+    };
+  }, [selectedTreeHighlight, candles, tvEngineAvailable, assetSymbol, timeframe]);
+
+  // GSAP glowing path-tracer sweep + ambient candle glow animation for Tree hover & selected leg
+  useEffect(() => {
+    if (typeof window === 'undefined' || !effectiveTreeHighlight || !treeHighlightMatch) return;
+    const container = fractalHighlightGroupRef.current;
+    if (!container) return;
+
+    const prefersReduced = Boolean(
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+    if (prefersReduced) return;
+
+    const ctx = gsap.context(() => {
+      const ambientCandles = container.querySelectorAll('.fractal-ambient-candle');
+      if (ambientCandles.length > 0) {
+        gsap.fromTo(
+          ambientCandles,
+          { opacity: isTreeHighlightSelectionActive ? 0.48 : 0.34 },
+          {
+            opacity: isTreeHighlightSelectionActive ? 0.98 : 0.86,
+            duration: isTreeHighlightSelectionActive ? 1.25 : 1.05,
+            repeat: -1,
+            yoyo: true,
+            ease: 'sine.inOut',
+            stagger: { amount: 0.28, from: 'start' }
+          }
+        );
+      }
+
+      const ambientBand = container.querySelectorAll('.fractal-ambient-band');
+      if (ambientBand.length > 0) {
+        gsap.fromTo(
+          ambientBand,
+          { opacity: 0.56 },
+          {
+            opacity: 1,
+            duration: 1.4,
+            repeat: -1,
+            yoyo: true,
+            ease: 'sine.inOut'
+          }
+        );
+      }
+
+      const strokeEl = pathTracerStrokeRef.current;
+      const orbEl = pathTracerOrbRef.current;
+      if (strokeEl && typeof strokeEl.getTotalLength === 'function') {
+        const initLen = Math.max(1, strokeEl.getTotalLength() || 120);
+        strokeEl.style.strokeDasharray = `${initLen}`;
+        gsap.fromTo(
+          strokeEl,
+          { strokeDashoffset: initLen },
+          {
+            strokeDashoffset: 0,
+            duration: 0.62,
+            ease: 'power2.out',
+            onUpdate: () => {
+              const liveLen = strokeEl.getTotalLength?.() || initLen;
+              strokeEl.style.strokeDasharray = `${liveLen}`;
+            }
+          }
+        );
+
+        if (orbEl && typeof strokeEl.getPointAtLength === 'function') {
+          const tracerRunner = { t: 0 };
+          gsap.to(tracerRunner, {
+            t: 1,
+            duration: 1.45,
+            repeat: -1,
+            ease: 'power1.inOut',
+            onUpdate: () => {
+              try {
+                const liveLen = strokeEl.getTotalLength();
+                if (liveLen > 0) {
+                  const pt = strokeEl.getPointAtLength(tracerRunner.t * liveLen);
+                  orbEl.setAttribute('cx', pt.x.toFixed(1));
+                  orbEl.setAttribute('cy', pt.y.toFixed(1));
+                  orbEl.setAttribute('opacity', '0.96');
+                }
+              } catch {
+                // ignore detached SVG frame
+              }
+            }
+          });
+        }
+      }
+    }, fractalHighlightGroupRef);
+
+    return () => {
+      ctx.revert();
+    };
+  }, [
+    effectiveTreeHighlight?.nodeId,
+    effectiveTreeHighlight?.kind,
+    effectiveTreeHighlight?.focusNonce,
+    isTreeHighlightSelectionActive,
+    treeHighlightMatch?.startIndex,
+    treeHighlightMatch?.endIndex
+  ]);
 
   const getIndexAndPriceFromCoords = (mouseX: number, mouseY: number, forceLowSnap = false) => {
     let candleIndex = 0;
@@ -2813,7 +3059,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     {activeScenario.name}
                   </span>
                   <span className="hidden md:inline text-[10.5px] text-slate-400 whitespace-nowrap">
-                    · {PATTERN_LABELS_FA[activeScenario.patternType]?.split('(')[0].trim()}
+                    · {getPatternLabelShort(activeScenario.patternType)}
                   </span>
                 </div>
               </>
@@ -3024,6 +3270,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             effectiveShowTargets={effectiveShowTargets}
             effectiveShowExpectedPath={effectiveShowExpectedPath}
             effectiveShowPatternGuides={effectiveShowPatternGuides}
+            effectiveShowSubWaves={effectiveShowSubWaves}
+            subWavesCount={projectedSubwaves.length}
             hasAnyActiveOverlayLayer={hasAnyActiveOverlayLayer}
             onToggleOverlayLayer={toggleOverlayLayer}
             onResetAllOverlays={resetAllOverlaysForActiveScenario}
@@ -3262,7 +3510,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
       {/* Main Chart Body: TradingView Live Widget OR Interactive TradingView Canvas + 15-Tool Dock */}
       {chartEngineMode === 'TRADINGVIEW_LIVE' ? (
-        <div className="flex-1 flex min-h-[220px] sm:min-h-[320px] lg:min-h-[400px] relative overflow-hidden">
+        <div className="flex-1 flex min-h-0 relative overflow-hidden">
           <TradingViewAdvancedWidget
             assetSymbol={assetSymbol}
             timeframe={timeframe}
@@ -3270,7 +3518,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           />
         </div>
       ) : (
-      <div className="flex-1 min-h-0 flex min-h-[200px] sm:min-h-[240px] relative overflow-hidden">
+      <div className="flex-1 flex min-h-0 relative overflow-hidden">
         {/* Left-Edge Categorized TradingView Drawing & Patterns Dock */}
         <ChartDrawingDock
           drawingTool={drawingTool}
@@ -3397,7 +3645,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           onTouchStart={handleCanvasTouchStart}
           onTouchMove={handleCanvasTouchMove}
           onClick={handleSvgClick}
-          className={`flex-1 w-full h-full min-h-[220px] sm:min-h-[300px] relative overflow-hidden ${
+          className={`flex-1 w-full h-full min-h-0 relative overflow-hidden ${
             draggingTmvEdge ||
             isPanning ||
             draggingVertexIndex !== null ||
@@ -3541,6 +3789,27 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 <feMergeNode in="SourceGraphic" />
               </feMerge>
             </filter>
+            <filter id="fractal-tracer-glow" x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="tracerInner" />
+              <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="tracerOuter" />
+              <feMerge>
+                <feMergeNode in="tracerOuter" />
+                <feMergeNode in="tracerInner" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id="fractal-ambient-candle-aura" x="-45%" y="-30%" width="190%" height="160%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="5.5" result="candleAura" />
+              <feMerge>
+                <feMergeNode in="candleAura" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <linearGradient id="fractalSpotlightColumnGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.03" />
+              <stop offset="50%" stopColor="#22d3ee" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.03" />
+            </linearGradient>
           </defs>
 
           {/* Parent Wave Time-Window Shade (in Step 3 Drill-Down) */}
@@ -5649,6 +5918,369 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             </g>
           )}
 
+          {/* Projected Recursive Sub-Waves Layer (Toggled via "نمایش زیر امواج") */}
+          {effectiveShowSubWaves && projectedSubwaves.length > 0 && (
+            <g clipPath="url(#chartPlotClip)" pointerEvents="none" data-testid="chart-projected-subwaves-layer">
+              {projectedSubwaves.map(sub => {
+                const pts = sub.vertices
+                  .filter(v => Number.isFinite(v.price) && v.price > 0)
+                  .map((v, idx) => ({
+                    x: Number.isFinite(v.timestamp) && v.timestamp > 0 ? getTimestampX(v.timestamp) : getX(v.candleIndex),
+                    y: getY(v.price),
+                    label: v.displayLabel,
+                    idx
+                  }));
+                if (pts.length < 2) return null;
+                const polyPts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+                const isHoveredSub = Boolean(
+                  hoveredTreeHighlight &&
+                    (hoveredTreeHighlight.scenarioId === sub.id ||
+                      (hoveredTreeHighlight.parentScenarioId === sub.parentScenarioId &&
+                        hoveredTreeHighlight.legIndex === sub.parentLegIndex))
+                );
+                const strokeOpacity = isHoveredSub ? 0.98 : sub.depth === 1 ? 0.86 : 0.68;
+                return (
+                  <g key={`proj-sub-${sub.id}`}>
+                    <polyline
+                      points={polyPts}
+                      fill="none"
+                      stroke={sub.color}
+                      strokeWidth={isHoveredSub ? 7 : 4.2}
+                      strokeOpacity={isHoveredSub ? 0.28 : 0.14}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      filter="url(#elliott-wave-glow)"
+                    />
+                    <polyline
+                      points={polyPts}
+                      fill="none"
+                      stroke={sub.color}
+                      strokeWidth={isHoveredSub ? 2.6 : 1.75}
+                      strokeOpacity={strokeOpacity}
+                      strokeDasharray={sub.depth > 1 ? '4 2.5' : undefined}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {pts.map((p, vIdx) => {
+                      const prevP = vIdx > 0 ? pts[vIdx - 1] : null;
+                      const nextP = vIdx < pts.length - 1 ? pts[vIdx + 1] : null;
+                      const isLocalPeak =
+                        (prevP && p.y <= prevP.y && (!nextP || p.y <= nextP.y)) ||
+                        (nextP && !prevP && p.y < nextP.y);
+                      const labelOffsetY = isLocalPeak ? -12 : 13;
+                      const ly = Math.max(padding.top + 10, Math.min(height - bottomReserved - 10, p.y + labelOffsetY));
+                      const lx = Math.max(padding.left + 12, Math.min(width - padding.right - 12, p.x));
+                      return (
+                        <g key={`proj-sub-${sub.id}-v-${vIdx}`}>
+                          <circle
+                            cx={p.x}
+                            cy={p.y}
+                            r={isHoveredSub ? 3.8 : 2.8}
+                            fill="#040814"
+                            stroke={sub.color}
+                            strokeWidth={isHoveredSub ? 1.8 : 1.35}
+                          />
+                          <g transform={`translate(${lx}, ${ly})`}>
+                            <rect
+                              x="-10"
+                              y="-6.5"
+                              width="20"
+                              height="13"
+                              rx="3"
+                              fill="#060c1a"
+                              fillOpacity="0.92"
+                              stroke={sub.color}
+                              strokeOpacity={isHoveredSub ? 0.9 : 0.6}
+                              strokeWidth="0.9"
+                            />
+                            <text
+                              x="0"
+                              y="2.5"
+                              textAnchor="middle"
+                              fill="#f8fafc"
+                              fontSize="7.8"
+                              fontWeight="800"
+                              fontFamily="JetBrains Mono, monospace"
+                            >
+                              {p.label}
+                            </text>
+                          </g>
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* Cross-Timeframe Fractal Highlight + Path-Tracer + Ambient Candle Glow */}
+          {effectiveTreeHighlight && treeHighlightMatch && (() => {
+            const accent = effectiveTreeHighlight.color || '#22d3ee';
+            const plotH = Math.max(20, height - padding.top - bottomReserved);
+            const approxSlotW =
+              visSpan > 0 ? (width - padding.left - padding.right) / Math.max(1, visSpan) : 12;
+            const liveSlotW =
+              treeHighlightMatch.startIndex + 1 < candles.length
+                ? Math.max(4, Math.abs(getX(treeHighlightMatch.startIndex + 1) - getX(treeHighlightMatch.startIndex)))
+                : approxSlotW;
+            const candleBoxW = Math.max(6, Math.min(30, liveSlotW * 0.82));
+            const halfSlot = Math.max(5, liveSlotW * 0.54);
+
+            const xStartBand = getX(treeHighlightMatch.startIndex) - halfSlot;
+            const xEndBand = getX(treeHighlightMatch.endIndex) + halfSlot;
+            const bandX = Math.min(xStartBand, xEndBand);
+            const bandW = Math.max(14, Math.abs(xEndBand - xStartBand));
+
+            const hasValidPriceRange =
+              treeHighlightMatch.maxPrice > 0 && treeHighlightMatch.minPrice > 0;
+            const topRailY = hasValidPriceRange
+              ? Math.max(padding.top + 4, getY(treeHighlightMatch.maxPrice) - 6)
+              : padding.top + 4;
+            const botRailY = hasValidPriceRange
+              ? Math.min(height - bottomReserved - 4, getY(treeHighlightMatch.minPrice) + 6)
+              : height - bottomReserved - 4;
+
+            const startWaveX =
+              effectiveTreeHighlight.startTimestamp > 0
+                ? getTimestampX(effectiveTreeHighlight.startTimestamp)
+                : getX(treeHighlightMatch.startIndex);
+            const endWaveX =
+              effectiveTreeHighlight.endTimestamp > 0
+                ? getTimestampX(effectiveTreeHighlight.endTimestamp)
+                : getX(treeHighlightMatch.endIndex);
+
+            const tracerVertices: Array<{ x: number; y: number }> =
+              effectiveTreeHighlight.vertices && effectiveTreeHighlight.vertices.length >= 2
+                ? effectiveTreeHighlight.vertices
+                    .filter(v => Number.isFinite(v.price) && v.price > 0)
+                    .map(v => ({
+                      x:
+                        Number.isFinite(v.timestamp) && v.timestamp > 0
+                          ? getTimestampX(v.timestamp)
+                          : getX(v.candleIndex),
+                      y: getY(v.price)
+                    }))
+                : effectiveTreeHighlight.startPrice &&
+                  effectiveTreeHighlight.endPrice &&
+                  effectiveTreeHighlight.startPrice > 0 &&
+                  effectiveTreeHighlight.endPrice > 0
+                ? [
+                    { x: startWaveX, y: getY(effectiveTreeHighlight.startPrice) },
+                    { x: endWaveX, y: getY(effectiveTreeHighlight.endPrice) }
+                  ]
+                : [];
+            const tracerPolylineStr = tracerVertices
+              .map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+              .join(' ');
+
+            const labelMain = `${effectiveTreeHighlight.label} · ${effectiveTreeHighlight.timeframe}`;
+            const labelCount = treeHighlightMatch.isSubCandleContained
+              ? 'درون‌کندلی (۱ کندل)'
+              : `${treeHighlightMatch.matchedCount} کندل تایم جاری`;
+            const priceSpanTxt = hasValidPriceRange
+              ? `${formatScalePrice(treeHighlightMatch.minPrice, scaleMode, percentBaseline)} – ${formatScalePrice(treeHighlightMatch.maxPrice, scaleMode, percentBaseline)}`
+              : '';
+            const prefixState = isTreeHighlightSelectionActive ? 'تمرکز موج · ' : '';
+            const fullHudTxt = priceSpanTxt
+              ? `${prefixState}${labelMain} · ${labelCount} · ${priceSpanTxt}`
+              : `${prefixState}${labelMain} · ${labelCount}`;
+            const hudW = Math.min(370, Math.max(186, fullHudTxt.length * 5.8 + 28));
+            const hudCenterX = bandX + bandW / 2;
+            const hudX = Math.max(
+              padding.left + 6,
+              Math.min(width - padding.right - hudW - 6, hudCenterX - hudW / 2)
+            );
+            const hudY = padding.top + 8;
+
+            return (
+              <g
+                ref={fractalHighlightGroupRef}
+                pointerEvents="none"
+                data-testid="cross-tf-hover-candle-highlight"
+                data-selected-leg={isTreeHighlightSelectionActive ? 'true' : 'false'}
+              >
+                <g clipPath="url(#chartPlotClip)">
+                  {/* Luminous higher-TF column backdrop covering the hovered/selected wave span */}
+                  <rect
+                    x={bandX}
+                    y={padding.top}
+                    width={bandW}
+                    height={plotH}
+                    fill={isTreeHighlightSelectionActive ? 'url(#fractalSpotlightColumnGrad)' : accent}
+                    fillOpacity={isTreeHighlightSelectionActive ? 0.9 : 0.12}
+                    stroke={accent}
+                    strokeOpacity={isTreeHighlightSelectionActive ? 0.72 : 0.56}
+                    strokeWidth={isTreeHighlightSelectionActive ? 1.5 : 1.2}
+                    className="fractal-ambient-band"
+                  />
+
+                  {/* Crisp High-Low Price Envelope Bracket Box around matched candles */}
+                  {hasValidPriceRange && (
+                    <rect
+                      x={bandX}
+                      y={Math.min(topRailY, botRailY)}
+                      width={bandW}
+                      height={Math.max(12, Math.abs(botRailY - topRailY))}
+                      rx="4"
+                      fill={accent}
+                      fillOpacity={isTreeHighlightSelectionActive ? 0.14 : 0.1}
+                      stroke={accent}
+                      strokeOpacity={isTreeHighlightSelectionActive ? 0.92 : 0.78}
+                      strokeWidth={isTreeHighlightSelectionActive ? 1.6 : 1.3}
+                      strokeDasharray={isTreeHighlightSelectionActive ? '6 3' : '4 2.5'}
+                      className="fractal-ambient-band"
+                    />
+                  )}
+
+                  {/* Per-Candle Illuminated Wick-to-Wick Ambient Glow Frames */}
+                  {treeHighlightMatch.indices.slice(0, 120).map(cIdx => {
+                    if (cIdx < visStart - 1 || cIdx > visEnd + 1) return null;
+                    const cBar = displayCandles[cIdx] || candles[cIdx];
+                    if (!cBar) return null;
+                    const cx = getX(cIdx);
+                    const cHiY = getY(cBar.high);
+                    const cLoY = getY(cBar.low);
+                    const frameTop = Math.min(cHiY, cLoY) - 4;
+                    const frameH = Math.max(12, Math.abs(cLoY - cHiY) + 8);
+                    return (
+                      <g key={`ctf-bar-${cIdx}`}>
+                        <rect
+                          x={cx - candleBoxW / 2 - 2}
+                          y={frameTop - 2}
+                          width={candleBoxW + 4}
+                          height={frameH + 4}
+                          rx="4"
+                          fill={accent}
+                          fillOpacity={isTreeHighlightSelectionActive ? 0.24 : 0.16}
+                          filter="url(#fractal-ambient-candle-aura)"
+                          className="fractal-ambient-candle"
+                        />
+                        <rect
+                          x={cx - candleBoxW / 2}
+                          y={frameTop}
+                          width={candleBoxW}
+                          height={frameH}
+                          rx="2.5"
+                          fill={accent}
+                          fillOpacity={isTreeHighlightSelectionActive ? 0.26 : 0.21}
+                          stroke={accent}
+                          strokeOpacity={isTreeHighlightSelectionActive ? 0.98 : 0.92}
+                          strokeWidth={isTreeHighlightSelectionActive ? 1.65 : 1.35}
+                          filter="url(#zone-hover-glow)"
+                        />
+                        <circle cx={cx} cy={frameTop} r="1.9" fill="#ffffff" fillOpacity="0.94" />
+                        <circle cx={cx} cy={frameTop + frameH} r="1.9" fill="#ffffff" fillOpacity="0.94" />
+                      </g>
+                    );
+                  })}
+
+                  {/* Glowing Path-Tracer Effect Tracing Exact Wave / Sub-Wave Geometry */}
+                  {tracerVertices.length >= 2 && (
+                    <g data-testid="fractal-path-tracer">
+                      <polyline
+                        points={tracerPolylineStr}
+                        fill="none"
+                        stroke={accent}
+                        strokeWidth={isTreeHighlightSelectionActive ? 8.5 : 7}
+                        strokeOpacity="0.38"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        filter="url(#fractal-tracer-glow)"
+                      />
+                      <polyline
+                        ref={pathTracerStrokeRef}
+                        points={tracerPolylineStr}
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth={isTreeHighlightSelectionActive ? 2.4 : 2}
+                        strokeOpacity="0.96"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <circle
+                        ref={pathTracerOrbRef}
+                        cx={tracerVertices[0].x}
+                        cy={tracerVertices[0].y}
+                        r={isTreeHighlightSelectionActive ? 4.8 : 4.2}
+                        fill="#ffffff"
+                        stroke={accent}
+                        strokeWidth="2.2"
+                        opacity="0.95"
+                        filter="url(#fractal-tracer-glow)"
+                      />
+                      {tracerVertices.map((p, idx) => (
+                        <circle
+                          key={`ctf-pt-${idx}`}
+                          cx={p.x}
+                          cy={p.y}
+                          r={idx === 0 || idx === tracerVertices.length - 1 ? 4.1 : 3.2}
+                          fill={accent}
+                          stroke="#ffffff"
+                          strokeWidth="1.5"
+                        />
+                      ))}
+                    </g>
+                  )}
+
+                  {/* Also brighten any drilled sub-waves attached to the hovered/selected node */}
+                  {effectiveTreeHighlight.drilledChildren &&
+                    effectiveTreeHighlight.drilledChildren.length > 0 &&
+                    effectiveTreeHighlight.drilledChildren.map(dc => {
+                      const dPts = dc.vertices
+                        .filter(v => Number.isFinite(v.price) && v.price > 0)
+                        .map(
+                          v =>
+                            `${(Number.isFinite(v.timestamp) && v.timestamp > 0 ? getTimestampX(v.timestamp) : getX(v.candleIndex)).toFixed(1)},${getY(v.price).toFixed(1)}`
+                        );
+                      if (dPts.length < 2) return null;
+                      return (
+                        <polyline
+                          key={`ctf-dc-${dc.scenarioId}`}
+                          points={dPts.join(' ')}
+                          fill="none"
+                          stroke={dc.color || accent}
+                          strokeWidth="2.1"
+                          strokeOpacity="0.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          filter="url(#zone-hover-glow)"
+                        />
+                      );
+                    })}
+                </g>
+
+                {/* Crisp Clamped Top Spotlight HUD Banner */}
+                <g transform={`translate(${hudX}, ${hudY})`}>
+                  <rect
+                    x="0"
+                    y="0"
+                    width={hudW}
+                    height="22"
+                    rx="6"
+                    fill="#040814"
+                    fillOpacity="0.95"
+                    stroke={accent}
+                    strokeOpacity="0.88"
+                    strokeWidth={isTreeHighlightSelectionActive ? 1.45 : 1.15}
+                  />
+                  <circle cx="11" cy="11" r="3.4" fill={accent} />
+                  <text
+                    x={(hudW + 12) / 2}
+                    y="14.5"
+                    textAnchor="middle"
+                    fill="#f8fafc"
+                    fontSize="9.5"
+                    fontWeight="700"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    {fullHudTxt}
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
+
           {/* Active Scenario Vertices + TrendStrengthIndicator Color-Coded Signal Icons */}
           {activeScenario.vertices.map((vertex, idx) => {
             const vx = getX(vertex.candleIndex);
@@ -7356,6 +7988,32 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         </div>
           );
         })()}
+
+        {/* Active Selected Tree Wave-Leg Focus Dismiss Bar */}
+        {selectedTreeHighlight && !hideZoneControls && (
+          <div className="absolute top-3 left-3 z-20 flex items-center gap-2 bg-slate-950/92 border border-cyan-500/45 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-100 shadow-lg backdrop-blur-sm">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: selectedTreeHighlight.color || '#22d3ee' }}
+            />
+            <span className="font-semibold truncate max-w-[180px]">
+              تمرکز روی {selectedTreeHighlight.label}
+            </span>
+            <button
+              type="button"
+              data-testid="clear-tree-selection-btn"
+              onClick={e => {
+                e.stopPropagation();
+                onClearSelectedTreeHighlight?.();
+                handleFitContent();
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-200 font-medium text-[10.5px] whitespace-nowrap transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              <span>بازگشت نمای کل</span>
+            </button>
+          </div>
+        )}
 
         {/* Bottom-Left Fibonacci Extension Basis Readout */}
         {!hideZoneControls && effectiveShowFibLayers && projectionReport?.completedStructure && (

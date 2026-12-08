@@ -12,6 +12,7 @@ import {
   Candle,
   PatternFamily,
   ScenarioChartOverlayFlags,
+  TreeHoverHighlight,
   WaveDegree,
   WaveScenario,
   WaveVertex
@@ -53,7 +54,16 @@ export interface LiveStudioTreeContext {
   onJumpToNode?: (node: ElliottTreeScenarioNode) => void;
   onDrillNodeLeg?: (parentNode: ElliottTreeScenarioNode, leg: ElliottTreeLegBranch) => void;
   onHoverScenario?: (scenarioId: string | null) => void;
-  onHoverLeg?: (legIndex: number | null) => void;
+  onHoverLeg?: (legIndex: number | null, scenarioId?: string) => void;
+  onHoverTreeNode?: (payload: TreeHoverHighlight | null) => void;
+  onSelectTreeLeg?: (
+    node: ElliottTreeScenarioNode,
+    leg: ElliottTreeLegBranch,
+    highlight: TreeHoverHighlight
+  ) => void;
+  selectedHighlightNodeId?: string | null;
+  showSubWaves?: boolean;
+  onToggleShowSubWaves?: () => void;
   onApplyPattern?: (pattern: PatternFamily, scenarioId: string) => void;
   onApplyVertices?: (vertices: WaveVertex[], scenarioId: string) => void;
   onValidateScenario?: (scenarioId: string, summary: ValidationSummary) => void;
@@ -74,6 +84,15 @@ interface FractalTreeProps {
   overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
   onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
   onResetScenarioOverlays?: (scenarioId?: string) => void;
+  onHoverTreeNode?: (payload: TreeHoverHighlight | null) => void;
+  onSelectTreeLeg?: (
+    node: ElliottTreeScenarioNode,
+    leg: ElliottTreeLegBranch,
+    highlight: TreeHoverHighlight
+  ) => void;
+  selectedHighlightNodeId?: string | null;
+  showSubWaves?: boolean;
+  onToggleShowSubWaves?: () => void;
 }
 
 export const FractalTree: React.FC<FractalTreeProps> = ({
@@ -89,7 +108,12 @@ export const FractalTree: React.FC<FractalTreeProps> = ({
   onOpenConfirmationReport,
   overlayFlagsByScenarioId,
   onToggleScenarioOverlay,
-  onResetScenarioOverlays
+  onResetScenarioOverlays,
+  onHoverTreeNode,
+  onSelectTreeLeg,
+  selectedHighlightNodeId,
+  showSubWaves,
+  onToggleShowSubWaves
 }) => {
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
 
@@ -284,7 +308,12 @@ export const FractalTree: React.FC<FractalTreeProps> = ({
         onSelectScenarioNode={handleSelectScenarioNode}
         onDrillLeg={handleDrillLeg}
         onHoverScenario={liveTreeContext?.onHoverScenario}
-        onHoverLeg={legIdx => liveTreeContext?.onHoverLeg?.(legIdx)}
+        onHoverLeg={(legIdx, scId) => liveTreeContext?.onHoverLeg?.(legIdx, scId)}
+        onHoverTreeNode={onHoverTreeNode || liveTreeContext?.onHoverTreeNode}
+        onSelectTreeLeg={onSelectTreeLeg || liveTreeContext?.onSelectTreeLeg}
+        selectedHighlightNodeId={selectedHighlightNodeId ?? liveTreeContext?.selectedHighlightNodeId}
+        showSubWaves={showSubWaves ?? liveTreeContext?.showSubWaves}
+        onToggleShowSubWaves={onToggleShowSubWaves || liveTreeContext?.onToggleShowSubWaves}
         onValidateScenario={handleValidateNode}
         onOpenConfirmationReport={
           onOpenConfirmationReport || liveTreeContext?.onOpenConfirmationReport

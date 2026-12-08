@@ -90,7 +90,8 @@ const TARGET_PANEL_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; la
   { key: 'fibLayers', label: 'فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
-  { key: 'patternGuides', label: 'الگو' }
+  { key: 'patternGuides', label: 'الگو' },
+  { key: 'subwaves', label: 'زیر امواج' }
 ];
 
 export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
@@ -555,23 +556,28 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                     if (Number.isFinite(c.high) && c.high > bMax) bMax = c.high;
                   }
                   for (const v of verts) {
-                    if (Number.isFinite(v.price)) {
+                    if (Number.isFinite(v.price) && v.price > 0) {
                       if (v.price < bMin) bMin = v.price;
                       if (v.price > bMax) bMax = v.price;
                     }
                   }
-                  if (!Number.isFinite(bMin) || !Number.isFinite(bMax) || bMin <= 0) {
+                  if (!Number.isFinite(bMin) || !Number.isFinite(bMax) || bMin <= 0 || bMax <= 0) {
                     bMin = 1;
                     bMax = 100;
                   }
-                  const bSpan = Math.max(bMax - bMin, bMin * 0.04);
+                  const safeActivePrice =
+                    activeVertex && Number.isFinite(activeVertex.price) && activeVertex.price > 0
+                      ? activeVertex.price
+                      : (bMin + bMax) / 2;
+                  const bSpan = Math.max(bMax - bMin, bMin * 0.04, 1e-6);
                   const sliderMin = Math.max(
                     1e-8,
-                    Math.min(bMin - bSpan * 0.1, activeVertex ? activeVertex.price * 0.96 : bMin)
+                    Math.min(bMin - bSpan * 0.1, safeActivePrice * 0.96)
                   );
                   const sliderMax = Math.max(
+                    sliderMin + 1e-6,
                     bMax + bSpan * 0.1,
-                    activeVertex ? activeVertex.price * 1.04 : bMax
+                    safeActivePrice * 1.04
                   );
                   const sliderRange = Math.max(1e-6, sliderMax - sliderMin);
                   const sliderStep = Math.max(1e-8, sliderRange / 400);
@@ -829,7 +835,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                           </span>
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono font-bold text-white tabular-nums">
-                              {activeVertex.price.toLocaleString()}
+                              {Number.isFinite(activeVertex.price) ? activeVertex.price.toLocaleString() : '—'}
                             </span>
                             <button
                               type="button"
@@ -876,7 +882,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                             min={sliderMin}
                             max={sliderMax}
                             step={sliderStep}
-                            value={Math.min(sliderMax, Math.max(sliderMin, activeVertex.price))}
+                            value={Math.min(sliderMax, Math.max(sliderMin, safeActivePrice))}
                             disabled={scenario.isLocked}
                             aria-label={`اسلایدر تارگت زنده نقطه ${activeVertex.label}`}
                             onChange={e => {

@@ -293,7 +293,8 @@ export function normalizeOverlayFlags(raw?: Partial<ScenarioChartOverlayFlags> |
     fibLayers: Boolean(raw.fibLayers),
     targets: Boolean(raw.targets),
     expectedPath: Boolean(raw.expectedPath),
-    patternGuides: Boolean(raw.patternGuides)
+    patternGuides: Boolean(raw.patternGuides),
+    subwaves: Boolean(raw.subwaves)
   };
 }
 

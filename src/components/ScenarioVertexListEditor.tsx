@@ -113,20 +113,19 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
       if (Number.isFinite(c.high) && c.high > maxP) maxP = c.high;
     }
     for (const v of scenario.vertices) {
-      if (Number.isFinite(v.price)) {
+      if (Number.isFinite(v.price) && v.price > 0) {
         if (v.price < minP) minP = v.price;
         if (v.price > maxP) maxP = v.price;
       }
     }
-    if (!Number.isFinite(minP) || !Number.isFinite(maxP) || minP <= 0) {
+    if (!Number.isFinite(minP) || !Number.isFinite(maxP) || minP <= 0 || maxP <= 0) {
       return { min: 1, max: 100 };
     }
-    const span = Math.max(maxP - minP, minP * 0.04);
+    const span = Math.max(maxP - minP, minP * 0.04, 1e-6);
     const pad = span * 0.1;
-    return {
-      min: Math.max(1e-8, minP - pad),
-      max: maxP + pad
-    };
+    const min = Math.max(1e-8, minP - pad);
+    const max = Math.max(min + 1e-6, maxP + pad);
+    return { min, max };
   }, [candles, scenario.vertices]);
 
   const commitPriceDraft = (idx: number, raw: string) => {
@@ -408,12 +407,14 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
                   ? v.candleIndex - prevCandleIdx
                   : null;
               const legChangePct =
-                prevV && prevV.price > 0
+                prevV && Number.isFinite(prevV.price) && prevV.price > 0 && Number.isFinite(v.price)
                   ? ((v.price - prevV.price) / prevV.price) * 100
                   : null;
 
-              const sliderMin = Math.min(marketBounds.min, v.price * 0.96);
-              const sliderMax = Math.max(marketBounds.max, v.price * 1.04);
+              const safePrice =
+                Number.isFinite(v.price) && v.price > 0 ? v.price : (marketBounds.min + marketBounds.max) / 2;
+              const sliderMin = Math.max(1e-8, Math.min(marketBounds.min, safePrice * 0.96));
+              const sliderMax = Math.max(sliderMin + 1e-6, Math.max(marketBounds.max, safePrice * 1.04));
               const sliderSpan = Math.max(1e-6, sliderMax - sliderMin);
               const sliderStep = Math.max(1e-8, sliderSpan / 400);
 
@@ -557,7 +558,7 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
                       min={sliderMin}
                       max={sliderMax}
                       step={sliderStep}
-                      value={Math.min(sliderMax, Math.max(sliderMin, v.price))}
+                      value={Math.min(sliderMax, Math.max(sliderMin, safePrice))}
                       disabled={scenario.isLocked}
                       aria-label={`اسلایدر قیمت نقطه ${v.label}`}
                       onChange={e => {

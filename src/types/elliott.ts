@@ -848,6 +848,7 @@ export interface ScenarioChartOverlayFlags {
   targets: boolean;
   expectedPath: boolean;
   patternGuides: boolean;
+  subwaves: boolean;
 }
 
 export const DEFAULT_SCENARIO_OVERLAY_FLAGS: ScenarioChartOverlayFlags = {
@@ -856,8 +857,38 @@ export const DEFAULT_SCENARIO_OVERLAY_FLAGS: ScenarioChartOverlayFlags = {
   fibLayers: false,
   targets: false,
   expectedPath: false,
-  patternGuides: false
+  patternGuides: false,
+  subwaves: false
 };
+
+export interface TreeHoverDrilledChild {
+  scenarioId: string;
+  timeframe: string;
+  label: string;
+  color: string;
+  vertices: WaveVertex[];
+}
+
+export interface TreeHoverHighlight {
+  kind: 'SCENARIO' | 'LEG' | 'BLUEPRINT';
+  nodeId: string;
+  scenarioId: string;
+  timeframe: string;
+  label: string;
+  subtitle?: string;
+  color: string;
+  startTimestamp: number;
+  endTimestamp: number;
+  startPrice?: number;
+  endPrice?: number;
+  legIndex?: number;
+  parentScenarioId?: string;
+  role?: WaveRole;
+  vertices?: WaveVertex[];
+  drilledChildren?: TreeHoverDrilledChild[];
+  isSelected?: boolean;
+  focusNonce?: number;
+}
 
 export interface SequentialWavePhaseDescriptor {
   phaseIndex: number;

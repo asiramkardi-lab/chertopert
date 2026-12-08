@@ -17,6 +17,7 @@ import {
   ValidationSummary,
   WaveFixSuggestion
 } from '../engine/rulesEngine';
+import { adaptVerticesForPatternTransition, getPatternLabelShort } from '../engine/patternDrawingTools';
 import { AllPatternsEvaluationMatrix } from './AllPatternsEvaluationMatrix';
 import { UnifiedPatternDetectionSummary } from './UnifiedPatternDetectionSummary';
 import {
@@ -143,7 +144,16 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
       .filter(f => Boolean(f.targetPattern || (f.updatedVertices && f.updatedVertices.length > 0)))
       .map(fix => {
         const nextPattern = fix.targetPattern || scenario.patternType;
-        const nextVerts = fix.updatedVertices || scenario.vertices;
+        const nextVerts =
+          fix.updatedVertices ||
+          (nextPattern !== scenario.patternType
+            ? adaptVerticesForPatternTransition(
+                scenario.vertices,
+                scenario.patternType,
+                nextPattern,
+                parentRole
+              )
+            : scenario.vertices);
         const sim = RulesEngine.validateStructure(
           nextPattern,
           nextVerts,
@@ -530,13 +540,14 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                         type="button"
                         disabled={scenario.isLocked}
                         onClick={() => {
+                          if (scenario.isLocked) return;
                           const target = summary.nonIdealPatternFlag!.suggestedPattern!;
                           onApplyPattern(target);
-                          setAppliedBanner(PATTERN_LABELS_FA[target].split('(')[0].trim());
+                          setAppliedBanner(getPatternLabelShort(target));
                         }}
                         className="min-h-[34px] px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-[11px] font-bold transition-colors whitespace-nowrap"
                       >
-                        تبدیل به {PATTERN_LABELS_FA[summary.nonIdealPatternFlag.suggestedPattern].split('(')[0].trim()}
+                        تبدیل به {getPatternLabelShort(summary.nonIdealPatternFlag.suggestedPattern)}
                       </button>
                     </div>
                   )}

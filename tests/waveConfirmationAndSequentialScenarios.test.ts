@@ -244,7 +244,8 @@ describe('WaveConfirmationReport & Sequential Multi-Phase Scenarios', () => {
       fibLayers: false,
       targets: false,
       expectedPath: false,
-      patternGuides: false
+      patternGuides: false,
+      subwaves: false
     });
   });
 });

@@ -93,8 +93,9 @@ export const ExplainabilityPanel: React.FC<ExplainabilityPanelProps> = ({
               </div>
               <button
                 type="button"
-                onClick={onApplyExtendedAdjustment}
-                className="text-[11px] font-bold text-cyan-300 hover:underline shrink-0"
+                disabled={scenario.isLocked}
+                onClick={() => !scenario.isLocked && onApplyExtendedAdjustment()}
+                className="text-[11px] font-bold text-cyan-300 hover:underline disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
               >
                 همگام‌سازی اهداف
               </button>
@@ -144,15 +145,19 @@ export const ExplainabilityPanel: React.FC<ExplainabilityPanelProps> = ({
             {rule3Failed && (
               <>
                 <button
-                  onClick={() => onApplyAlternative('TERMINAL')}
-                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5"
+                  type="button"
+                  disabled={scenario.isLocked}
+                  onClick={() => !scenario.isLocked && onApplyAlternative('TERMINAL')}
+                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5"
                 >
                   <span>تبدیل الگو به ترمینال (Terminal)</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
                 <button
-                  onClick={() => onApplyAlternative('ANTI_TERMINAL')}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
+                  type="button"
+                  disabled={scenario.isLocked}
+                  onClick={() => !scenario.isLocked && onApplyAlternative('ANTI_TERMINAL')}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed text-slate-200 text-xs rounded-lg border border-slate-700 transition-colors"
                 >
                   بررسی آنتی‌ترمینال (Wave 5 Extended)
                 </button>
@@ -160,8 +165,10 @@ export const ExplainabilityPanel: React.FC<ExplainabilityPanelProps> = ({
             )}
             {rule1Failed && (
               <button
-                onClick={() => onApplyAlternative('ANTI_CYCLE')}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-lg transition-colors"
+                type="button"
+                disabled={scenario.isLocked}
+                onClick={() => !scenario.isLocked && onApplyAlternative('ANTI_CYCLE')}
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold text-xs rounded-lg transition-colors"
               >
                 تبدیل به آنتی‌سیکل (Anti-Cycle 3-5)
               </button>

@@ -8,6 +8,7 @@
 
 import { Candle, PatternFamily, WaveDirection, WaveRole, WaveVertex } from '../types/elliott';
 import { DrawingPoint, DrawingToolKind, PatternDrawingToolKind, getPriceFormatForCandles, roundByPrecision } from './chartToolsEngine';
+import { PATTERN_LABELS_FA } from './rulesEngine';
 
 export interface PatternToolMeta {
   id: PatternDrawingToolKind;
@@ -605,7 +606,9 @@ export function getLabelSequenceForPattern(
   parentRole: WaveRole = 'ROOT',
   existingLabels: string[] = []
 ): string[] {
-  const upperExisting = existingLabels.map(l => l.trim().toUpperCase());
+  const upperExisting = (Array.isArray(existingLabels) ? existingLabels : []).map(l =>
+    String(l ?? '').trim().toUpperCase()
+  );
   if (patternType === 'COMPLEX_COMBINATION') {
     if (upperExisting.includes('Z') || upperExisting.includes('XX') || upperExisting.length > 4) {
       return ['0', 'W', 'X', 'Y', 'XX', 'Z'];
@@ -784,4 +787,82 @@ export function snapVertexToCandleExtreme(
     timestamp: candle.timestamp
   };
 }
+
+/**
+ * Safely returns the short Persian display name for any PatternFamily key without
+ * throwing TypeError on unknown or legacy pattern identifiers.
+ */
+export function getPatternLabelShort(pattern: PatternFamily | string | undefined | null): string {
+  if (!pattern) return 'الگو';
+  const raw = PATTERN_LABELS_FA[pattern as PatternFamily] || String(pattern);
+  const short = raw.split('(')[0]?.trim();
+  return short || raw;
+}
+
+type PatternNamingGroup = 'IMPULSE_5' | 'CORRECTIVE_ABC' | 'TRIANGLE_ABCDE' | 'COMPLEX_WXY' | 'ANTI_CYCLE';
+
+function getPatternNamingGroup(pattern: PatternFamily): PatternNamingGroup {
+  switch (pattern) {
+    case 'IDEAL_CYCLE':
+    case 'TERMINAL':
+    case 'ANTI_TERMINAL':
+    case 'LEADING_DIAGONAL':
+    case 'ANTI_LEADING_DIAGONAL':
+    case 'ENDING_DIAGONAL':
+    case 'ANTI_DIAGONAL':
+      return 'IMPULSE_5';
+    case 'TRIANGLE_CONVERGING':
+    case 'TRIANGLE_EXPANDING':
+      return 'TRIANGLE_ABCDE';
+    case 'COMPLEX_COMBINATION':
+      return 'COMPLEX_WXY';
+    case 'ANTI_CYCLE':
+      return 'ANTI_CYCLE';
+    case 'ZIGZAG':
+    case 'FLAT_REGULAR':
+    case 'FLAT_EXPANDED':
+    case 'FLAT_RUNNING':
+    default:
+      return 'CORRECTIVE_ABC';
+  }
+}
+
+/**
+ * Preserves chronological candle positions & prices while cleanly adapting vertex labels
+ * when transitioning across incompatible Elliott wave pattern families (e.g. 1-5 <-> A-B-C <-> A-E <-> W-X-Y).
+ */
+export function adaptVerticesForPatternTransition(
+  vertices: WaveVertex[],
+  prevPattern: PatternFamily,
+  newPattern: PatternFamily,
+  parentRole: WaveRole = 'ROOT'
+): WaveVertex[] {
+  if (!Array.isArray(vertices) || vertices.length === 0) return [];
+  const prevGroup = getPatternNamingGroup(prevPattern);
+  const nextGroup = getPatternNamingGroup(newPattern);
+  const sorted = [...vertices].sort((a, b) => a.candleIndex - b.candleIndex);
+  const targetSeq = getLabelSequenceForPattern(
+    newPattern,
+    parentRole,
+    sorted.map(v => v.label)
+  );
+
+  if (prevGroup === nextGroup) {
+    // Same family: preserve existing labels unless they look mismatched or missing
+    const cleanExpected = new Set(targetSeq.map(l => l.replace(/[()]/g, '').toUpperCase()));
+    const allMatchFamily = sorted.every(v => {
+      const clean = (v.label || '').replace(/[()]/g, '').toUpperCase();
+      return cleanExpected.has(clean);
+    });
+    if (allMatchFamily) {
+      return sorted.map(v => ({ ...v }));
+    }
+  }
+
+  return sorted.map((v, idx) => ({
+    ...v,
+    label: targetSeq[idx] || v.label
+  }));
+}
+
 
