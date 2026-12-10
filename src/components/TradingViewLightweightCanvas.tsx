@@ -41,7 +41,7 @@ import {
   getPriceFormatForCandles,
   roundByPrecision
 } from '../engine/chartToolsEngine';
-import { ChartStudioTheme, DEFAULT_CHART_THEME, hexToRgba } from '../engine/chartTheme';
+import { ChartStudioTheme, DEFAULT_CHART_THEME, hexToRgba, isLightHexColor } from '../engine/chartTheme';
 
 export interface TradingViewCanvasBridge {
   isReady: () => boolean;
@@ -193,16 +193,17 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       let prevObservedHeight = initialH;
 
       let chart: IChartApi;
+      const initIsLightBg = isLightHexColor(activeTheme.priceAction.backgroundColor);
       try {
         chart = createChart(el, {
           autoSize: true,
           layout: {
             background: { type: ColorType.Solid, color: activeTheme.priceAction.backgroundColor },
-            textColor: '#94a3b8',
+            textColor: initIsLightBg ? '#475569' : '#94a3b8',
             fontFamily: "'JetBrains Mono', 'Vazirmatn', sans-serif",
             fontSize: isMobileInit ? 9.5 : isTabletInit ? 10.5 : 11,
             panes: {
-              separatorColor: '#1e293b',
+              separatorColor: initIsLightBg ? '#cbd5e1' : '#1e293b',
               separatorHoverColor: '#38bdf8',
               enableResize: true
             }
@@ -222,20 +223,20 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           crosshair: {
             mode: CrosshairMode.Magnet,
             vertLine: {
-              color: 'rgba(148, 163, 184, 0.35)',
+              color: initIsLightBg ? 'rgba(71, 85, 105, 0.35)' : 'rgba(148, 163, 184, 0.35)',
               width: 1,
               style: LineStyle.Solid,
-              labelBackgroundColor: '#1e293b'
+              labelBackgroundColor: initIsLightBg ? '#0f172a' : '#1e293b'
             },
             horzLine: {
-              color: 'rgba(148, 163, 184, 0.35)',
+              color: initIsLightBg ? 'rgba(71, 85, 105, 0.35)' : 'rgba(148, 163, 184, 0.35)',
               width: 1,
               style: LineStyle.Solid,
-              labelBackgroundColor: '#1e293b'
+              labelBackgroundColor: initIsLightBg ? '#0f172a' : '#1e293b'
             }
           },
           rightPriceScale: {
-            borderColor: '#1e293b',
+            borderColor: initIsLightBg ? '#cbd5e1' : '#1e293b',
             autoScale: true,
             minimumWidth: isMobileInit ? 46 : isTabletInit ? 52 : 58,
             scaleMargins: {
@@ -244,7 +245,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             }
           },
           timeScale: {
-            borderColor: '#1e293b',
+            borderColor: initIsLightBg ? '#cbd5e1' : '#1e293b',
             rightOffset: isMobileInit ? 2 : isTabletInit ? 5 : 8,
             barSpacing: isMobileInit ? 6 : isTabletInit ? 8 : 9,
             minBarSpacing: 2,
@@ -429,15 +430,38 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
     useEffect(() => {
       const chart = chartRef.current;
       if (!chart) return;
+      const isLightBg = isLightHexColor(activeTheme.priceAction.backgroundColor);
       const gridVisible = activeTheme.priceAction.gridOpacity > 0.02;
       const gridRgba = hexToRgba(activeTheme.priceAction.gridColor, activeTheme.priceAction.gridOpacity);
       chart.applyOptions({
         layout: {
-          background: { type: ColorType.Solid, color: activeTheme.priceAction.backgroundColor }
+          background: { type: ColorType.Solid, color: activeTheme.priceAction.backgroundColor },
+          textColor: isLightBg ? '#475569' : '#94a3b8',
+          panes: {
+            separatorColor: isLightBg ? '#cbd5e1' : '#1e293b',
+            separatorHoverColor: '#38bdf8',
+            enableResize: true
+          }
         },
         grid: {
           vertLines: { visible: gridVisible, color: gridRgba, style: LineStyle.Solid },
           horzLines: { visible: gridVisible, color: gridRgba, style: LineStyle.Solid }
+        },
+        crosshair: {
+          vertLine: {
+            color: isLightBg ? 'rgba(71, 85, 105, 0.35)' : 'rgba(148, 163, 184, 0.35)',
+            labelBackgroundColor: isLightBg ? '#0f172a' : '#1e293b'
+          },
+          horzLine: {
+            color: isLightBg ? 'rgba(71, 85, 105, 0.35)' : 'rgba(148, 163, 184, 0.35)',
+            labelBackgroundColor: isLightBg ? '#0f172a' : '#1e293b'
+          }
+        },
+        rightPriceScale: {
+          borderColor: isLightBg ? '#cbd5e1' : '#1e293b'
+        },
+        timeScale: {
+          borderColor: isLightBg ? '#cbd5e1' : '#1e293b'
         }
       });
     }, [

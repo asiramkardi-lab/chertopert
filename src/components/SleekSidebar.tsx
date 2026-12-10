@@ -44,7 +44,6 @@ import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
-import { useOptionalAuditWorkspace } from './AuditWorkspaceContext';
 import { 
   Cpu, 
   GitBranch, 
@@ -68,7 +67,7 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
-  Maximize2
+  RefreshCw
 } from 'lucide-react';
 
 const FLAT_MARKET_PHASE_TOOLTIP =
@@ -224,7 +223,6 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   controlledTab,
   onChangeTab
 }) => {
-  const appAudit = useOptionalAuditWorkspace();
   const [internalActiveTab, setInternalActiveTab] = useState<SidebarTab>('DASHBOARD');
   const activeTab = controlledTab ?? internalActiveTab;
   const setActiveTab = React.useCallback(
@@ -459,19 +457,19 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     return (
       <aside
         data-testid="sleek-sidebar-collapsed"
-        className="hidden md:flex md:w-12 md:h-full flex-col items-center py-2.5 gap-2 bg-[#0b1120] border border-slate-800/90 rounded-2xl shadow-2xl shrink-0"
+        className="hidden md:flex md:w-12 md:h-full flex-col items-center py-2.5 gap-2 bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800/90 rounded-2xl shadow-xl dark:shadow-2xl shrink-0"
       >
         <button
           type="button"
           data-testid="expand-sidebar-btn"
           onClick={() => setIsSidebarCollapsed(false)}
           title="باز کردن پنل تحلیل"
-          className="p-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-cyan-300 transition-colors"
+          className="p-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/35 border border-indigo-300 dark:border-indigo-500/45 text-indigo-700 dark:text-cyan-300 transition-colors"
         >
           <PanelLeftOpen className="w-4 h-4" />
         </button>
 
-        <div className="w-6 h-px bg-slate-800" />
+        <div className="w-6 h-px bg-slate-200 dark:bg-slate-800" />
 
         {tabs.map(tab => {
           const Icon = tab.icon;
@@ -489,7 +487,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               className={`p-2 rounded-xl border transition-colors ${
                 isActive
                   ? 'bg-indigo-600 border-indigo-500 text-white'
-                  : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+                  : 'bg-slate-100 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -504,23 +502,29 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     <aside
       className={
         embeddedInDockPanel
-          ? 'w-full h-full flex flex-col bg-[#0b1120] overflow-hidden'
-          : 'w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] h-full flex flex-col bg-[#0b1120] border border-slate-800/90 rounded-2xl overflow-hidden shadow-2xl shrink-0'
+          ? 'w-full h-full flex flex-col bg-transparent overflow-hidden'
+          : 'w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] h-full flex flex-col bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800/90 rounded-2xl overflow-hidden shadow-xl dark:shadow-2xl shrink-0'
       }
     >
       {/* Ultra-Slim Sticky Top Chrome: Active Scenario + Chart Focus + Single-Row Tabs */}
-      <div className="bg-[#090f1d] border-b border-slate-800/90 shrink-0">
-        <div className="px-3 py-1 flex items-center justify-between gap-2 border-b border-slate-800/60">
+      <div
+        className={
+          embeddedInDockPanel
+            ? 'bg-[var(--dock-panel-chrome,rgba(241,245,249,0.92))] border-b border-[color:var(--dock-panel-border,rgba(203,213,225,0.9))] shrink-0'
+            : 'bg-slate-50 dark:bg-[#090f1d] border-b border-slate-200 dark:border-slate-800/90 shrink-0'
+        }
+      >
+        <div className="px-3 py-1 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/60">
           <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: activeScenario.color }}
             />
-            <span className="font-bold text-slate-100 truncate">
+            <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
               {activeScenario.name.split('(')[0].trim()}
             </span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="font-mono tabular-nums text-cyan-300 shrink-0">{activeScenario.timeframe || activeTimeframe}</span>
+            <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">·</span>
+            <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300 shrink-0">{activeScenario.timeframe || activeTimeframe}</span>
           </div>
 
           {!embeddedInDockPanel && (
@@ -529,16 +533,16 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               data-testid="collapse-sidebar-btn"
               onClick={() => setIsSidebarCollapsed(true)}
               title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
-              className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-[10px] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
+              <PanelLeftClose className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
               <span>تمرکز چارت</span>
             </button>
           )}
         </div>
 
         {/* Compact Single-Row Scrollable Tab Bar (Saves ~44px of frozen vertical space!) */}
-        <div className="bg-[#0f172a]/90 px-1.5 py-1 flex items-center gap-1 overflow-x-auto scrollbar-none">
+        <div className="bg-slate-100/90 dark:bg-[#0f172a]/90 px-1.5 py-1 flex items-center gap-1 overflow-x-auto scrollbar-none">
           {tabs.map(tab => {
             const Icon = tab.icon;
             const isActive =
@@ -558,11 +562,11 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   isActive
                     ? 'bg-indigo-600 text-white shadow-sm'
                     : isPatternAlert
-                    ? 'bg-amber-950/40 border border-amber-500/40 text-amber-200 hover:bg-amber-950/60'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                    ? 'bg-amber-100/90 dark:bg-amber-950/40 border border-amber-400/60 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 hover:bg-amber-200/80 dark:hover:bg-amber-950/60'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800/60'
                 }`}
               >
-                <Icon className={`w-3 h-3 shrink-0 ${isActive ? 'text-white' : isPatternAlert ? 'text-amber-300' : 'text-slate-400'}`} />
+                <Icon className={`w-3 h-3 shrink-0 ${isActive ? 'text-white' : isPatternAlert ? 'text-amber-600 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`} />
                 <span>{tab.label}</span>
                 {'hasWarning' in tab && tab.hasWarning && (
                   <span
@@ -581,14 +585,14 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                         ? `${FLAT_MARKET_PHASE_TOOLTIP} | هشدار مثلث نامعتبر در لیست`
                         : FLAT_MARKET_PHASE_TOOLTIP
                     }
-                    className="inline-flex items-center text-rose-300 shrink-0"
+                    className="inline-flex items-center text-rose-600 dark:text-rose-300 shrink-0"
                   >
                     <AlertTriangle className="w-3 h-3 shrink-0" />
                   </span>
                 )}
                 {tab.badge && (
                   <span className={`text-[9.5px] font-mono tabular-nums shrink-0 ${
-                    isActive ? 'text-indigo-100' : 'text-slate-400'
+                    isActive ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
                   }`}>
                     {tab.badge}
                   </span>
@@ -600,21 +604,21 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
       </div>
 
       {/* Tab Body Content Area */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-3.5 space-y-2.5 min-w-0">
         {/* Session 14 Invalid Triangle Notification Banner */}
         {activeInvalidTriangle && (
           <div
             data-testid="sidebar-invalid-triangle-alert"
             role="alert"
-            className="rounded-xl bg-rose-950/35 border border-rose-500/50 px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-xs"
+            className="rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-300 dark:border-rose-500/50 px-3.5 py-2.5 flex items-start justify-between gap-2.5 text-xs"
           >
             <div className="flex items-start gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <div className="min-w-0 space-y-0.5">
-                <div className="font-bold text-rose-200">
+                <div className="font-bold text-rose-900 dark:text-rose-200">
                   هشدار مثلث نامعتبر (جایگاه یا ساختار)
                 </div>
-                <p className="text-[11px] text-rose-100/90 leading-relaxed">
+                <p className="text-[11px] text-rose-800 dark:text-rose-100/90 leading-relaxed">
                   {liveTriangleValidation.invalidTriangleReasonFa ||
                     'مثلث در امواج اصلی (۱، ۳ یا ۵) مجاز نیست یا ساختار درونی آن ۳-۳-۳-۳-۳ نیست؛ حذف یا اصلاح این سناریو توصیه می‌شود.'}
                 </p>
@@ -625,7 +629,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 type="button"
                 data-testid="sidebar-alert-remove-invalid-triangle"
                 onClick={() => onDeleteScenario(activeScenario.id)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-500/50 text-rose-100 text-[10.5px] font-bold shrink-0 whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-600/15 hover:bg-rose-600/25 dark:bg-rose-500/25 dark:hover:bg-rose-500/40 border border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-100 text-[10.5px] font-bold shrink-0 whitespace-nowrap transition-colors"
               >
                 <Trash2 className="w-3 h-3 shrink-0" />
                 <span>حذف سناریو</span>
@@ -637,11 +641,11 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         {exportFeedback && (
           <div
             data-testid="sidebar-export-preview"
-            className="rounded-xl bg-emerald-950/25 border border-emerald-500/40 p-3 space-y-2 text-[11px]"
+            className="rounded-xl bg-emerald-50 dark:bg-emerald-950/25 border border-emerald-300 dark:border-emerald-500/40 p-3 space-y-2 text-[11px]"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-emerald-200 font-bold">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <div className="flex items-center gap-1.5 text-emerald-900 dark:text-emerald-200 font-bold">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>
                   خروجی JSON آماده شد ({exportFeedback.approvedCount} تاییدشده
                   {exportFeedback.excludedCount > 0 ? ` · ${exportFeedback.excludedCount} ردشده` : ''})
@@ -658,10 +662,10 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                       // ignore
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[10px] font-semibold whitespace-nowrap"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-semibold whitespace-nowrap"
                 >
                   {exportFeedback.copied ? (
-                    <Check className="w-3 h-3 text-emerald-400" />
+                    <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                   ) : (
                     <Copy className="w-3 h-3" />
                   )}
@@ -671,18 +675,18 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   type="button"
                   onClick={() => setExportFeedback(null)}
                   aria-label="بستن پیش‌نمایش خروجی"
-                  className="p-0.5 rounded text-slate-400 hover:text-white"
+                  className="p-0.5 rounded text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
-            <div className="text-[10px] text-slate-400 font-mono truncate" dir="ltr">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono truncate" dir="ltr">
               {exportFeedback.filename}
             </div>
             <pre
               dir="ltr"
-              className="max-h-28 overflow-auto rounded-lg bg-slate-950/90 border border-slate-800 p-2 text-[10px] text-slate-300 font-mono leading-relaxed"
+              className="max-h-28 overflow-auto rounded-lg bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 p-2 text-[10px] text-slate-800 dark:text-slate-300 font-mono leading-relaxed"
             >
               {exportFeedback.json}
             </pre>
@@ -756,25 +760,51 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
             });
           }
 
+          const studioHardFailsCount = activeScenario.rulesResults.filter(
+            r => r.type === 'HARD' && !r.passed
+          ).length;
+
           return (
             <div className="space-y-3">
-              {appAudit && (
-                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px]">
-                  <span className="text-slate-300 truncate">پنجره مستقل ارزیابی در سطح کل اپ</span>
-                  <button
-                    type="button"
-                    data-testid="sidebar-open-app-audit-btn"
-                    onClick={() => appAudit.openAudit('ACTION_CENTER')}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 font-bold text-[10.5px] whitespace-nowrap shrink-0 transition-colors"
-                    title="باز کردن پنجره شناور و قابل داک ۴جهته روی کل اپلیکیشن"
-                  >
-                    <Maximize2 className="w-3 h-3 shrink-0" />
-                    <span>{appAudit.isOpen ? 'نمایش در کل اپ' : 'پنجره شناور / داک کل اپ'}</span>
-                  </button>
+              {/* Explicit Evaluate Changes & Audit Action Bar */}
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                    <span className="truncate">ممیزی و ارزیابی تغییرات</span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                    بررسی لحظه‌ای قوانین پس از ویرایش نقاط یا تغییر الگو
+                  </div>
                 </div>
-              )}
+                <button
+                  type="button"
+                  data-testid="sidebar-evaluate-changes-btn"
+                  onClick={() => {
+                    const fresh = RulesEngine.validateStructure(
+                      activeScenario.patternType,
+                      activeScenario.vertices,
+                      activeScenario.direction,
+                      drillContext?.role || 'ROOT',
+                      drillContext?.waveLabel || '',
+                      candles
+                    );
+                    onValidateScenario?.(activeScenario.id, fresh);
+                    setCopilotSubView('STRICT_VALIDATOR');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                    studioHardFailsCount > 0
+                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                  }`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                  <span>{studioHardFailsCount > 0 ? 'بررسی خطا و اصلاح' : 'ارزیابی تغییرات'}</span>
+                </button>
+              </div>
+
               {/* Sub-view switcher for Evaluation & Audit Hub */}
-              <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[10.5px]">
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1 text-[10.5px]">
                 <button
                   type="button"
                   data-testid="audit-subview-strict"
@@ -782,7 +812,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                     copilotSubView === 'STRICT_VALIDATOR'
                       ? 'bg-emerald-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   ممیزی ۴ مرحله‌ای
@@ -794,7 +824,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                     copilotSubView === 'AUDIT_CARDS'
                       ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   کارت‌های پایش آنی
@@ -806,7 +836,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                     copilotSubView === 'PIPELINE'
                       ? 'bg-cyan-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                   }`}
                 >
                   خط لوله ۱۱ گامه
@@ -874,27 +904,27 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                       }}
                       className={`w-full p-2.5 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
                         activeInvalidTriangle
-                          ? 'bg-rose-950/25 hover:bg-rose-950/40 border-rose-500/45'
-                          : 'bg-slate-900/80 hover:bg-slate-900 border-indigo-500/35'
+                          ? 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/25 dark:hover:bg-rose-950/40 border-rose-300 dark:border-rose-500/45'
+                          : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/80 dark:hover:bg-slate-900 border-indigo-300 dark:border-indigo-500/35'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         {isTriangleIdentified ? (
-                          <Triangle className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <Triangle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : isComplexIdentified ? (
-                          <GitMerge className="w-4 h-4 text-violet-400 shrink-0" />
+                          <GitMerge className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
                         ) : (
-                          <Layers className="w-4 h-4 text-amber-400 shrink-0" />
+                          <Layers className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                         )}
                         <div className="min-w-0">
-                          <div className="text-xs font-bold text-white truncate">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                             {isTriangleIdentified
                               ? 'بازرس تخصصی مثلث A-E'
                               : isComplexIdentified
                               ? 'بازرس الگوی ترکیبی W-X-Y'
                               : 'بازرس الگوی فلت ۳-۳-۵'}
                           </div>
-                          <div className="text-[10px] text-slate-400 truncate font-mono tabular-nums">
+                          <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate font-mono tabular-nums">
                             {isTriangleIdentified
                               ? `${liveTriangleValidation.isContracting ? 'مثلث انقباضی' : liveTriangleValidation.isExpanding ? 'مثلث انبساطی' : 'نامعتبر'} · ${liveTriangleValidation.report.positionSlotLabelFa}`
                               : isComplexIdentified
@@ -905,7 +935,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                           </div>
                         </div>
                       </div>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-300 shrink-0">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 dark:text-cyan-300 shrink-0">
                         <span>باز کردن</span>
                         <ArrowUpLeft className="w-3.5 h-3.5" />
                       </span>
@@ -969,7 +999,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         {isPatternInspectorTab && (
           <div className="space-y-3">
             {/* Sub-Inspector Switcher (Flat 3-3-5 / Triangle A-E / Complex W-X-Y) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[11px]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1 text-[11px]">
               <button
                 type="button"
                 data-testid="flat-pattern-inspector-tab"
@@ -980,7 +1010,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                   (activeTab === 'FLAT_ANALYSIS' || (activeTab === 'PATTERN_INSPECTOR' && inspectorKind === 'FLAT'))
                     ? 'bg-amber-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 فلت ۳-۳-۵
@@ -995,7 +1025,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                   (activeTab === 'TRIANGLE_ANALYSIS' || (activeTab === 'PATTERN_INSPECTOR' && inspectorKind === 'TRIANGLE'))
                     ? 'bg-emerald-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 مثلث A-E
@@ -1010,7 +1040,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
                   (activeTab === 'COMPLEX_ANALYSIS' || (activeTab === 'PATTERN_INSPECTOR' && inspectorKind === 'COMPLEX'))
                     ? 'bg-violet-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 ترکیبی W-X-Y
@@ -1029,13 +1059,13 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
               ) : (
                 <div
                   data-testid="flat-inspector-inactive-notice"
-                  className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 space-y-2 leading-relaxed"
+                  className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 space-y-2 leading-relaxed"
                 >
-                  <div className="flex items-center gap-2 font-bold text-amber-300">
+                  <div className="flex items-center gap-2 font-bold text-amber-700 dark:text-amber-300">
                     <Layers className="w-4 h-4 shrink-0" />
                     <span>بازرس الگوی فلت (۳-۳-۵) در انتظار انتخاب سناریوی ۳-۳-۵</span>
                   </div>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     این ابزار زمانی فعال می‌شود که سناریوی انتخاب‌شده دارای ساختار ۳-۳-۵ یا یکی از الگوهای فلت باشد.
                   </p>
                 </div>
@@ -1047,11 +1077,11 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 {!isTriangleIdentified && (
                   <div
                     data-testid="triangle-inspector-inactive-notice"
-                    className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 flex items-center justify-between gap-2 flex-wrap"
+                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 flex items-center justify-between gap-2 flex-wrap"
                   >
                     <div className="space-y-0.5 min-w-0">
-                      <div className="font-bold text-emerald-300">سناریوی فعلی مثلث نیست (شبیه‌ساز جلسه ۱۴ فعال است)</div>
-                      <p className="text-[10.5px] text-slate-400">
+                      <div className="font-bold text-emerald-700 dark:text-emerald-300">سناریوی فعلی مثلث نیست (شبیه‌ساز جلسه ۱۴ فعال است)</div>
+                      <p className="text-[10.5px] text-slate-600 dark:text-slate-400">
                         می‌توانید قوانین جلسه ۱۴ (جایگاه ۴/B/۲، ساختار ۳-۳-۳-۳-۳ و برخورد خطوط) را در شبیه‌ساز زیر بررسی کنید.
                       </p>
                     </div>
@@ -1059,7 +1089,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                       <button
                         type="button"
                         onClick={() => onPatternChange('TRIANGLE_CONVERGING', activeScenario.id)}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/45 text-emerald-100 text-[10.5px] font-bold whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 dark:bg-emerald-600/25 dark:hover:bg-emerald-600/40 border border-emerald-500/45 text-emerald-800 dark:text-emerald-100 text-[10.5px] font-bold whitespace-nowrap shrink-0"
                       >
                         تبدیل به مثلث انقباضی (مانع)
                       </button>
@@ -1090,14 +1120,14 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
 
         {activeTab === 'ANGLE_TARGETS' && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-950/90 border border-slate-800/80 rounded-lg p-1 text-[10.5px]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 rounded-lg p-1 text-[10.5px]">
               <button
                 type="button"
                 onClick={() => setTargetsSubView('PRZ')}
                 className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'PRZ'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 PRZ و TMV
@@ -1108,7 +1138,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'SESSION_18_19'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 جلسات ۱۸–۱۹
@@ -1119,7 +1149,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'RADAR'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 رادار زوایا
@@ -1130,7 +1160,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                 className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
                   targetsSubView === 'CONFLUENCE'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 تلاقی فیبو
@@ -1229,29 +1259,29 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         {activeTab === 'SCENARIOS' && (
           <div className="space-y-2.5">
             {drillContext && (
-              <div className="p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/40 space-y-1.5">
+              <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/40 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 font-bold text-white min-w-0">
-                    <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white min-w-0">
+                    <Layers className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                     <span className="truncate">زیرموج‌های {drillContext.waveLabel}</span>
                   </div>
-                  <span className="font-mono text-[10.5px] text-cyan-300 shrink-0">
+                  <span className="font-mono text-[10.5px] text-cyan-700 dark:text-cyan-300 shrink-0">
                     {drillContext.parentTimeframe} ← {drillContext.targetTimeframe}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-300">
+                <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-700 dark:text-slate-300">
                   <span>
-                    <strong className={drillContext.role === 'MOTIVE' ? 'text-emerald-300' : 'text-amber-300'}>
+                    <strong className={drillContext.role === 'MOTIVE' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
                       {drillContext.role === 'MOTIVE' ? 'اصلی (۵ موجی)' : 'اصلاحی (۳ موجی)'}
                     </strong>
                     {' · '}
-                    <span className="font-mono tabular-nums text-slate-400">{drillContext.candleCount} کندل</span>
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">{drillContext.candleCount} کندل</span>
                   </span>
                   {onExitDrill && (
                     <button
                       type="button"
                       onClick={onExitDrill}
-                      className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10.5px] font-medium shrink-0"
+                      className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[10.5px] font-medium shrink-0"
                     >
                       <CornerDownLeft className="w-3 h-3" />
                       <span>بازگشت</span>
@@ -1282,7 +1312,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                       data-testid="sidebar-scenarios-export-btn"
                       onClick={handleExportScenarios}
                       title="دریافت فایل JSON از سناریوهای تاییدشده"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/45 text-indigo-100 text-[10px] font-bold transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/15 hover:bg-indigo-600/25 dark:bg-indigo-600/25 dark:hover:bg-indigo-600/40 border border-indigo-400 dark:border-indigo-500/45 text-indigo-800 dark:text-indigo-100 text-[10px] font-bold transition-colors whitespace-nowrap shrink-0"
                     >
                       <Download className="w-3 h-3 shrink-0" />
                       <span>خروجی JSON</span>
@@ -1290,7 +1320,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                   }
                 >
                   {!hasAnyHealthFlag ? (
-                    <p className="text-[11px] text-emerald-300">
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
                       تمامی سناریوها از نظر فاز بازار و مثلث‌های غیرمجاز بدون هشدار بحرانی هستند.
                     </p>
                   ) : (
@@ -1320,28 +1350,28 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                         return (
                           <div
                             key={`flag-${sc.id}`}
-                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-rose-500/35 bg-rose-950/20 text-[10.5px]"
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-950/20 text-[10.5px]"
                           >
                             <button
                               type="button"
                               onClick={() => onSelectScenario(sc.id)}
-                              className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1 text-right text-slate-200"
+                              className="flex items-center flex-wrap gap-1.5 min-w-0 flex-1 text-right text-slate-800 dark:text-slate-200"
                             >
                               <span className="truncate font-semibold max-w-full">{sc.name}</span>
                               {hasPhaseWarn && (
                                 <span
                                   data-testid="sidebar-scenario-market-phase-warning"
                                   title={FLAT_MARKET_PHASE_TOOLTIP}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-200 text-[9.5px] font-bold shrink-0 whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 dark:bg-rose-500/20 border border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200 text-[9.5px] font-bold shrink-0 whitespace-nowrap"
                                 >
-                                  <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
+                                  <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                                   <span>فلت انتهای بازار</span>
                                 </span>
                               )}
                               {runningExcluded && (
                                 <span
                                   title="فلت فرار (Running) طبق جلسه ۱۳ حذف شده و پیشنهاد می‌شود پاک شود."
-                                  className="px-1.5 py-0.5 rounded bg-rose-950/50 border border-rose-500/40 text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
+                                  className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
                                 >
                                   فلت فرار حذف‌شده
                                 </span>
@@ -1353,9 +1383,9 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                                     triCheck?.invalidTriangleReasonFa ||
                                     'مثلث نامعتبر: الگوی مثلث در موج ۱، ۳ یا ۵ مجاز نیست یا ساختار درونی ۳-۳-۳-۳-۳ ندارد.'
                                   }
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-950/50 border border-rose-500/40 text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
                                 >
-                                  <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
+                                  <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                                   <span>مثلث نامعتبر</span>
                                 </span>
                               )}
@@ -1375,7 +1405,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                                     ? 'حذف سناریوی فلت فرار حذف‌شده برای تمیز ماندن درخت'
                                     : 'حذف سناریوی مثلث نامعتبر (موج ۱/۳/۵ یا غیر ۳-۳-۳-۳-۳)'
                                 }
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/45 text-rose-200 text-[9.5px] font-bold transition-colors whitespace-nowrap shrink-0"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 dark:bg-rose-500/20 dark:hover:bg-rose-500/35 border border-rose-400 dark:border-rose-500/45 text-rose-700 dark:text-rose-200 text-[9.5px] font-bold transition-colors whitespace-nowrap shrink-0"
                               >
                                 <Trash2 className="w-3 h-3 shrink-0" />
                                 <span>حذف</span>
@@ -1428,7 +1458,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
 
         {activeTab === 'TF_BOUNDARY' && (
           <div className="space-y-4">
-            <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 leading-relaxed">
+            <div className="p-3 rounded-xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
               <strong>موتور تشخیص تایم‌فریم معتبر:</strong> ارزیابی خودکار نویز، کفایت داده و تعداد کندل‌ها جهت تشخیص بالاترین و پایین‌ترین تایم‌فریم قابل موج‌شماری.
             </div>
 
@@ -1448,12 +1478,12 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
       </div>
 
       {/* Footer Info Bar */}
-      <div className="bg-[#0c1322] border-t border-slate-800/80 px-4 py-2 flex items-center justify-between text-[11px] text-slate-400">
+      <div className="bg-slate-100 dark:bg-[#0c1322] border-t border-slate-200 dark:border-slate-800/80 px-4 py-2 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
         <span className="flex items-center gap-1.5">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           قوانین بنیادین الیوت بهاری
         </span>
-        <span className="font-mono text-slate-400">موتور قطعی الیوت</span>
+        <span className="font-mono text-slate-500 dark:text-slate-400">موتور قطعی الیوت</span>
       </div>
 
       {reportScenario && (

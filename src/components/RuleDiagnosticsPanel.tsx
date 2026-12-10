@@ -260,8 +260,8 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
   const containerClasses = embedded
     ? 'flex flex-col flex-1 min-h-0 bg-transparent'
     : variant === 'overlay'
-    ? 'bg-[#090f1d] border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82%]'
-    : 'bg-[#090f1d] border border-slate-800 rounded-xl overflow-hidden flex flex-col';
+    ? 'bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82%]'
+    : 'bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col';
 
   const formatDeltaLen = (n: number) => {
     if (n >= 1000) return Math.round(n).toLocaleString();
@@ -277,11 +277,11 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
     >
       {/* Standalone Header (hidden when embedded inside ChartStudio unified Audit Window) */}
       {!embedded && (
-        <div className="px-3.5 py-2.5 bg-[#0b1326] border-b border-slate-800/90 flex items-center justify-between gap-2.5 shrink-0">
+        <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-[#0b1326] border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between gap-2.5 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 48 48" aria-hidden="true">
-                <circle cx="24" cy="24" r={radius} fill="none" stroke="#1e293b" strokeWidth="4" />
+                <circle cx="24" cy="24" r={radius} fill="none" className="stroke-slate-200 dark:stroke-slate-800" strokeWidth="4" />
                 <circle
                   cx="24"
                   cy="24"
@@ -297,7 +297,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
               </svg>
               <span
                 className={`absolute text-[11px] font-black font-mono tabular-nums ${
-                  isFullyValid ? (hasWarnings ? 'text-amber-300' : 'text-emerald-300') : 'text-rose-300'
+                  isFullyValid ? (hasWarnings ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-300') : 'text-rose-600 dark:text-rose-300'
                 }`}
               >
                 {summary.validityScore}%
@@ -308,16 +308,16 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
               <div className="flex items-center gap-1.5 min-w-0">
                 {isFullyValid ? (
                   hasWarnings ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   ) : (
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   )
                 ) : (
-                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                 )}
                 <h3
                   className={`text-xs font-bold leading-snug truncate ${
-                    isFullyValid ? (hasWarnings ? 'text-amber-200' : 'text-emerald-200') : 'text-rose-200'
+                    isFullyValid ? (hasWarnings ? 'text-amber-800 dark:text-amber-200' : 'text-emerald-800 dark:text-emerald-200') : 'text-rose-800 dark:text-rose-200'
                   }`}
                 >
                   {isFullyValid
@@ -328,12 +328,12 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                 </h3>
               </div>
 
-              <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 truncate">
-                <span className="font-medium text-slate-200 truncate max-w-[140px]">
+              <div className="flex items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                <span className="font-medium text-slate-800 dark:text-slate-200 truncate max-w-[140px]">
                   {scenario.name.split('(')[0].trim()}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="text-cyan-300 font-medium whitespace-nowrap">
+                <span className="text-cyan-700 dark:text-cyan-300 font-medium whitespace-nowrap">
                   {PATTERN_LABELS_FA[summary.patternType].split('(')[0].trim()}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -347,8 +347,8 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                       data-testid="non-ideal-pattern-badge"
                       className={`font-semibold whitespace-nowrap ${
                         summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
-                          ? 'text-fuchsia-300'
-                          : 'text-amber-300'
+                          ? 'text-fuchsia-700 dark:text-fuchsia-300'
+                          : 'text-amber-700 dark:text-amber-300'
                       }`}
                     >
                       {summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
@@ -369,7 +369,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                 type="button"
                 onClick={onRevalidate}
                 title="ارزیابی مجدد قوانین"
-                className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -379,7 +379,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                 type="button"
                 onClick={onClose}
                 title="بستن پنل ارزیابی"
-                className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center p-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -389,14 +389,14 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
       )}
 
       {/* Clean Single-Row Segmented Tabs */}
-      <div className="px-3 py-1.5 bg-[#080d1a] border-b border-slate-800/90 grid grid-cols-3 gap-1 shrink-0 text-[11px]">
+      <div className="px-3 py-1.5 bg-slate-100/80 dark:bg-[#080d1a] border-b border-slate-200 dark:border-slate-800/90 grid grid-cols-3 gap-1 shrink-0 text-[11px]">
         <button
           type="button"
           onClick={() => setInnerTab('FIXES')}
           className={`min-h-[34px] sm:min-h-0 py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             innerTab === 'FIXES'
               ? 'bg-indigo-600 text-white'
-              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-slate-900/80'
           }`}
         >
           <Wand2 className="w-3.5 h-3.5 shrink-0" />
@@ -414,7 +414,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
           className={`min-h-[34px] sm:min-h-0 py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             innerTab === 'RULES'
               ? 'bg-indigo-600 text-white'
-              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-slate-900/80'
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -429,7 +429,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
           className={`min-h-[34px] sm:min-h-0 py-1.5 px-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
             innerTab === 'PATTERNS'
               ? 'bg-indigo-600 text-white'
-              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white dark:hover:bg-slate-900/80'
           }`}
         >
           <GitCompare className="w-3.5 h-3.5 shrink-0" />
@@ -440,15 +440,15 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
       {/* Scrollable Workspace Body */}
       <div className="overflow-y-auto p-3.5 space-y-4 flex-1 min-h-0">
         {appliedBanner && (
-          <div className="px-3 py-2 rounded-xl bg-emerald-950/35 border border-emerald-500/40 text-emerald-100 text-xs flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-100 text-xs flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 min-w-0">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="truncate">اصلاح «{appliedBanner}» اعمال و بازشماری شد.</span>
             </span>
             <button
               type="button"
               onClick={() => setAppliedBanner(null)}
-              className="p-1 text-emerald-300 hover:text-white shrink-0"
+              className="p-1 text-emerald-700 dark:text-emerald-300 hover:text-slate-900 dark:hover:text-white shrink-0"
               title="بستن اعلان"
             >
               <X className="w-3.5 h-3.5" />
@@ -458,16 +458,16 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
 
         {/* Locked Scenario Guard Notice */}
         {scenario.isLocked && (
-          <div className="px-3 py-2.5 rounded-xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-2">
+          <div className="px-3 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 min-w-0">
-              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+              <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span>سناریو قفل است؛ برای اعمال اصلاح‌ها قفل را باز کنید.</span>
             </span>
             {onUnlock && (
               <button
                 type="button"
                 onClick={onUnlock}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-100 text-[11px] font-bold shrink-0 whitespace-nowrap"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-900 dark:text-amber-100 text-[11px] font-bold shrink-0 whitespace-nowrap"
               >
                 <Unlock className="w-3.5 h-3.5" />
                 <span>باز کردن قفل</span>
@@ -479,32 +479,32 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
         {innerTab === 'FIXES' && (
           <div className="space-y-4">
             {/* Compact 3-Metric Verdict Strip (Single Flat Hairline Grid) */}
-            <div className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-800 border border-slate-800 rounded-xl bg-slate-950/60">
+            <div className="grid grid-cols-3 divide-x divide-x-reverse divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-950/60">
               <div className="px-3 py-2 text-center">
-                <div className="text-[10px] text-slate-400">امتیاز ساختار</div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">امتیاز ساختار</div>
                 <div
                   className={`text-sm font-black font-mono tabular-nums mt-0.5 ${
-                    isFullyValid ? (hasWarnings ? 'text-amber-300' : 'text-emerald-300') : 'text-rose-300'
+                    isFullyValid ? (hasWarnings ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-300') : 'text-rose-600 dark:text-rose-300'
                   }`}
                 >
                   {summary.validityScore}%
                 </div>
               </div>
               <div className="px-3 py-2 text-center">
-                <div className="text-[10px] text-slate-400">خطای بنیادین</div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">خطای بنیادین</div>
                 <div
                   className={`text-sm font-black font-mono tabular-nums mt-0.5 ${
-                    hardFails.length > 0 ? 'text-rose-300' : 'text-emerald-300'
+                    hardFails.length > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600 dark:text-emerald-300'
                   }`}
                 >
                   {hardFails.length}
                 </div>
               </div>
               <div className="px-3 py-2 text-center">
-                <div className="text-[10px] text-slate-400">هشدار هندسی</div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">هشدار هندسی</div>
                 <div
                   className={`text-sm font-black font-mono tabular-nums mt-0.5 ${
-                    softFails.length > 0 ? 'text-amber-300' : 'text-slate-300'
+                    softFails.length > 0 ? 'text-amber-600 dark:text-amber-300' : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   {softFails.length}
@@ -516,20 +516,20 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
             {summary.nonIdealPatternFlag?.isNonIdeal && (
               <div
                 data-testid="non-ideal-pattern-spotlight"
-                className="p-3 rounded-xl border border-amber-500/40 bg-slate-900/70 space-y-2"
+                className="p-3 rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/70 dark:bg-slate-900/70 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-200">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                     <span>{summary.nonIdealPatternFlag.labelFa}</span>
                   </span>
                   {summary.nonIdealPatternFlag.isDetected33333Diagonal && (
-                    <span className="text-[10.5px] font-mono tabular-nums text-amber-300">
+                    <span className="text-[10.5px] font-mono tabular-nums text-amber-700 dark:text-amber-300">
                       3-3-3-3-3
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
+                <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
                   {summary.nonIdealPatternFlag.reasonFa}
                 </p>
                 {summary.nonIdealPatternFlag.suggestedPattern &&
@@ -557,32 +557,32 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
             {/* Recommended Auto-Fixes (Action-First) */}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                  <Wand2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Wand2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   <span>اصلاح‌های پیشنهادی روی چارت</span>
                 </h4>
                 {simulatedSuggestions.length > 0 && (
-                  <span className="text-[10.5px] font-mono tabular-nums text-slate-400">
+                  <span className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     {simulatedSuggestions.length} راهکار
                   </span>
                 )}
               </div>
 
               {simulatedSuggestions.length > 0 ? (
-                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800/80 bg-white dark:bg-slate-950/50 overflow-hidden">
                   {simulatedSuggestions.map(fix => (
-                    <div key={fix.id} className="p-3 space-y-2 hover:bg-slate-900/40 transition-colors">
+                    <div key={fix.id} className="p-3 space-y-2 hover:bg-slate-50 dark:hover:bg-slate-900/40 transition-colors">
                       <div className="flex items-start justify-between gap-2.5">
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-1.5">
                             {fix.kind === 'MORPH_PATTERN' ? (
-                              <GitCompare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                              <GitCompare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                             ) : (
-                              <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                             )}
-                            <h5 className="text-xs font-bold text-white leading-snug">{fix.titleFa}</h5>
+                            <h5 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">{fix.titleFa}</h5>
                           </div>
-                          <p className="text-[11px] text-slate-300 leading-relaxed">
+                          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                             {fix.descriptionFa}
                           </p>
                         </div>
@@ -590,19 +590,19 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                         <div className="text-left font-mono tabular-nums shrink-0">
                           <div
                             className={`text-xs font-black ${
-                              fix.projectedValid ? 'text-emerald-300' : 'text-amber-300'
+                              fix.projectedValid ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'
                             }`}
                           >
                             {fix.projectedScore}%
                           </div>
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">
                             {fix.deltaScore > 0 ? `+${fix.deltaScore}%` : fix.projectedValid ? 'معتبر' : 'بهبود'}
                           </div>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
-                        <span className="text-[10.5px] font-mono tabular-nums text-cyan-300 leading-relaxed">
+                        <span className="text-[10.5px] font-mono tabular-nums text-cyan-700 dark:text-cyan-300 leading-relaxed">
                           {fix.previewDiffFa}
                         </span>
                         <button
@@ -620,12 +620,12 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   ))}
                 </div>
               ) : !isFullyValid ? (
-                <div className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                   برای رفع این خطا، نقاط موج را مستقیماً روی چارت جابجا کنید یا از تب «مقایسه ۱۵ الگو» الگوی سازگارتر را انتخاب نمایید.
                 </div>
               ) : (
-                <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-emerald-100 text-[11px] flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-100 text-[11px] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <span>تمامی قوانین بنیادین برقرار هستند و نیازی به اصلاح اجباری نیست.</span>
                 </div>
               )}
@@ -633,14 +633,14 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
 
             {/* Violated Rules Spotlight */}
             {(hardFails.length > 0 || softFails.length > 0) && (
-              <section className="space-y-2 pt-1 border-t border-slate-800/80">
+              <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-slate-800/80">
                 <div className="flex items-center justify-between text-xs">
-                  <h4 className="font-bold text-slate-200">موارد نیازمند بررسی</h4>
-                  <span className="font-mono text-[10.5px] text-rose-300 tabular-nums">
+                  <h4 className="font-bold text-slate-800 dark:text-slate-200">موارد نیازمند بررسی</h4>
+                  <span className="font-mono text-[10.5px] text-rose-600 dark:text-rose-300 tabular-nums">
                     {hardFails.length} خطا · {softFails.length} هشدار
                   </span>
                 </div>
-                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800/80 bg-white dark:bg-slate-950/50 overflow-hidden">
                   {[...hardFails, ...softFails].map(rule => {
                     const legIdx = getLegIndexForRuleId(rule.ruleId);
                     return (
@@ -650,16 +650,16 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                           if (legIdx !== null) onHighlightLeg?.(legIdx);
                         }}
                         onMouseLeave={() => onHighlightLeg?.(null)}
-                        className="p-3 space-y-1 hover:bg-slate-900/50 transition-colors"
+                        className="p-3 space-y-1 hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-2 min-w-0">
                             {rule.type === 'HARD' ? (
-                              <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                              <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                             ) : (
-                              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                             )}
-                            <span className="text-[11.5px] font-bold text-slate-100 leading-snug">
+                            <span className="text-[11.5px] font-bold text-slate-900 dark:text-slate-100 leading-snug">
                               {rule.nameFa}
                             </span>
                           </div>
@@ -669,7 +669,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-300 leading-relaxed pr-6">
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed pr-6">
                           {rule.messageFa}
                         </p>
                       </div>
@@ -685,10 +685,10 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
           <div className="space-y-4">
             {/* Geometric Wave Ratio Telemetry (Clean Flat Table/Bars) */}
             {waveMetrics && (
-              <section className="border border-slate-800 rounded-xl bg-slate-950/50 p-3 space-y-2.5">
+              <section className="border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-950/50 p-3 space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-200">هندسه و نسبت طول امواج</span>
-                  <span className="text-slate-400 font-mono tabular-nums text-[11px]">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">هندسه و نسبت طول امواج</span>
+                  <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums text-[11px]">
                     ابطال: {summary.invalidationPrice.toLocaleString()}
                   </span>
                 </div>
@@ -696,12 +696,12 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                 <div className="grid grid-cols-3 gap-2.5 pt-1">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10.5px]">
-                      <span className="text-slate-400">موج ۱</span>
-                      <span className="font-mono tabular-nums text-slate-100">{formatDeltaLen(waveMetrics.len1)}</span>
+                      <span className="text-slate-500 dark:text-slate-400">موج ۱</span>
+                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{formatDeltaLen(waveMetrics.len1)}</span>
                     </div>
-                    <div className="h-1.5 rounded bg-slate-800 overflow-hidden">
+                    <div className="h-1.5 rounded bg-slate-200 dark:bg-slate-800 overflow-hidden">
                       <div
-                        className="h-full bg-sky-400"
+                        className="h-full bg-sky-500 dark:bg-sky-400"
                         style={{ width: `${Math.max(8, (waveMetrics.len1 / waveMetrics.maxImpulseLen) * 100)}%` }}
                       />
                     </div>
@@ -709,12 +709,12 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   {waveMetrics.hasW3 && (
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-slate-400">موج ۳</span>
-                        <span className="font-mono tabular-nums text-emerald-300">{formatDeltaLen(waveMetrics.len3)}</span>
+                        <span className="text-slate-500 dark:text-slate-400">موج ۳</span>
+                        <span className="font-mono tabular-nums text-emerald-600 dark:text-emerald-300">{formatDeltaLen(waveMetrics.len3)}</span>
                       </div>
-                      <div className="h-1.5 rounded bg-slate-800 overflow-hidden">
+                      <div className="h-1.5 rounded bg-slate-200 dark:bg-slate-800 overflow-hidden">
                         <div
-                          className="h-full bg-emerald-400"
+                          className="h-full bg-emerald-500 dark:bg-emerald-400"
                           style={{ width: `${Math.max(8, (waveMetrics.len3 / waveMetrics.maxImpulseLen) * 100)}%` }}
                         />
                       </div>
@@ -723,12 +723,12 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   {waveMetrics.hasW5 && (
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[10.5px]">
-                        <span className="text-slate-400">موج ۵</span>
-                        <span className="font-mono tabular-nums text-indigo-300">{formatDeltaLen(waveMetrics.len5)}</span>
+                        <span className="text-slate-500 dark:text-slate-400">موج ۵</span>
+                        <span className="font-mono tabular-nums text-indigo-600 dark:text-indigo-300">{formatDeltaLen(waveMetrics.len5)}</span>
                       </div>
-                      <div className="h-1.5 rounded bg-slate-800 overflow-hidden">
+                      <div className="h-1.5 rounded bg-slate-200 dark:bg-slate-800 overflow-hidden">
                         <div
-                          className="h-full bg-indigo-400"
+                          className="h-full bg-indigo-500 dark:bg-indigo-400"
                           style={{ width: `${Math.max(8, (waveMetrics.len5 / waveMetrics.maxImpulseLen) * 100)}%` }}
                         />
                       </div>
@@ -736,16 +736,16 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-4 text-[11px] font-mono tabular-nums pt-1 border-t border-slate-800/80 flex-wrap">
-                  <span className="text-slate-400">
+                <div className="flex items-center gap-4 text-[11px] font-mono tabular-nums pt-1 border-t border-slate-200 dark:border-slate-800/80 flex-wrap">
+                  <span className="text-slate-500 dark:text-slate-400">
                     اصلاح ۲/۱:{' '}
-                    <strong className={waveMetrics.r2Pct >= 100 ? 'text-rose-400' : 'text-cyan-300'}>
+                    <strong className={waveMetrics.r2Pct >= 100 ? 'text-rose-600 dark:text-rose-400' : 'text-cyan-700 dark:text-cyan-300'}>
                       {waveMetrics.r2Pct}%
                     </strong>
                   </span>
                   {waveMetrics.hasW4 && (
-                    <span className="text-slate-400">
-                      اصلاح ۴/۳: <strong className="text-cyan-300">{waveMetrics.r4Pct}%</strong>
+                    <span className="text-slate-500 dark:text-slate-400">
+                      اصلاح ۴/۳: <strong className="text-cyan-700 dark:text-cyan-300">{waveMetrics.r4Pct}%</strong>
                     </span>
                   )}
                 </div>
@@ -754,13 +754,13 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
 
             {hardRules.length > 0 && (
               <section className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-200 flex items-center justify-between">
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between">
                   <span>قوانین بنیادین و فرکتالی</span>
-                  <span className="font-mono text-[10.5px] text-slate-400 tabular-nums">
+                  <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
                     {hardRules.filter(r => r.passed).length}/{hardRules.length} موفق
                   </span>
                 </div>
-                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800/80 bg-white dark:bg-slate-950/50 overflow-hidden">
                   {hardRules.map(rule => (
                     <div
                       key={rule.ruleId}
@@ -769,28 +769,28 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                         if (!rule.passed && l !== null) onHighlightLeg?.(l);
                       }}
                       onMouseLeave={() => onHighlightLeg?.(null)}
-                      className={`p-3 space-y-1 ${!rule.passed ? 'bg-rose-950/20' : ''}`}
+                      className={`p-3 space-y-1 ${!rule.passed ? 'bg-rose-50/70 dark:bg-rose-950/20' : ''}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="flex items-start gap-2 min-w-0">
                           {rule.passed ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                           ) : (
-                            <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                           )}
-                          <span className="text-[11.5px] font-bold text-slate-100 leading-snug">
+                          <span className="text-[11.5px] font-bold text-slate-900 dark:text-slate-100 leading-snug">
                             {rule.nameFa}
                           </span>
                         </span>
                         <span
                           className={`font-mono tabular-nums text-[10.5px] font-bold shrink-0 ${
-                            rule.passed ? 'text-emerald-300' : 'text-rose-300'
+                            rule.passed ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
                           }`}
                         >
                           {rule.score}%
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed pr-6">{rule.messageFa}</p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed pr-6">{rule.messageFa}</p>
                     </div>
                   ))}
                 </div>
@@ -799,34 +799,34 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
 
             {softAndFibRules.length > 0 && (
               <section className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-200 flex items-center justify-between">
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between">
                   <span>نسبت‌های فیبوناچی و چگالی</span>
-                  <span className="font-mono text-[10.5px] text-slate-400 tabular-nums">
+                  <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums">
                     {softAndFibRules.filter(r => r.passed).length}/{softAndFibRules.length} مطلوب
                   </span>
                 </div>
-                <div className="border border-slate-800 rounded-xl divide-y divide-slate-800/80 bg-slate-950/50 overflow-hidden">
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800/80 bg-white dark:bg-slate-950/50 overflow-hidden">
                   {softAndFibRules.map(rule => (
                     <div
                       key={rule.ruleId}
-                      className={`p-3 space-y-1 ${!rule.passed ? 'bg-amber-950/15' : ''}`}
+                      className={`p-3 space-y-1 ${!rule.passed ? 'bg-amber-50/70 dark:bg-amber-950/15' : ''}`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="flex items-start gap-2 min-w-0">
                           {rule.passed ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                           ) : (
-                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                           )}
-                          <span className="text-[11.5px] font-semibold text-slate-100 leading-snug">
+                          <span className="text-[11.5px] font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                             {rule.nameFa}
                           </span>
                         </span>
-                        <span className="font-mono tabular-nums text-[10.5px] text-slate-400 shrink-0">
+                        <span className="font-mono tabular-nums text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0">
                           {rule.score}%
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-300 leading-relaxed pr-6">{rule.messageFa}</p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed pr-6">{rule.messageFa}</p>
                     </div>
                   ))}
                 </div>

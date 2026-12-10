@@ -135,10 +135,10 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
           : 'bg-rose-500',
       textColor:
         summary.validityScore >= 80
-          ? 'text-emerald-300'
+          ? 'text-emerald-600 dark:text-emerald-300'
           : summary.validityScore >= 50
-          ? 'text-amber-300'
-          : 'text-rose-300'
+          ? 'text-amber-600 dark:text-amber-300'
+          : 'text-rose-600 dark:text-rose-300'
     },
     {
       key: 'idealness',
@@ -146,16 +146,16 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
       value: summary.idealnessScore,
       barColor:
         summary.idealnessScore >= 80
-          ? 'bg-cyan-400'
+          ? 'bg-cyan-500 dark:bg-cyan-400'
           : summary.idealnessScore >= 50
-          ? 'bg-amber-400'
+          ? 'bg-amber-500 dark:bg-amber-400'
           : 'bg-rose-500',
       textColor:
         summary.idealnessScore >= 80
-          ? 'text-cyan-300'
+          ? 'text-cyan-700 dark:text-cyan-300'
           : summary.idealnessScore >= 50
-          ? 'text-amber-300'
-          : 'text-rose-300'
+          ? 'text-amber-600 dark:text-amber-300'
+          : 'text-rose-600 dark:text-rose-300'
     },
     {
       key: 'confidence',
@@ -163,16 +163,16 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
       value: summary.confidenceScore,
       barColor:
         summary.confidenceScore >= 80
-          ? 'bg-indigo-400'
+          ? 'bg-indigo-500 dark:bg-indigo-400'
           : summary.confidenceScore >= 50
-          ? 'bg-amber-400'
+          ? 'bg-amber-500 dark:bg-amber-400'
           : 'bg-rose-500',
       textColor:
         summary.confidenceScore >= 80
-          ? 'text-indigo-300'
+          ? 'text-indigo-600 dark:text-indigo-300'
           : summary.confidenceScore >= 50
-          ? 'text-amber-300'
-          : 'text-rose-300'
+          ? 'text-amber-600 dark:text-amber-300'
+          : 'text-rose-600 dark:text-rose-300'
     }
   ];
 
@@ -185,42 +185,42 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
 
   const statusTextColor =
     statusTone === 'VALID'
-      ? 'text-emerald-400'
+      ? 'text-emerald-600 dark:text-emerald-400'
       : statusTone === 'WARNING'
-      ? 'text-amber-300'
-      : 'text-rose-400';
+      ? 'text-amber-600 dark:text-amber-300'
+      : 'text-rose-600 dark:text-rose-400';
 
   return (
     <section
       aria-label="شاخص‌های ارزیابی موتور قوانین"
-      className="rounded-xl bg-slate-900/80 border border-slate-800 overflow-hidden"
+      className="rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs dark:shadow-none"
     >
       {/* Header Row */}
-      <div className="px-3 sm:px-3.5 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3 sm:px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {statusTone === 'VALID' ? (
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           ) : statusTone === 'WARNING' ? (
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
           ) : (
-            <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
           )}
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
               <span className="truncate">پایش بصری موتور قوانین</span>
-              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">·</span>
               <span className={`text-[11px] font-semibold whitespace-nowrap ${statusTextColor}`}>
                 {statusText}
               </span>
             </div>
-            <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+            <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
               {PATTERN_LABELS_FA[scenario.patternType].split('(')[0].trim()} · {scenario.vertices.length} پیوت
             </div>
           </div>
         </div>
 
         {/* Segmented Mode Switcher */}
-        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950 border border-slate-800 shrink-0 max-w-full overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 shrink-0 max-w-full overflow-x-auto scrollbar-none">
           <button
             type="button"
             onClick={() => setViewMode('RADAR_BARS')}
@@ -228,7 +228,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
             className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               viewMode === 'RADAR_BARS'
                 ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Radar className="w-3 h-3" />
@@ -241,7 +241,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
             className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               viewMode === 'RULE_BREAKDOWN'
                 ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <BarChart3 className="w-3 h-3" />
@@ -254,7 +254,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
             className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
               viewMode === 'AUTO_DETECT'
                 ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <Sparkles className="w-3 h-3" />
@@ -296,7 +296,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
                     key={level}
                     points={ringPts}
                     fill="none"
-                    stroke={level === 100 ? '#334155' : '#1e293b'}
+                    className={level === 100 ? 'stroke-slate-300 dark:stroke-slate-700' : 'stroke-slate-200 dark:stroke-slate-800'}
                     strokeWidth={level === 100 ? 1.2 : 0.9}
                     strokeDasharray={level === 50 ? '2.5 2.5' : undefined}
                   />
@@ -313,7 +313,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
                     y1={cy}
                     x2={outer.x}
                     y2={outer.y}
-                    stroke="#1e293b"
+                    className="stroke-slate-200 dark:stroke-slate-800"
                     strokeWidth={1}
                   />
                 );
@@ -337,7 +337,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
                   cy={pt.y}
                   r={3.2}
                   fill={radarStroke}
-                  stroke="#0f172a"
+                  className="stroke-white dark:stroke-slate-900"
                   strokeWidth={1.2}
                 />
               ))}
@@ -358,7 +358,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
                     y={labelPt.y}
                     textAnchor={anchor}
                     dominantBaseline="middle"
-                    className="fill-slate-300 text-[9.5px] font-medium"
+                    className="fill-slate-700 dark:fill-slate-300 text-[9.5px] font-medium"
                   >
                     {ax.labelFa}
                   </text>
@@ -372,13 +372,13 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
             {primaryBars.map(metric => (
               <div key={metric.key} className="space-y-1">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="text-slate-300 font-medium truncate">{metric.label}</span>
+                  <span className="text-slate-700 dark:text-slate-300 font-medium truncate">{metric.label}</span>
                   <span className={`font-mono font-bold tabular-nums shrink-0 ${metric.textColor}`}>
                     {metric.value}%
                   </span>
                 </div>
                 <div
-                  className="h-2 rounded-full bg-slate-950 border border-slate-800/90 overflow-hidden"
+                  className="h-2 rounded-full bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800/90 overflow-hidden"
                   role="progressbar"
                   aria-valuenow={metric.value}
                   aria-valuemin={0}
@@ -394,22 +394,22 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
             ))}
 
             {/* Quick Category Totals */}
-            <div className="pt-1.5 border-t border-slate-800/80 grid grid-cols-3 gap-2 text-[10.5px] font-mono tabular-nums">
+            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 grid grid-cols-3 gap-2 text-[10.5px] font-mono tabular-nums">
               <div>
                 <div className="text-slate-500">سخت</div>
-                <div className={evaluation.hardPassCount === evaluation.hardRules.length ? 'text-emerald-300 font-bold' : 'text-rose-400 font-bold'}>
+                <div className={evaluation.hardPassCount === evaluation.hardRules.length ? 'text-emerald-600 dark:text-emerald-300 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold'}>
                   {evaluation.hardPassCount}/{evaluation.hardRules.length}
                 </div>
               </div>
               <div>
                 <div className="text-slate-500">ساختار</div>
-                <div className="text-cyan-300 font-bold">
+                <div className="text-cyan-700 dark:text-cyan-300 font-bold">
                   {evaluation.structPassCount}/{evaluation.structRules.length}
                 </div>
               </div>
               <div>
                 <div className="text-slate-500">فیبو</div>
-                <div className="text-indigo-300 font-bold">
+                <div className="text-indigo-600 dark:text-indigo-300 font-bold">
                   {evaluation.fibPassCount}/{evaluation.fibRules.length}
                 </div>
               </div>
@@ -418,24 +418,24 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
         </div>
       ) : (
         /* Per-Rule Score Progress List */
-        <div className="divide-y divide-slate-800/80 max-h-56 overflow-y-auto">
+        <div className="divide-y divide-slate-200 dark:divide-slate-800/80 max-h-56 overflow-y-auto">
           {summary.rules.map(rule => (
             <div key={rule.ruleId} className="px-3.5 py-2 space-y-1">
               <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                <span className="text-slate-200 font-medium truncate">{rule.nameFa}</span>
+                <span className="text-slate-800 dark:text-slate-200 font-medium truncate">{rule.nameFa}</span>
                 <span
                   className={`font-mono font-bold tabular-nums shrink-0 ${
                     rule.passed
-                      ? 'text-emerald-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
                       : rule.type === 'HARD'
-                      ? 'text-rose-400'
-                      : 'text-amber-300'
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-amber-600 dark:text-amber-300'
                   }`}
                 >
                   {rule.score}%
                 </span>
               </div>
-              <div className="h-1.5 rounded-full bg-slate-950 overflow-hidden">
+              <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-950 overflow-hidden">
                 <div
                   className={`h-full rounded-full ${
                     rule.passed
@@ -455,22 +455,22 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
       {(summary.wave1ExtensionProbable ||
         summary.wave4ComplexCorrectionProbable ||
         summary.wave5TruncationOrTerminalHint) && (
-        <div className="px-3.5 py-2 border-t border-slate-800/80 bg-amber-950/15 space-y-1 text-[10.5px] text-amber-200">
+        <div className="px-3.5 py-2 border-t border-slate-200 dark:border-slate-800/80 bg-amber-50 dark:bg-amber-950/15 space-y-1 text-[10.5px] text-amber-800 dark:text-amber-200">
           {summary.wave1ExtensionProbable && (
             <div className="flex items-start gap-1.5">
-              <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <span>اصلاح موج ۲ &lt; ۲۳.۶٪ موج ۱ ← احتمال کشیدگی موج ۱</span>
             </div>
           )}
           {summary.wave4ComplexCorrectionProbable && (
             <div className="flex items-start gap-1.5">
-              <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <span>اصلاح موج ۴ &gt; ۵۰٪ موج ۳ ← احتمال اصلاح پیچیده‌تر (فلت / مثلث)</span>
             </div>
           )}
           {summary.wave5TruncationOrTerminalHint && (
             <div className="flex items-start gap-1.5">
-              <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <span>موج ۵ کوتاه‌تر از موج ۳ ← احتمال کوتاه‌شدگی (Truncation) یا ترمینال</span>
             </div>
           )}
@@ -479,30 +479,30 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
 
       {/* Compact Always-Visible Unified Auto-Detection & Corrective Wave Readout */}
       {summary.unifiedDetection && (
-        <div className="px-3.5 py-2 border-t border-slate-800/80 bg-slate-950/45 space-y-1 text-[10.5px]">
+        <div className="px-3.5 py-2 border-t border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-950/45 space-y-1 text-[10.5px]">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-slate-400">
+            <span className="text-slate-500 dark:text-slate-400">
               تشخیص خودکار:{' '}
               <strong
                 className={
-                  summary.unifiedDetection.idealness === 'IDEAL' ? 'text-emerald-300' : 'text-amber-300'
+                  summary.unifiedDetection.idealness === 'IDEAL' ? 'text-emerald-600 dark:text-emerald-300' : 'text-amber-600 dark:text-amber-300'
                 }
               >
                 {summary.unifiedDetection.primaryPatternLabelFa.split('(')[0].trim()}
               </strong>
-              <span className="text-slate-600 mx-1">·</span>
-              <span className="text-slate-300">
+              <span className="text-slate-400 dark:text-slate-600 mx-1">·</span>
+              <span className="text-slate-700 dark:text-slate-300">
                 {summary.unifiedDetection.idealness === 'IDEAL' ? 'ایده‌آل' : 'غیرایده‌آل'}
               </span>
             </span>
-            <span className="font-mono tabular-nums text-cyan-300">
+            <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
               {summary.unifiedDetection.subwaveSignature}
             </span>
           </div>
           {summary.unifiedDetection.correctiveWaves.length > 0 && (
-            <div className="text-[10px] text-slate-300 truncate">
+            <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">
               موج اصلاحی / رسم‌شده:{' '}
-              <span className="text-cyan-200 font-medium">
+              <span className="text-cyan-700 dark:text-cyan-200 font-medium">
                 {summary.unifiedDetection.drawnCorrectiveTypeLabelFa ||
                   summary.unifiedDetection.correctiveWaves.map(c => `${c.labelFa}: ${c.typeLabelFa}`).join(' · ')}
               </span>
@@ -515,34 +515,34 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
       {summary.flatPatternFlag && (summary.flatPatternFlag.isFlaggedFlat || summary.flatPatternFlag.isStructure335) && (
         <div
           data-testid="rules-engine-flat-indicator"
-          className={`px-3.5 py-2 border-t border-slate-800/80 space-y-1.5 text-[10.5px] ${
+          className={`px-3.5 py-2 border-t border-slate-200 dark:border-slate-800/80 space-y-1.5 text-[10.5px] ${
             summary.flatPatternFlag.isRunningExcluded
-              ? 'bg-rose-950/30 text-rose-100'
+              ? 'bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-100'
               : summary.flatPatternFlag.isFlaggedFlat
-              ? 'bg-emerald-950/20 text-emerald-100'
-              : 'bg-rose-950/20 text-rose-100'
+              ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-900 dark:text-emerald-100'
+              : 'bg-rose-50 dark:bg-rose-950/20 text-rose-900 dark:text-rose-100'
           }`}
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="flex items-center gap-1.5 font-bold">
               {summary.flatPatternFlag.isFlaggedFlat && !summary.flatPatternFlag.isRunningExcluded ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               ) : (
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
               )}
               <span>{summary.flatPatternFlag.labelFa}</span>
             </span>
-            <span className="font-mono tabular-nums text-cyan-300">
+            <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
               {summary.flatPatternFlag.subtypeLabelEn} · B/A: {summary.flatPatternFlag.bRetracePct}% · C/B: {summary.flatPatternFlag.cPctOfB}%
             </span>
           </div>
           {summary.flatPatternFlag.isRunningExcluded && summary.flatPatternFlag.exclusionReasonFa && (
-            <div className="text-[10px] font-semibold text-rose-300 flex items-center gap-1.5">
+            <div className="text-[10px] font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
               <AlertTriangle className="w-3 h-3 shrink-0" />
               <span>حذف فلت جاری (Running Excluded): {summary.flatPatternFlag.exclusionReasonFa}</span>
             </div>
           )}
-          <p className="text-[10px] text-slate-300 leading-relaxed">{summary.flatPatternFlag.reasonFa}</p>
+          <p className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed">{summary.flatPatternFlag.reasonFa}</p>
           {summary.flatPatternFlag.isFlaggedFlat &&
             !summary.flatPatternFlag.isRunningExcluded &&
             onApplyPattern &&
@@ -551,7 +551,7 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
               <button
                 type="button"
                 onClick={() => onApplyPattern(summary.flatPatternFlag!.suggestedPattern)}
-                className="w-full py-1 px-2.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/45 text-emerald-100 text-[10.5px] font-bold flex items-center justify-between gap-2 transition-colors"
+                className="w-full py-1 px-2.5 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 dark:bg-emerald-600/25 dark:hover:bg-emerald-600/40 border border-emerald-400 dark:border-emerald-500/45 text-emerald-900 dark:text-emerald-100 text-[10.5px] font-bold flex items-center justify-between gap-2 transition-colors"
               >
                 <span>
                   تغییر سناریو به {PATTERN_LABELS_FA[summary.flatPatternFlag.suggestedPattern].split('(')[0].trim()}
@@ -566,29 +566,29 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
       {summary.marketTerminalFlag && (
         <div
           data-testid="rules-engine-market-terminal-warning"
-          className={`px-3.5 py-2 border-t border-slate-800/80 space-y-1 text-[10.5px] ${
+          className={`px-3.5 py-2 border-t border-slate-200 dark:border-slate-800/80 space-y-1 text-[10.5px] ${
             summary.marketTerminalFlag.isFlatAtMarketEnd
-              ? 'bg-rose-950/35 text-rose-100'
-              : 'bg-slate-950/55 text-slate-300'
+              ? 'bg-rose-50 dark:bg-rose-950/35 text-rose-900 dark:text-rose-100'
+              : 'bg-slate-50 dark:bg-slate-950/55 text-slate-700 dark:text-slate-300'
           }`}
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="flex items-center gap-1.5 font-bold">
               {summary.marketTerminalFlag.isFlatAtMarketEnd ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
               ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               )}
               <span>{summary.marketTerminalFlag.warningLabelFa}</span>
             </span>
-            <span className="font-mono tabular-nums text-[10px] text-slate-400">
+            <span className="font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400">
               فاصله تا انتهای چارت: {summary.marketTerminalFlag.distanceFromEndCandles} کندل
             </span>
           </div>
-          <p className="text-[10px] text-slate-300 leading-relaxed">
+          <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed">
             {summary.marketTerminalFlag.warningReasonFa}
           </p>
-          <p className="text-[9.5px] text-cyan-300/90 leading-relaxed">
+          <p className="text-[9.5px] text-cyan-700 dark:text-cyan-300/90 leading-relaxed">
             {summary.marketTerminalFlag.countingPriorityNoteFa}
           </p>
         </div>
@@ -598,38 +598,38 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
       {summary.triangleReport && (
         <div
           data-testid="rules-engine-triangle-indicator"
-          className={`px-3.5 py-2 border-t border-slate-800/80 space-y-1 text-[10.5px] ${
+          className={`px-3.5 py-2 border-t border-slate-200 dark:border-slate-800/80 space-y-1 text-[10.5px] ${
             summary.triangleReport.detected && summary.triangleReport.positionValid
-              ? 'bg-emerald-950/20 text-emerald-100'
-              : 'bg-rose-950/25 text-rose-100'
+              ? 'bg-emerald-50 dark:bg-emerald-950/20 text-emerald-900 dark:text-emerald-100'
+              : 'bg-rose-50 dark:bg-rose-950/25 text-rose-900 dark:text-rose-100'
           }`}
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="font-bold">
               {summary.triangleReport.triangleTypeLabelFa}
             </span>
-            <span className="font-mono tabular-nums text-cyan-300">
+            <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
               {summary.triangleReport.subwaveSignature || '3-3-3-3-3'} · فراوانی {summary.triangleReport.frequencyPct}
             </span>
           </div>
-          <p className="text-[10px] text-slate-300 leading-relaxed">
+          <p className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed">
             {summary.triangleReport.tradabilityLabelFa || summary.triangleReport.tradingApproachFa}
           </p>
         </div>
       )}
 
       {/* Clean Footer Metadata Strip (No Static Pills) */}
-      <div className="px-3.5 py-2 bg-slate-950/65 border-t border-slate-800 flex items-center justify-between gap-2 text-[10.5px] text-slate-400 font-mono tabular-nums">
+      <div className="px-3.5 py-2 bg-slate-50 dark:bg-slate-950/65 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
         <span>
           ابطال:{' '}
-          <strong className="text-slate-200">
+          <strong className="text-slate-800 dark:text-slate-200">
             {summary.invalidationPrice > 0 ? summary.invalidationPrice.toLocaleString() : '--'}
           </strong>
         </span>
-        <span className="text-slate-600" aria-hidden="true">·</span>
+        <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">·</span>
         <span>
           امتیاز کل قوانین:{' '}
-          <strong className="text-slate-200">
+          <strong className="text-slate-800 dark:text-slate-200">
             {summary.rules.filter(r => r.passed).length}/{summary.rules.length}
           </strong>
         </span>

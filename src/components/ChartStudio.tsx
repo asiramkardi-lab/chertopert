@@ -39,7 +39,7 @@ import {
   AuditWindowPrefs,
   loadAuditWindowPrefs
 } from './AuditWorkspaceWindow';
-import { useOptionalAuditWorkspace } from './AuditWorkspaceContext';
+import { useOptionalAppTheme } from './AppThemeContext';
 import { RuleViolationToast, ActiveViolationToast, ValidWaveSnapshot } from './RuleViolationToast';
 import {
   filterPatternsForRole
@@ -88,7 +88,9 @@ import {
 } from '../engine/patternDrawingTools';
 import {
   ChartStudioTheme,
+  getPresetTheme,
   hexToRgba,
+  isLightHexColor,
   loadChartTheme,
   saveChartTheme
 } from '../engine/chartTheme';
@@ -183,6 +185,8 @@ interface ChartStudioProps {
     vertices: WaveVertex[],
     customName?: string
   ) => void;
+  onOpenSidebarAudit?: () => void;
+  isSidebarAuditOpen?: boolean;
 }
 
 const QUICK_LABELS = ['0', '1', '2', '3', '4', '5', 'A', 'B', 'C', 'D', 'E', 'W', 'X', 'Y'];
@@ -232,7 +236,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   candlesByTf,
   fractalTreeNodes,
   onDirectionChange,
-  onCreateCustomScenarioWithPattern
+  onCreateCustomScenarioWithPattern,
+  onOpenSidebarAudit,
+  isSidebarAuditOpen = false
 }) => {
   const rootWrapperRef = useRef<HTMLDivElement>(null);
   const tvBridgeRef = useRef<TradingViewCanvasBridge | null>(null);
@@ -332,7 +338,53 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       activeScenario.vertices.map(v => v.label)
     )
   );
-  const [chartTheme, setChartTheme] = useState<ChartStudioTheme>(() => loadChartTheme());
+  const appTheme = useOptionalAppTheme();
+  const [chartTheme, setChartTheme] = useState<ChartStudioTheme>(() => {
+    const loaded = loadChartTheme();
+    if (
+      appTheme?.colorMode === 'light' &&
+      loaded.presetId !== 'custom' &&
+      !isLightHexColor(loaded.priceAction.backgroundColor)
+    ) {
+      return getPresetTheme('daylight-clean');
+    }
+    return loaded;
+  });
+  const lastDarkChartThemeRef = useRef<ChartStudioTheme>(
+    isLightHexColor(chartTheme.priceAction.backgroundColor)
+      ? getPresetTheme('minimal-dark')
+      : chartTheme
+  );
+  const prevAppColorModeRef = useRef(appTheme?.colorMode);
+
+  useEffect(() => {
+    if (!appTheme) return;
+    if (prevAppColorModeRef.current === appTheme.colorMode) return;
+    prevAppColorModeRef.current = appTheme.colorMode;
+    setChartTheme(curr => {
+      if (curr.presetId === 'custom') return curr;
+      if (appTheme.colorMode === 'light') {
+        if (!isLightHexColor(curr.priceAction.backgroundColor)) {
+          lastDarkChartThemeRef.current = curr;
+        }
+        const lightPreset = getPresetTheme('daylight-clean');
+        saveChartTheme(lightPreset);
+        return lightPreset;
+      }
+      const darkPreset =
+        lastDarkChartThemeRef.current && !isLightHexColor(lastDarkChartThemeRef.current.priceAction.backgroundColor)
+          ? lastDarkChartThemeRef.current
+          : getPresetTheme('minimal-dark');
+      saveChartTheme(darkPreset);
+      return darkPreset;
+    });
+  }, [appTheme?.colorMode]);
+
+  const isLightChartBg = useMemo(
+    () => isLightHexColor(chartTheme.priceAction.backgroundColor),
+    [chartTheme.priceAction.backgroundColor]
+  );
+
   const [showMobileToolsBar, setShowMobileToolsBar] = useState<boolean>(false);
   const [showDesktopToolsBar, setShowDesktopToolsBar] = useState<boolean>(true);
   const [isTopChromeCollapsed, setIsTopChromeCollapsed] = useState<boolean>(false);
@@ -340,10 +392,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const [dismissedInstructionStrip, setDismissedInstructionStrip] = useState<boolean>(false);
 
   const handleUpdateChartTheme = useCallback((next: ChartStudioTheme) => {
+    if (!isLightHexColor(next.priceAction.backgroundColor)) {
+      lastDarkChartThemeRef.current = next;
+    }
     setChartTheme(next);
     saveChartTheme(next);
   }, []);
-  const appAudit = useOptionalAuditWorkspace();
   const [drillNotice, setDrillNotice] = useState<string | null>(null);
   const [diagnosticOpenById, setDiagnosticOpenById] = useState<Record<string, boolean>>({});
   const [validatorOpenById, setValidatorOpenById] = useState<Record<string, boolean>>({});
@@ -456,8 +510,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
   const diagnosticOpen = Boolean(diagnosticOpenById[activeScenario.id]);
   const validatorOpen = Boolean(validatorOpenById[activeScenario.id]);
-  const isLocalAuditOpen = !appAudit && (diagnosticOpen || validatorOpen);
-  const isAuditWindowOpen = appAudit ? appAudit.isOpen : isLocalAuditOpen;
+  const isLocalAuditOpen = !onOpenSidebarAudit && (diagnosticOpen || validatorOpen);
+  const isAuditWindowOpen = onOpenSidebarAudit ? Boolean(isSidebarAuditOpen) : isLocalAuditOpen;
 
   const [dimensions, setDimensions] = useState({ width: 900, height: 600 });
   const dimensionsRef = useRef(dimensions);
@@ -889,8 +943,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       parentWaveLabel,
       latestCandles
     );
-    if (appAudit) {
-      appAudit.openAudit('ACTION_CENTER');
+    if (onOpenSidebarAudit) {
+      onOpenSidebarAudit();
     } else {
       setValidatorOpenById(prev => ({ ...prev, [latestSc.id]: true }));
       setDiagnosticOpenById(prev => ({ ...prev, [latestSc.id]: false }));
@@ -3200,7 +3254,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     <div
       ref={rootWrapperRef}
       style={{ backgroundColor: chartTheme.priceAction.backgroundColor }}
-      className="flex-1 min-h-0 flex flex-col h-full border border-slate-800 rounded-xl overflow-hidden relative select-none"
+      className="flex-1 min-h-0 flex flex-col h-full border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden relative select-none"
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={() => {
@@ -3211,20 +3265,20 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       {isTopChromeCollapsed ? (
         <div
           data-testid="chart-top-chrome-collapsed"
-          className="px-2.5 py-1 bg-[#0a1122] border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0"
+          className="px-2.5 py-1 bg-slate-50 dark:bg-[#0a1122] border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between gap-2 shrink-0"
         >
           <div className="flex items-center gap-2 min-w-0 text-[11px]">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: activeScenario.color }}
             />
-            <span className="font-mono font-bold text-white whitespace-nowrap">{assetSymbol}</span>
-            <span className="text-slate-600">·</span>
-            <span className="font-mono font-bold text-cyan-400 whitespace-nowrap">{timeframe}</span>
+            <span className="font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">{assetSymbol}</span>
+            <span className="text-slate-400 dark:text-slate-600">·</span>
+            <span className="font-mono font-bold text-cyan-600 dark:text-cyan-400 whitespace-nowrap">{timeframe}</span>
             {!hideZoneControls && (
               <>
-                <span className="text-slate-600 hidden sm:inline">·</span>
-                <span className="text-slate-300 truncate max-w-[160px] sm:max-w-[260px] hidden sm:inline">
+                <span className="text-slate-400 dark:text-slate-600 hidden sm:inline">·</span>
+                <span className="text-slate-700 dark:text-slate-300 truncate max-w-[160px] sm:max-w-[260px] hidden sm:inline">
                   {activeScenario.name}
                 </span>
               </>
@@ -3232,21 +3286,34 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {!hideToolbarLockAndReset && activeHardFailsCount > 0 && (
+            {!hideToolbarLockAndReset && (
               <button
                 type="button"
+                data-testid="chart-collapsed-evaluate-btn"
                 onClick={evaluateCurrentCount}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600/20 border border-rose-500/45 text-rose-200 text-[10px] font-bold whitespace-nowrap"
+                className={`flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold whitespace-nowrap ${
+                  activeHardFailsCount > 0
+                    ? 'bg-rose-50 dark:bg-rose-600/20 border-rose-300 dark:border-rose-500/45 text-rose-700 dark:text-rose-200'
+                    : isUserModifiedCount
+                    ? 'bg-emerald-600 border-emerald-500 text-white'
+                    : 'bg-indigo-50 dark:bg-indigo-600/20 border-indigo-300 dark:border-indigo-500/45 text-indigo-700 dark:text-indigo-200'
+                }`}
               >
                 <ShieldCheck className="w-3 h-3" />
-                <span>{activeHardFailsCount} خطا</span>
+                <span>
+                  {activeHardFailsCount > 0
+                    ? `ممیزی (${activeHardFailsCount} خطا)`
+                    : isUserModifiedCount
+                    ? 'ارزیابی تغییرات'
+                    : 'ممیزی'}
+                </span>
               </button>
             )}
             <button
               type="button"
               data-testid="toggle-chart-top-chrome"
               onClick={() => setIsTopChromeCollapsed(false)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-cyan-300 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700/80 text-cyan-700 dark:text-cyan-300 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
               title="باز کردن نوار بالای چارت"
             >
               <ChevronDown className="w-3.5 h-3.5" />
@@ -3255,30 +3322,30 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         </div>
       ) : (
-      <div className="bg-[#0c1427] border-b border-slate-800 shrink-0">
+      <div className="bg-slate-50 dark:bg-[#0c1427] border-b border-slate-200 dark:border-slate-800 shrink-0">
         {/* Row 1: Symbol/TF/Scenario + Primary Mode & Quick Actions */}
         <div className="px-2 sm:px-3 py-1 sm:py-1.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
             <div className="flex items-center gap-1 sm:gap-2 whitespace-nowrap shrink-0">
-              <span className="font-bold text-xs sm:text-sm text-white tracking-wide font-mono">{assetSymbol}</span>
-              <span className="text-slate-600">·</span>
-              <span className="text-[11px] sm:text-xs font-bold text-cyan-400 font-mono">{timeframe}</span>
-              <span className="text-slate-600 hidden sm:inline">·</span>
-              <span className="text-[11px] text-slate-400 font-mono tabular-nums hidden sm:inline">{candles.length} کندل</span>
+              <span className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white tracking-wide font-mono">{assetSymbol}</span>
+              <span className="text-slate-400 dark:text-slate-600">·</span>
+              <span className="text-[11px] sm:text-xs font-bold text-cyan-600 dark:text-cyan-400 font-mono">{timeframe}</span>
+              <span className="text-slate-400 dark:text-slate-600 hidden sm:inline">·</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums hidden sm:inline">{candles.length} کندل</span>
             </div>
 
             {!hideZoneControls && (
               <>
-                <div className="h-4 w-px bg-slate-800 hidden sm:block shrink-0" />
+                <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 hidden sm:block shrink-0" />
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
                     className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: activeScenario.color }}
                   />
-                  <span className="text-[11px] sm:text-xs font-semibold text-slate-100 truncate max-w-[110px] sm:max-w-[260px]">
+                  <span className="text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-100 truncate max-w-[110px] sm:max-w-[260px]">
                     {activeScenario.name}
                   </span>
-                  <span className="hidden md:inline text-[10.5px] text-slate-400 whitespace-nowrap">
+                  <span className="hidden md:inline text-[10.5px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     · {getPatternLabelShort(activeScenario.patternType)}
                   </span>
                 </div>
@@ -3289,7 +3356,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           {/* TradingView Engine Mode + Primary Audit / Mobile Draw & Settings / Lock / Fullscreen Controls */}
           <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap shrink-0">
             <div
-              className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0"
+              className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 shrink-0"
               title="انتخاب موتور چارت: بوم تعاملی موج‌شماری یا ویجت زنده TradingView"
             >
               <button
@@ -3298,7 +3365,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 ${
                   chartEngineMode === 'LIGHTWEIGHT_PRO'
                     ? 'bg-cyan-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <CandlestickChart className="w-3 h-3 shrink-0" />
@@ -3311,7 +3378,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 ${
                   chartEngineMode === 'TRADINGVIEW_LIVE'
                     ? 'bg-indigo-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 <Globe className="w-3 h-3 shrink-0" />
@@ -3327,8 +3394,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   onClick={() => setShowMobileDrawDock(prev => !prev)}
                   className={`sm:hidden flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap min-h-[32px] ${
                     showMobileDrawDock || drawingTool !== 'SELECT'
-                      ? 'bg-indigo-600/25 border-indigo-500/50 text-indigo-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-300'
+                      ? 'bg-indigo-50 dark:bg-indigo-600/25 border-indigo-400 dark:border-indigo-500/50 text-indigo-700 dark:text-indigo-200'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
                   }`}
                   title="نمایش یا مخفی کردن ابزارهای ترسیم TradingView"
                 >
@@ -3346,8 +3413,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   }}
                   className={`md:hidden flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap min-h-[32px] ${
                     showMobileToolsBar || hasAnyActiveOverlayLayer
-                      ? 'bg-cyan-600/20 border-cyan-500/50 text-cyan-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-400 dark:border-cyan-500/50 text-cyan-700 dark:text-cyan-200'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
                   <Layers className="w-3 h-3" />
@@ -3360,8 +3427,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   title={showDesktopToolsBar ? 'جمع کردن نوار ابزار چارت برای فضای بیشتر' : 'نمایش نوار ابزار چارت'}
                   className={`hidden md:flex items-center gap-1 px-2 py-1 text-[10.5px] font-medium rounded-lg border transition-colors whitespace-nowrap ${
                     showDesktopToolsBar
-                      ? 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'
-                      : 'bg-cyan-600/20 border-cyan-500/50 text-cyan-200'
+                      ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
+                      : 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-400 dark:border-cyan-500/50 text-cyan-700 dark:text-cyan-200'
                   }`}
                 >
                   <Layers className="w-3 h-3" />
@@ -3374,13 +3441,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <>
                 <button
                   type="button"
+                  data-testid="chart-audit-btn"
                   onClick={() => {
-                    if (appAudit) {
-                      if (appAudit.isOpen && appAudit.prefs.mode !== 'MINIMIZED') {
-                        appAudit.closeAudit();
-                      } else {
-                        evaluateCurrentCount();
-                      }
+                    if (onOpenSidebarAudit) {
+                      evaluateCurrentCount();
                       return;
                     }
                     if (diagnosticOpen || validatorOpen) {
@@ -3391,22 +3455,19 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       evaluateCurrentCount();
                     }
                   }}
-                  title="ارزیابی قوانین، تشخیص خودکار اصلاح و ممیزی ۴مرحله‌ای ساختار"
+                  title="باز کردن ممیزی ساختار در منوی سمت چپ"
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
                     isAuditWindowOpen
-                      ? 'bg-cyan-600 text-white border-cyan-500'
+                      ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
                       : activeHardFailsCount > 0
-                      ? 'bg-rose-600/20 hover:bg-rose-600/35 border-rose-500/50 text-rose-200'
-                      : isUserModifiedCount
-                      ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400/50 text-white shadow-sm shadow-emerald-950/50'
-                      : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
+                      ? 'bg-rose-50 dark:bg-rose-600/20 hover:bg-rose-100 dark:hover:bg-rose-600/35 border-rose-300 dark:border-rose-500/50 text-rose-700 dark:text-rose-200'
+                      : 'bg-indigo-50 dark:bg-indigo-600/20 hover:bg-indigo-100 dark:hover:bg-indigo-600/35 border-indigo-300 dark:border-indigo-500/45 text-indigo-700 dark:text-indigo-200'
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">ارزیابی و ممیزی</span>
-                  <span className="sm:hidden">ممیزی</span>
+                  <span>ممیزی</span>
                   {activeHardFailsCount > 0 && (
-                    <span className="text-[10px] font-mono tabular-nums text-rose-300 font-bold">
+                    <span className={`text-[10px] font-mono tabular-nums font-bold ${isAuditWindowOpen ? 'text-white' : 'text-rose-600 dark:text-rose-300'}`}>
                       · {activeHardFailsCount}
                     </span>
                   )}
@@ -3414,14 +3475,31 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
                 <button
                   type="button"
+                  data-testid="chart-evaluate-changes-btn"
+                  onClick={evaluateCurrentCount}
+                  title="ارزیابی لحظه‌ای تغییرات و بازبینی قوانین ساختار فعلی در منوی سمت چپ"
+                  className={`flex items-center gap-1 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
+                    activeHardFailsCount > 0
+                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-500 text-white shadow-sm'
+                      : isUserModifiedCount
+                      ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-sm'
+                      : 'bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-200'
+                  }`}
+                >
+                  <Activity className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span>{activeHardFailsCount > 0 ? 'بررسی خطا و اصلاح' : 'ارزیابی تغییرات'}</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={onToggleLock}
                   className={`hidden sm:flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors whitespace-nowrap ${
                     activeScenario.isLocked
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                      : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+                      ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/40'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
-                  {activeScenario.isLocked ? <Lock className="w-3 h-3 text-amber-400" /> : <Unlock className="w-3 h-3 text-slate-400" />}
+                  {activeScenario.isLocked ? <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400" /> : <Unlock className="w-3 h-3 text-slate-500 dark:text-slate-400" />}
                   <span>{activeScenario.isLocked ? 'قفل' : 'آزاد'}</span>
                 </button>
 
@@ -3429,20 +3507,20 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   type="button"
                   onClick={onResetToAI}
                   title="بازنشانی به پیشنهاد الگوریتم"
-                  className="hidden sm:block p-1.5 text-slate-400 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors"
+                  className="hidden sm:block p-1.5 text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
               </>
             )}
 
-            <div className="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0">
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 shrink-0">
               {chartEngineMode === 'LIGHTWEIGHT_PRO' && (
                 <button
                   type="button"
                   onClick={handleDownloadScreenshot}
                   title="ذخیره تصویر PNG از چارت و موج‌شماری"
-                  className="hidden sm:block p-1 text-slate-400 hover:text-cyan-300 rounded-md transition-colors"
+                  className="hidden sm:block p-1 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 rounded-md transition-colors"
                 >
                   <Camera className="w-3.5 h-3.5" />
                 </button>
@@ -3451,9 +3529,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 type="button"
                 onClick={handleToggleFullscreen}
                 title={isFullscreen ? 'خروج از تمام‌صفحه' : 'نمایش تمام‌صفحه چارت'}
-                className="p-1.5 sm:p-1 text-slate-400 hover:text-white rounded-md transition-colors"
+                className="p-1.5 sm:p-1 text-slate-500 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white rounded-md transition-colors"
               >
-                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-cyan-300" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-300" /> : <Maximize2 className="w-3.5 h-3.5" />}
               </button>
               <button
                 type="button"
@@ -3466,7 +3544,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   setIsTopChromeCollapsed(true);
                 }}
                 title="جمع کردن قسمت بالای چارت برای تمرکز کامل روی نمودار"
-                className="p-1.5 sm:p-1 text-slate-400 hover:text-cyan-300 rounded-md transition-colors"
+                className="p-1.5 sm:p-1 text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 rounded-md transition-colors"
               >
                 <ChevronUp className="w-3.5 h-3.5" />
               </button>
@@ -3575,13 +3653,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
       {/* Drill-Down Breadcrumb & Valid Lower-TF Bar */}
       {drillTrail && drillTrail.length > 0 && (
-        <div className="bg-[#091224] border-b border-indigo-500/25 px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <div className="bg-indigo-50/90 dark:bg-[#091224] border-b border-indigo-200 dark:border-indigo-500/25 px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <GitBranch className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+            <GitBranch className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
             {onJumpDrillLevel && (
               <button
                 onClick={() => onJumpDrillLevel(-1)}
-                className="text-slate-300 hover:text-white font-medium transition-colors"
+                className="text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white font-medium transition-colors"
               >
                 نمای کلان
               </button>
@@ -3590,16 +3668,16 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               const isLast = idx === drillTrail.length - 1;
               return (
                 <React.Fragment key={`${item.label}-${idx}`}>
-                  <ChevronLeft className="w-3 h-3 text-slate-600 shrink-0" />
+                  <ChevronLeft className="w-3 h-3 text-slate-400 dark:text-slate-600 shrink-0" />
                   <button
                     onClick={() => onJumpDrillLevel && onJumpDrillLevel(idx)}
                     disabled={!onJumpDrillLevel || isLast}
                     className={`font-medium transition-colors ${
-                      isLast ? 'text-cyan-300 font-bold cursor-default' : 'text-slate-300 hover:text-white'
+                      isLast ? 'text-cyan-700 dark:text-cyan-300 font-bold cursor-default' : 'text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white'
                     }`}
                   >
                     {item.label}{' '}
-                    <span className="font-mono text-[10px] text-indigo-300">({item.timeframe})</span>
+                    <span className="font-mono text-[10px] text-indigo-600 dark:text-indigo-300">({item.timeframe})</span>
                   </button>
                 </React.Fragment>
               );
@@ -3610,7 +3688,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             {onSwitchDrillTimeframe && lowestValidTimeframe && timeframe !== lowestValidTimeframe && (
               <button
                 onClick={() => onSwitchDrillTimeframe(lowestValidTimeframe)}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-[10.5px] font-medium transition-colors"
+                className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-100 dark:bg-cyan-500/15 hover:bg-cyan-200 dark:hover:bg-cyan-500/25 border border-cyan-300 dark:border-cyan-500/40 text-cyan-800 dark:text-cyan-300 text-[10.5px] font-medium transition-colors"
                 title="نمایش همین محدوده کندل‌ها در پایین‌ترین تایم‌فریم معتبر"
               >
                 <Layers className="w-3 h-3" />
@@ -3620,7 +3698,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             {onJumpDrillLevel && (
               <button
                 onClick={() => onJumpDrillLevel(drillTrail.length - 2)}
-                className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10.5px] font-medium transition-colors"
+                className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-transparent text-slate-700 dark:text-slate-200 text-[10.5px] font-medium transition-colors"
               >
                 <CornerDownLeft className="w-3 h-3" />
                 <span>سطح قبلی</span>
@@ -4158,7 +4236,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <text
                       x={width - padding.right + 5}
                       y={line.y + 3.5}
-                      fill="#64748b"
+                      fill={isLightChartBg ? '#475569' : '#64748b'}
                       fontSize={axisFontSize}
                       fontFamily="JetBrains Mono, monospace"
                     >
@@ -4175,7 +4253,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     y1={height - bottomReserved}
                     x2={width - padding.right}
                     y2={height - bottomReserved}
-                    stroke="#1e293b"
+                    stroke={isLightChartBg ? '#cbd5e1' : '#1e293b'}
                     strokeWidth="1"
                   />
                   {displayCandles.slice(visStart, visEnd + 1).map((candle, offset) => {
@@ -4766,7 +4844,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                         width={cardW}
                                         height={cardH}
                                         rx="7"
-                                        fill="#090f1e"
+                                        fill={isLightChartBg ? '#ffffff' : '#090f1e'}
                                         fillOpacity="0.96"
                                         stroke={accentCol}
                                         strokeWidth="1.1"
@@ -4777,7 +4855,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                       <text
                                         x={cardX + 10}
                                         y={cardY + 15}
-                                        fill="#cbd5e1"
+                                        fill={isLightChartBg ? '#334155' : '#cbd5e1'}
                                         fontSize="8.8"
                                         fontFamily="JetBrains Mono, monospace"
                                       >
@@ -4788,7 +4866,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                           <text
                                             x={cardX + 10}
                                             y={cardY + 32 + rIdx * 14}
-                                            fill="#e2e8f0"
+                                            fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                                             fontSize="8.8"
                                             fontWeight="bold"
                                             fontFamily="JetBrains Mono, monospace"
@@ -4799,7 +4877,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                             x={cardX + cardW - 10}
                                             y={cardY + 32 + rIdx * 14}
                                             textAnchor="end"
-                                            fill="#94a3b8"
+                                            fill={isLightChartBg ? '#64748b' : '#94a3b8'}
                                             fontSize="8.5"
                                           >
                                             {r.ratioLabel}
@@ -5772,15 +5850,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       y={plotTop}
                       width={Math.max(4, endX - Math.max(padding.left, lastBarX))}
                       height={plotH}
-                      fill="#0f172a"
-                      fillOpacity="0.36"
+                      fill={isLightChartBg ? '#e2e8f0' : '#0f172a'}
+                      fillOpacity={isLightChartBg ? '0.45' : '0.36'}
                     />
                     <line
                       x1={lastBarX}
                       y1={plotTop}
                       x2={lastBarX}
                       y2={plotBottom}
-                      stroke="#38bdf8"
+                      stroke={isLightChartBg ? '#0284c7' : '#38bdf8'}
                       strokeOpacity="0.45"
                       strokeWidth="1"
                       strokeDasharray="2 3"
@@ -5789,8 +5867,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       <text
                         x={Math.min(endX - 8, lastBarX + 8)}
                         y={plotTop + 14}
-                        fill="#7dd3fc"
-                        fillOpacity="0.65"
+                        fill={isLightChartBg ? '#0369a1' : '#7dd3fc'}
+                        fillOpacity="0.82"
                         fontSize="8.5"
                         fontWeight="700"
                       >
@@ -5808,7 +5886,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       y1={plotTop + 16}
                       x2={anchorX}
                       y2={plotBottom - 8}
-                      stroke="#94a3b8"
+                      stroke={isLightChartBg ? '#64748b' : '#94a3b8'}
                       strokeOpacity="0.52"
                       strokeWidth="1.15"
                       strokeDasharray="2 3"
@@ -5819,15 +5897,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       width="62"
                       height="16"
                       rx="4"
-                      fill="#091020"
-                      stroke="#64748b"
+                      fill={isLightChartBg ? '#ffffff' : '#091020'}
+                      stroke={isLightChartBg ? '#94a3b8' : '#64748b'}
                       strokeWidth="0.9"
                     />
                     <text
                       x={Math.max(padding.left + 33, Math.min(endX - 35, anchorX))}
                       y={plotTop + 15}
                       textAnchor="middle"
-                      fill="#cbd5e1"
+                      fill={isLightChartBg ? '#0f172a' : '#cbd5e1'}
                       fontSize="8.5"
                       fontWeight="700"
                       fontFamily="JetBrains Mono, monospace"
@@ -5844,7 +5922,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   const isHovered = hoveredFibTzId === zone.id;
                   const isGolden = zone.zoneKind === 'GOLDEN_CYCLE';
                   const isSeq = zone.zoneKind === 'FIB_SEQUENCE';
-                  const accent = isGolden ? '#fbbf24' : isSeq ? '#22d3ee' : '#2dd4bf';
+                  const accent = isLightChartBg
+                    ? (isGolden ? '#d97706' : isSeq ? '#0284c7' : '#0d9488')
+                    : (isGolden ? '#fbbf24' : isSeq ? '#22d3ee' : '#2dd4bf');
                   const gradFill = isGolden ? 'url(#fibTzGoldenGrad)' : 'url(#fibTzCyanGrad)';
                   const halfW = baseColW * (zone.isGoldenConfluence ? 1.25 : 0.85);
                   const tierY = plotTop + 24 + (zIdx % 2) * 18;
@@ -5890,8 +5970,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         width={badgeW}
                         height="16"
                         rx="4"
-                        fill={isGolden ? '#451a03' : '#082f49'}
-                        fillOpacity="0.94"
+                        fill={isLightChartBg ? (isGolden ? '#fef3c7' : '#e0f2fe') : (isGolden ? '#451a03' : '#082f49')}
+                        fillOpacity="0.96"
                         stroke={accent}
                         strokeWidth={isHovered ? '1.3' : '0.9'}
                       />
@@ -5899,7 +5979,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         x={badgeX + badgeW / 2}
                         y={tierY + 11}
                         textAnchor="middle"
-                        fill={isGolden ? '#fde68a' : '#a5f3fc'}
+                        fill={isLightChartBg ? (isGolden ? '#92400e' : '#0369a1') : (isGolden ? '#fde68a' : '#a5f3fc')}
                         fontSize={isCompactChart ? '8' : '9'}
                         fontWeight="800"
                         fontFamily="JetBrains Mono, monospace"
@@ -5916,8 +5996,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                             width={legBadgeW}
                             height="16"
                             rx="4"
-                            fill="#091020"
-                            fillOpacity="0.92"
+                            fill={isLightChartBg ? '#ffffff' : '#091020'}
+                            fillOpacity="0.94"
                             stroke={accent}
                             strokeOpacity="0.65"
                             strokeWidth="0.85"
@@ -5926,7 +6006,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                             x={legBadgeX + legBadgeW / 2}
                             y={legBadgeY + 11}
                             textAnchor="middle"
-                            fill="#e2e8f0"
+                            fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                             fontSize="8.2"
                             fontWeight="700"
                           >
@@ -5939,7 +6019,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       <polygon
                         points={`${zx},${plotTop + plotH * 0.5 - 4.5} ${zx + 4.5},${plotTop + plotH * 0.5} ${zx},${plotTop + plotH * 0.5 + 4.5} ${zx - 4.5},${plotTop + plotH * 0.5}`}
                         fill={accent}
-                        stroke="#020617"
+                        stroke={isLightChartBg ? '#ffffff' : '#020617'}
                         strokeWidth="1"
                       />
 
@@ -5961,8 +6041,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               width={tipW}
                               height={tipH}
                               rx="7"
-                              fill="#060c1a"
-                              fillOpacity="0.96"
+                              fill={isLightChartBg ? '#ffffff' : '#060c1a'}
+                              fillOpacity="0.97"
                               stroke={accent}
                               strokeWidth="1.2"
                             />
@@ -5979,7 +6059,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                             <text
                               x={tipX + 10}
                               y={tipY + 16}
-                              fill="#cbd5e1"
+                              fill={isLightChartBg ? '#334155' : '#cbd5e1'}
                               fontSize="8.8"
                               fontFamily="JetBrains Mono, monospace"
                             >
@@ -5989,7 +6069,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               x={tipX + tipW - 10}
                               y={tipY + 32}
                               textAnchor="end"
-                              fill="#e2e8f0"
+                              fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                               fontSize="8.5"
                               fontFamily="JetBrains Mono, monospace"
                             >
@@ -5999,7 +6079,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               x={tipX + tipW - 10}
                               y={tipY + 46}
                               textAnchor="end"
-                              fill="#94a3b8"
+                              fill={isLightChartBg ? '#64748b' : '#94a3b8'}
                               fontSize="8"
                             >
                               {zone.isCycleSequenceConfluence ? 'هم‌گرایی سری فیبو' : zone.isGoldenConfluence ? 'نسبت طلایی سیکل' : 'تراز هارمونیک'}
@@ -6313,8 +6393,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         transform={`translate(${tipX}, ${tipY})`}
                         pointerEvents="none"
                       >
-                        <rect x={-halfTip} y="-11" width={tipW} height="20" rx="5" fill="#0f172a" stroke={legStrokeColor} strokeWidth="1" />
-                        <text x="0" y="3" textAnchor="middle" fill="#f8fafc" fontSize={isCompactChart ? '8.5' : '9.5'} fontWeight="600">
+                        <rect x={-halfTip} y="-11" width={tipW} height="20" rx="5" fill={isLightChartBg ? '#ffffff' : '#0f172a'} stroke={legStrokeColor} strokeWidth="1" />
+                        <text x="0" y="3" textAnchor="middle" fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize={isCompactChart ? '8.5' : '9.5'} fontWeight="600">
                           {isXWaveLeg
                             ? `موج X (${candleSpan} کندل) · دابل‌کلیک: ${nextLowerValidTF || lowestValidTimeframe || timeframe}`
                             : nextLowerValidTF
@@ -7025,12 +7105,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       </>
                     ) : (
                       <>
-                        <rect x={-halfTipW} y="-11" width={tipW} height="20" rx="4" fill="#020617" stroke="#334155" strokeWidth="1" />
+                        <rect x={-halfTipW} y="-11" width={tipW} height="20" rx="4" fill={isLightChartBg ? '#ffffff' : '#020617'} stroke={isLightChartBg ? '#cbd5e1' : '#334155'} strokeWidth="1" />
                         <text
                           x="0"
                           y="3"
                           textAnchor="middle"
-                          fill="#e2e8f0"
+                          fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                           fontSize={isCompactChart ? '8.5' : '9.5'}
                           fontWeight="bold"
                           fontFamily="JetBrains Mono, monospace"
@@ -7218,7 +7298,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   return (
                     <g key={d.id}>
                       <line x1={padding.left} y1={y1} x2={width - padding.right} y2={y1} stroke={d.color} strokeWidth="1.4" strokeDasharray="5 3" />
-                      <rect x={padding.left + 6} y={y1 - 10} width="72" height="16" rx="4" fill="#080d1a" stroke={d.color} strokeWidth="0.9" />
+                      <rect x={padding.left + 6} y={y1 - 10} width="72" height="16" rx="4" fill={isLightChartBg ? '#ffffff' : '#080d1a'} stroke={d.color} strokeWidth="0.9" />
                       <text x={padding.left + 12} y={y1 + 1.5} fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
                         {formatScalePrice(p1.price, scaleMode, percentBaseline)}
                       </text>
@@ -7246,8 +7326,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       }}
                     >
                       <circle cx={x1} cy={y1} r="3.5" fill={d.color} />
-                      <rect x={x1 + 6} y={y1 - 11} width={boxW} height="20" rx="4" fill="#080d1a" stroke={d.color} strokeWidth="1" />
-                      <text x={x1 + 12} y={y1 + 2.5} fill="#e2e8f0" fontSize="9.5" fontWeight="600">
+                      <rect x={x1 + 6} y={y1 - 11} width={boxW} height="20" rx="4" fill={isLightChartBg ? '#ffffff' : '#080d1a'} stroke={d.color} strokeWidth="1" />
+                      <text x={x1 + 12} y={y1 + 2.5} fill={isLightChartBg ? '#0f172a' : '#e2e8f0'} fontSize="9.5" fontWeight="600">
                         {textVal}
                       </text>
                     </g>
@@ -7414,9 +7494,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <g key={d.id} pointerEvents="none">
                       <rect x={boxLeft} y={tpTop} width={boxW} height={tpH} fill="#10b981" fillOpacity="0.18" stroke="#10b981" strokeWidth="1" />
                       <rect x={boxLeft} y={slTop} width={boxW} height={slH} fill="#f43f5e" fillOpacity="0.18" stroke="#f43f5e" strokeWidth="1" />
-                      <line x1={boxLeft} y1={entryY} x2={boxLeft + boxW} y2={entryY} stroke="#e2e8f0" strokeWidth="1.2" />
-                      <rect x={boxLeft + 4} y={entryY - 9} width="128" height="17" rx="4" fill="#020617" stroke={isLong ? '#10b981' : '#f43f5e'} strokeWidth="0.9" />
-                      <text x={boxLeft + 10} y={entryY + 2.5} fill="#f8fafc" fontSize="8.5" fontFamily="JetBrains Mono, monospace">
+                      <line x1={boxLeft} y1={entryY} x2={boxLeft + boxW} y2={entryY} stroke={isLightChartBg ? '#334155' : '#e2e8f0'} strokeWidth="1.2" />
+                      <rect x={boxLeft + 4} y={entryY - 9} width="128" height="17" rx="4" fill={isLightChartBg ? '#ffffff' : '#020617'} stroke={isLong ? '#10b981' : '#f43f5e'} strokeWidth="0.9" />
+                      <text x={boxLeft + 10} y={entryY + 2.5} fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
                         {isLong ? 'LONG' : 'SHORT'} R:R 1:2 · {formatScalePrice(tpPrice, scaleMode, percentBaseline)}
                       </text>
                     </g>
@@ -7434,8 +7514,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   return (
                     <g key={d.id} pointerEvents="none">
                       <rect x={rx} y={ry} width={rw} height={rh} fill={col} fillOpacity="0.14" stroke={col} strokeWidth="1.2" />
-                      <rect x={rx + rw / 2 - 66} y={ry + rh + 4} width="132" height="19" rx="4" fill="#020617" stroke={col} strokeWidth="1" />
-                      <text x={rx + rw / 2} y={ry + rh + 16.5} textAnchor="middle" fill="#f8fafc" fontSize="9" fontFamily="JetBrains Mono, monospace">
+                      <rect x={rx + rw / 2 - 66} y={ry + rh + 4} width="132" height="19" rx="4" fill={isLightChartBg ? '#ffffff' : '#020617'} stroke={col} strokeWidth="1" />
+                      <text x={rx + rw / 2} y={ry + rh + 16.5} textAnchor="middle" fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="9" fontFamily="JetBrains Mono, monospace">
                         {`${diff >= 0 ? '+' : ''}${pct}% · ${bars} کندل`}
                       </text>
                     </g>
@@ -7554,11 +7634,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 const latestRsi = rsiValues[visEnd] ?? rsiValues[rsiValues.length - 1];
                 return (
                   <g pointerEvents="none">
-                    <line x1={padding.left} y1={rsiTop - 4} x2={width - padding.right} y2={rsiTop - 4} stroke="#1e293b" strokeWidth="1" />
-                    <line x1={padding.left} y1={yRsi(70)} x2={width - padding.right} y2={yRsi(70)} stroke="#475569" strokeDasharray="3 3" strokeWidth="0.8" />
-                    <line x1={padding.left} y1={yRsi(30)} x2={width - padding.right} y2={yRsi(30)} stroke="#475569" strokeDasharray="3 3" strokeWidth="0.8" />
+                    <line x1={padding.left} y1={rsiTop - 4} x2={width - padding.right} y2={rsiTop - 4} stroke={isLightChartBg ? '#cbd5e1' : '#1e293b'} strokeWidth="1" />
+                    <line x1={padding.left} y1={yRsi(70)} x2={width - padding.right} y2={yRsi(70)} stroke={isLightChartBg ? '#94a3b8' : '#475569'} strokeDasharray="3 3" strokeWidth="0.8" />
+                    <line x1={padding.left} y1={yRsi(30)} x2={width - padding.right} y2={yRsi(30)} stroke={isLightChartBg ? '#94a3b8' : '#475569'} strokeDasharray="3 3" strokeWidth="0.8" />
                     {pts.length >= 2 && <polyline points={pts.join(' ')} fill="none" stroke="#a78bfa" strokeWidth="1.4" />}
-                    <text x={padding.left + 6} y={rsiTop + 10} fill="#a78bfa" fontSize="9" fontFamily="JetBrains Mono, monospace">
+                    <text x={padding.left + 6} y={rsiTop + 10} fill={isLightChartBg ? '#7c3aed' : '#a78bfa'} fontSize="9" fontFamily="JetBrains Mono, monospace">
                       RSI(14){latestRsi !== null && latestRsi !== undefined ? `: ${latestRsi.toFixed(1)}` : ''}
                     </text>
                   </g>
@@ -7576,7 +7656,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 if (ticks.length === 0) ticks.push(visStart);
                 return (
                   <g pointerEvents="none">
-                    <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke="#1e293b" strokeWidth="1" />
+                    <line x1={padding.left} y1={height - padding.bottom} x2={width - padding.right} y2={height - padding.bottom} stroke={isLightChartBg ? '#cbd5e1' : '#1e293b'} strokeWidth="1" />
                     {ticks.map(idx => {
                       const c = displayCandles[idx];
                       if (!c) return null;
@@ -7588,7 +7668,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           x={tx}
                           y={height - 7}
                           textAnchor="middle"
-                          fill="#64748b"
+                          fill={isLightChartBg ? '#475569' : '#64748b'}
                           fontSize={isCompactChart ? '8' : '9'}
                           fontFamily="JetBrains Mono, monospace"
                         >
@@ -7616,7 +7696,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         y1={padding.top}
                         x2={mousePos.x}
                         y2={height - padding.bottom}
-                        stroke="#64748b"
+                        stroke={isLightChartBg ? '#64748b' : '#64748b'}
                         strokeWidth="1"
                         strokeDasharray="3 3"
                         opacity="0.65"
@@ -7626,16 +7706,16 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         y1={mousePos.y}
                         x2={width - padding.right}
                         y2={mousePos.y}
-                        stroke="#64748b"
+                        stroke={isLightChartBg ? '#64748b' : '#64748b'}
                         strokeWidth="1"
                         strokeDasharray="3 3"
                         opacity="0.65"
                       />
-                      <rect x={width - padding.right + 2} y={mousePos.y - 9} width={axisTagW} height="18" rx="4" fill="#1e293b" stroke="#64748b" strokeWidth="0.9" />
+                      <rect x={width - padding.right + 2} y={mousePos.y - 9} width={axisTagW} height="18" rx="4" fill={isLightChartBg ? '#f1f5f9' : '#1e293b'} stroke={isLightChartBg ? '#94a3b8' : '#64748b'} strokeWidth="0.9" />
                       <text
                         x={width - padding.right + 5}
                         y={mousePos.y + 3.5}
-                        fill="#f8fafc"
+                        fill={isLightChartBg ? '#0f172a' : '#f8fafc'}
                         fontSize={axisFontSize}
                         fontWeight="bold"
                         fontFamily="JetBrains Mono, monospace"
@@ -7644,12 +7724,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       </text>
                       {chCandle && (
                         <g>
-                          <rect x={Math.max(padding.left, Math.min(width - padding.right - 96, mousePos.x - 48))} y={height - padding.bottom + 2} width="96" height="16" rx="3" fill="#1e293b" stroke="#475569" strokeWidth="0.8" />
+                          <rect x={Math.max(padding.left, Math.min(width - padding.right - 96, mousePos.x - 48))} y={height - padding.bottom + 2} width="96" height="16" rx="3" fill={isLightChartBg ? '#f1f5f9' : '#1e293b'} stroke={isLightChartBg ? '#94a3b8' : '#475569'} strokeWidth="0.8" />
                           <text
                             x={Math.max(padding.left + 48, Math.min(width - padding.right - 48, mousePos.x))}
                             y={height - padding.bottom + 13}
                             textAnchor="middle"
-                            fill="#e2e8f0"
+                            fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                             fontSize="8.5"
                             fontFamily="JetBrains Mono, monospace"
                           >
@@ -7857,23 +7937,23 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     maxHeight: 'calc(100% - 16px)'
                   }
             }
-            className="absolute z-20 overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-slate-700 rounded-xl p-3 shadow-2xl space-y-2.5"
+            className="absolute z-20 overflow-y-auto overflow-x-hidden bg-white/95 dark:bg-[#0b1324]/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 rounded-xl p-3 shadow-2xl space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
-                <Edit3 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white min-w-0">
+                <Edit3 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                 <span className="truncate">ویرایش نقطه «{selectedVertex.label}»</span>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedVertexIndex(null)}
-                className="p-0.5 text-slate-400 hover:text-white shrink-0"
+                className="p-0.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="text-[11px] text-slate-400 font-mono tabular-nums flex items-center justify-between flex-wrap gap-1.5 bg-slate-900/70 px-2.5 py-1.5 rounded-lg">
+            <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono tabular-nums flex items-center justify-between flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-900/70 px-2.5 py-1.5 rounded-lg">
               <span className="truncate">قیمت: {selectedVertex.price.toLocaleString()}</span>
               <span className="shrink-0">کندل: #{selectedVertex.candleIndex + 1}</span>
             </div>
@@ -7883,10 +7963,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               if (!selStrength) return null;
               const badgeCls =
                 selStrength.signal === 'GREEN'
-                  ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200'
                   : selStrength.signal === 'RED'
-                  ? 'bg-rose-950/60 border-rose-500/40 text-rose-200'
-                  : 'bg-amber-950/60 border-amber-500/40 text-amber-200';
+                  ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-500/40 text-rose-800 dark:text-rose-200'
+                  : 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200';
               return (
                 <div className={`rounded-lg border px-2.5 py-2 space-y-1 text-[10.5px] ${badgeCls}`}>
                   <div className="flex items-center justify-between gap-2 font-bold">
@@ -7911,7 +7991,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 {/* Candle Index Nudge, Extreme Snap & Chart Reposition Quick Actions */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-1.5 flex-wrap">
-                    <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
                       <button
                         type="button"
                         disabled={selectedVertex.candleIndex <= 0}
@@ -7927,11 +8007,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           onUpdateVertices(next);
                         }}
                         title="یک کندل به چپ"
-                        className="p-1 rounded text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                        className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white disabled:opacity-30"
                       >
                         <ChevronRight className="w-3.5 h-3.5" />
                       </button>
-                      <span className="px-1.5 text-[10.5px] font-mono tabular-nums text-cyan-300">
+                      <span className="px-1.5 text-[10.5px] font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
                         کندل #{selectedVertex.candleIndex + 1}
                       </span>
                       <button
@@ -7949,7 +8029,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           onUpdateVertices(next);
                         }}
                         title="یک کندل به راست"
-                        className="p-1 rounded text-slate-300 hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                        className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-950 dark:hover:text-white disabled:opacity-30"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
                       </button>
@@ -7965,7 +8045,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           );
                         }}
                         title="چسباندن قیمت به سقف کندل (High)"
-                        className="px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-300 text-[10px] font-mono font-bold"
+                        className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border border-emerald-300 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono font-bold"
                       >
                         سقف کندل
                       </button>
@@ -7978,7 +8058,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           );
                         }}
                         title="چسباندن قیمت به کف کندل (Low)"
-                        className="px-2 py-1 rounded-md bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 text-[10px] font-mono font-bold"
+                        className="px-2 py-1 rounded-md bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 border border-rose-300 dark:border-rose-500/35 text-rose-700 dark:text-rose-300 text-[10px] font-mono font-bold"
                       >
                         کف کندل
                       </button>
@@ -7992,7 +8072,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         setRepositionVertexIndex(selectedVertexIndex);
                         setSelectedVertexIndex(null);
                       }}
-                      className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-[10.5px] font-semibold"
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 text-[10.5px] font-semibold"
                     >
                       <Crosshair className="w-3 h-3 shrink-0" />
                       <span className="truncate">جاگذاری روی چارت</span>
@@ -8024,7 +8104,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         onUpdateVertices(nextVerts);
                         setSelectedVertexIndex(nextVerts.findIndex(v => v.candleIndex === safeCIdx));
                       }}
-                      className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 text-[10.5px] font-semibold"
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-cyan-50 dark:bg-cyan-500/15 hover:bg-cyan-100 dark:hover:bg-cyan-500/25 border border-cyan-300 dark:border-cyan-500/40 text-cyan-800 dark:text-cyan-200 text-[10.5px] font-semibold"
                     >
                       <Plus className="w-3 h-3 shrink-0" />
                       <span className="truncate">درج نقطه بعدی</span>
@@ -8032,8 +8112,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-1.5 pt-1 border-t border-slate-800">
-                  <span className="text-[11px] text-slate-400 block">تغییر سریع برچسب موج:</span>
+                <div className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 block">تغییر سریع برچسب موج:</span>
                   <div className="flex flex-wrap gap-1">
                     {QUICK_LABELS.map(lbl => (
                       <button
@@ -8043,7 +8123,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         className={`px-2 py-0.5 text-[11px] font-mono rounded border transition-colors ${
                           selectedVertex.label === lbl
                             ? 'bg-indigo-600 border-indigo-500 text-white font-bold'
-                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-600'
+                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600'
                         }`}
                       >
                         {lbl}
@@ -8056,7 +8136,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       value={customLabelInput}
                       onChange={e => setCustomLabelInput(e.target.value)}
                       placeholder="لیبل دلخواه..."
-                      className="flex-1 min-w-0 w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
+                      className="flex-1 min-w-0 w-full bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                     />
                     <button
                       type="button"
@@ -8068,7 +8148,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between flex-wrap pt-1.5 border-t border-slate-800 gap-2">
+                <div className="flex items-center justify-between flex-wrap pt-1.5 border-t border-slate-200 dark:border-slate-800 gap-2">
                   {onDoubleClickWaveLeg && selectedVertexIndex > 0 && (
                     <button
                       type="button"
@@ -8077,7 +8157,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         setSelectedVertexIndex(null);
                       }}
                       disabled={!nextLowerValidTF && Boolean(lowestValidTimeframe)}
-                      className="flex-1 min-w-[120px] flex items-center justify-center gap-1 py-1.5 px-2 bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-indigo-300 rounded-lg text-[11px] font-medium disabled:opacity-40"
+                      className="flex-1 min-w-[120px] flex items-center justify-center gap-1 py-1.5 px-2 bg-indigo-50 dark:bg-indigo-600/20 hover:bg-indigo-100 dark:hover:bg-indigo-600/35 border border-indigo-300 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300 rounded-lg text-[11px] font-medium disabled:opacity-40"
                     >
                       <Layers className="w-3 h-3 shrink-0" />
                       <span className="truncate">{nextLowerValidTF ? `ریزش به ${nextLowerValidTF}` : 'پایین‌ترین تایم معتبر'}</span>
@@ -8087,7 +8167,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     type="button"
                     onClick={() => handleDeleteVertex(selectedVertexIndex)}
                     disabled={activeScenario.vertices.length === 0}
-                    className="flex items-center justify-center gap-1 py-1.5 px-2.5 bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 rounded-lg text-[11px] disabled:opacity-35 shrink-0"
+                    className="flex items-center justify-center gap-1 py-1.5 px-2.5 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 border border-rose-300 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 rounded-lg text-[11px] disabled:opacity-35 shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>حذف</span>
@@ -8120,14 +8200,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     maxHeight: 'calc(100% - 16px)'
                   }
             }
-            className="absolute z-30 overflow-y-auto overflow-x-hidden bg-[#0b1324]/95 backdrop-blur-md border border-cyan-500/40 rounded-xl p-3 shadow-2xl space-y-2.5"
+            className="absolute z-30 overflow-y-auto overflow-x-hidden bg-white/95 dark:bg-[#0b1324]/95 backdrop-blur-md border border-cyan-400 dark:border-cyan-500/40 rounded-xl p-3 shadow-2xl space-y-2.5"
           >
             <div className="flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
-                <Type className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white min-w-0">
+                <Type className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                 <span className="truncate">متن یادداشت روی چارت</span>
               </div>
-              <button type="button" onClick={() => setEditingNoteDraft(null)} className="text-slate-400 hover:text-white shrink-0">
+              <button type="button" onClick={() => setEditingNoteDraft(null)} className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white shrink-0">
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -8136,7 +8216,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               value={editingNoteDraft.text}
               onChange={e => setEditingNoteDraft({ ...editingNoteDraft, text: e.target.value })}
               placeholder="متن یادداشت..."
-              className="w-full min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+              className="w-full min-w-0 bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
             />
             <div className="flex items-center justify-between gap-2">
               <button
@@ -8157,7 +8237,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   setDrawings(prev => prev.filter(d => d.id !== editingNoteDraft.id));
                   setEditingNoteDraft(null);
                 }}
-                className="px-2.5 py-1.5 bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/35 text-rose-200 text-xs rounded-lg shrink-0"
+                className="px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/70 hover:bg-rose-100 dark:hover:bg-rose-900/70 border border-rose-300 dark:border-rose-500/35 text-rose-700 dark:text-rose-200 text-xs rounded-lg shrink-0"
               >
                 حذف
               </button>
@@ -8176,16 +8256,16 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           const activeBar = displayCandles[Math.max(0, Math.min(displayCandles.length - 1, hoverIdx))];
           return (
             <div className="hidden md:flex absolute top-2.5 left-2.5 max-w-[calc(100%-5.5rem)] flex-col gap-1 pointer-events-none z-10">
-              <div className="bg-slate-950/90 border border-slate-800 rounded-lg px-3 py-1.5 text-[11px] flex flex-wrap items-center gap-3">
+              <div className="bg-white/95 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5 text-[11px] flex flex-wrap items-center gap-3 shadow-sm">
                 <div className="flex items-center gap-1.5">
                   <span className="text-slate-500">روند:</span>
                   <strong
                     className={
                       marketTrend.regime === 'IMPULSE'
-                        ? 'text-emerald-400 font-semibold'
+                        ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
                         : marketTrend.regime === 'CORRECTION'
-                        ? 'text-amber-300 font-semibold'
-                        : 'text-slate-300 font-semibold'
+                        ? 'text-amber-600 dark:text-amber-300 font-semibold'
+                        : 'text-slate-700 dark:text-slate-300 font-semibold'
                     }
                   >
                     {marketTrend.shortLabelFa}
@@ -8193,24 +8273,24 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 </div>
                 {hudInfo && (
                   <>
-                    <div className="h-3.5 w-px bg-slate-800" />
-                    <div className="flex items-center gap-1.5 text-slate-300">
+                    <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-800" />
+                    <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
                       <span className="text-slate-500">اصلاح موج ۲:</span>
-                      <strong className="text-cyan-400 font-mono tabular-nums">{hudInfo.retrace2Pct}%</strong>
+                      <strong className="text-cyan-600 dark:text-cyan-400 font-mono tabular-nums">{hudInfo.retrace2Pct}%</strong>
                     </div>
-                    <div className="h-3.5 w-px bg-slate-800" />
-                    <div className="flex items-center gap-1.5 text-slate-300">
+                    <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-800" />
+                    <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
                       <span className="text-slate-500">موج ۳ / ۱:</span>
-                      <strong className="text-indigo-400 font-mono tabular-nums">{hudInfo.w3Ratio}x</strong>
+                      <strong className="text-indigo-600 dark:text-indigo-400 font-mono tabular-nums">{hudInfo.w3Ratio}x</strong>
                     </div>
-                    <div className="h-3.5 w-px bg-slate-800" />
+                    <div className="h-3.5 w-px bg-slate-200 dark:bg-slate-800" />
                     <div className="flex items-center gap-1">
                       {hudInfo.hasOverlap ? (
-                        <span className="text-amber-400 font-medium flex items-center gap-1">
+                        <span className="text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
                           <AlertTriangle className="w-3 h-3" /> هم‌پوشانی ۴ و ۱
                         </span>
                       ) : (
-                        <span className="text-emerald-400 font-medium flex items-center gap-1">
+                        <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" /> بدون هم‌پوشانی
                         </span>
                       )}
@@ -8220,11 +8300,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               </div>
 
               {activeBar && (
-                <div className="hidden md:flex items-center gap-2.5 bg-slate-950/80 border border-slate-800/80 rounded-md px-2.5 py-1 text-[10px] font-mono tabular-nums text-slate-300">
-                  <span>O <strong className="text-white">{activeBar.open.toLocaleString()}</strong></span>
-                  <span>H <strong className="text-emerald-300">{activeBar.high.toLocaleString()}</strong></span>
-                  <span>L <strong className="text-rose-300">{activeBar.low.toLocaleString()}</strong></span>
-                  <span>C <strong className={activeBar.close >= activeBar.open ? 'text-emerald-400' : 'text-rose-400'}>{activeBar.close.toLocaleString()}</strong></span>
+                <div className="hidden md:flex items-center gap-2.5 bg-white/95 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800/80 rounded-md px-2.5 py-1 text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-300 shadow-sm">
+                  <span>O <strong className="text-slate-900 dark:text-white">{activeBar.open.toLocaleString()}</strong></span>
+                  <span>H <strong className="text-emerald-600 dark:text-emerald-300">{activeBar.high.toLocaleString()}</strong></span>
+                  <span>L <strong className="text-rose-600 dark:text-rose-300">{activeBar.low.toLocaleString()}</strong></span>
+                  <span>C <strong className={activeBar.close >= activeBar.open ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{activeBar.close.toLocaleString()}</strong></span>
                 </div>
               )}
             </div>
@@ -8233,16 +8313,16 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
         {/* Drill-Down Lowest TF Notice Banner */}
         {drillNotice && (
-          <div className="absolute top-3 inset-x-2 sm:inset-x-auto sm:right-4 max-w-[calc(100%-1rem)] z-20 flex items-center gap-2 bg-amber-950/95 border border-amber-500/40 text-amber-200 px-3 py-1.5 rounded-lg text-[11px] shadow-xl">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <div className="absolute top-3 inset-x-2 sm:inset-x-auto sm:right-4 max-w-[calc(100%-1rem)] z-20 flex items-center gap-2 bg-amber-50 dark:bg-amber-950/95 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 px-3 py-1.5 rounded-lg text-[11px] shadow-xl">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
             <span className="min-w-0 truncate">{drillNotice}</span>
-            <button onClick={() => setDrillNotice(null)} className="text-amber-300 hover:text-white mr-1 shrink-0">
+            <button onClick={() => setDrillNotice(null)} className="text-amber-600 dark:text-amber-300 hover:text-amber-950 dark:hover:text-white mr-1 shrink-0">
               <X className="w-3 h-3" />
             </button>
           </div>
         )}
 
-        {/* (Unified Audit Workspace is rendered as a sibling of the chart canvas for split docking & floating drag) */}
+        {/* (Unified Audit Workspace is rendered inside the Left Sidebar Menu) */}
 
         {/* Active Mode Instruction Strip (Dismissible; automatically hidden if Toast, HUD, or Audit Drawer is visible) */}
         {(() => {
@@ -8260,16 +8340,16 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           if (!isActiveEditAction) return null;
           return (
         <div
-          className="flex absolute bottom-7 md:bottom-3 right-2.5 sm:right-[72px] max-w-[calc(100%-1.25rem)] sm:max-w-[calc(100%-5.25rem)] z-10 flex-wrap items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-slate-800 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] text-slate-300 shadow-lg"
+          className="flex absolute bottom-7 md:bottom-3 right-2.5 sm:right-[72px] max-w-[calc(100%-1.25rem)] sm:max-w-[calc(100%-5.25rem)] z-10 flex-wrap items-center gap-1.5 sm:gap-2 bg-white/95 dark:bg-slate-950/95 border border-slate-200 dark:border-slate-800 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[10px] sm:text-[11px] text-slate-700 dark:text-slate-300 shadow-lg"
         >
           {interactionMode === 'PICK_BOTTOM' ? (
             <>
-              <Crosshair className="w-3.5 h-3.5 text-amber-400" />
+              <Crosshair className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>انتخاب کندل شروع: روی هر کندل کلیک کنید تا خط افقی کف مطلق و خط عمودی کندل شروع هم‌زمان تنظیم شوند.</span>
             </>
           ) : drawingTool !== 'SELECT' ? (
             <>
-              <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
+              <TrendingUp className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
               <span>
                 ابزار ترسیم ({drawingTool}):{' '}
                 {drawingTool === 'BRUSH'
@@ -8298,7 +8378,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             </>
           ) : (
             <>
-              <Move className="w-3.5 h-3.5 text-indigo-400" />
+              <Move className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
               <span>
                 {activeScenario.isLocked
                   ? 'سناریو قفل است؛ برای تغییر نقاط قفل را باز کنید.'
@@ -8333,7 +8413,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               setDismissedInstructionStrip(true);
             }}
             title="بستن راهنما"
-            className="p-0.5 text-slate-500 hover:text-white rounded transition-colors shrink-0 mr-1"
+            className="p-0.5 text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-white rounded transition-colors shrink-0 mr-1"
           >
             <X className="w-3 h-3" />
           </button>
@@ -8343,7 +8423,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
         {/* Active Selected Tree Wave-Leg Focus Dismiss Bar */}
         {selectedTreeHighlight && !hideZoneControls && (
-          <div className="absolute top-3 left-3 z-20 flex items-center gap-2 bg-slate-950/92 border border-cyan-500/45 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-100 shadow-lg backdrop-blur-sm">
+          <div className="absolute top-3 left-3 z-20 flex items-center gap-2 bg-white/95 dark:bg-slate-950/92 border border-cyan-300 dark:border-cyan-500/45 px-2.5 py-1.5 rounded-lg text-[11px] text-slate-900 dark:text-slate-100 shadow-lg backdrop-blur-sm">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: selectedTreeHighlight.color || '#22d3ee' }}
@@ -8359,7 +8439,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 onClearSelectedTreeHighlight?.();
                 handleFitContent();
               }}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-200 font-medium text-[10.5px] whitespace-nowrap transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-cyan-700 dark:text-cyan-200 font-medium text-[10.5px] whitespace-nowrap transition-colors cursor-pointer"
             >
               <X className="w-3 h-3" />
               <span>بازگشت نمای کل</span>
@@ -8372,15 +8452,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           <div
             data-testid="fib-timezone-horizon-hud"
             onClick={e => e.stopPropagation()}
-            className="hidden sm:flex flex-col gap-1.5 absolute top-2.5 right-3 z-20 max-w-[min(470px,calc(100%-5.5rem))] bg-[#081021]/92 backdrop-blur-md border border-teal-500/35 rounded-xl px-2.5 py-2 shadow-xl"
+            className="hidden sm:flex flex-col gap-1.5 absolute top-2.5 right-3 z-20 max-w-[min(470px,calc(100%-5.5rem))] bg-white/95 dark:bg-[#081021]/92 backdrop-blur-md border border-teal-300 dark:border-teal-500/35 rounded-xl px-2.5 py-2 shadow-xl"
           >
             <div className="flex items-center justify-between gap-2 text-[10.5px]">
               <div className="flex items-center gap-1.5 min-w-0">
-                <Clock className="w-3.5 h-3.5 text-teal-300 shrink-0" />
-                <span className="font-bold text-teal-100 truncate">
+                <Clock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-300 shrink-0" />
+                <span className="font-bold text-teal-800 dark:text-teal-100 truncate">
                   چرخش زمانی فیبو ({fibTimeZoneReport.anchorVertexLabel})
                 </span>
-                <span className="text-[10px] font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                <span className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                   سیکل پایه {fibTimeZoneReport.baseCycleBars} کندل
                 </span>
               </div>
@@ -8388,7 +8468,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 <button
                   type="button"
                   onClick={() => focusFibTimeHorizon()}
-                  className="px-2 py-0.5 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-teal-200 text-[10px] font-semibold whitespace-nowrap transition-colors"
+                  className="px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-500/15 hover:bg-teal-100 dark:hover:bg-teal-500/25 border border-teal-300 dark:border-teal-400/35 text-teal-800 dark:text-teal-200 text-[10px] font-semibold whitespace-nowrap transition-colors"
                 >
                   افق آینده
                 </button>
@@ -8396,7 +8476,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   <button
                     type="button"
                     onClick={handleFitContent}
-                    className="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] whitespace-nowrap transition-colors"
+                    className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-[10px] whitespace-nowrap transition-colors"
                   >
                     نمای کل
                   </button>
@@ -8417,21 +8497,21 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     title={zone.reasonFa}
                     className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] transition-colors whitespace-nowrap ${
                       isActive
-                        ? 'bg-teal-500/25 border-teal-300/70 text-white'
+                        ? 'bg-teal-100 dark:bg-teal-500/25 border-teal-500 dark:border-teal-300/70 text-teal-900 dark:text-white'
                         : isGolden
-                        ? 'bg-amber-500/12 border-amber-400/35 text-amber-200 hover:bg-amber-500/20'
-                        : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:border-teal-500/45 hover:text-teal-200'
+                        ? 'bg-amber-50 dark:bg-amber-500/12 border-amber-300 dark:border-amber-400/35 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/20'
+                        : 'bg-slate-50 dark:bg-slate-900/90 border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:border-teal-400 dark:hover:border-teal-500/45 hover:text-teal-800 dark:hover:text-teal-200'
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        isGolden ? 'bg-amber-400' : zone.isCycleSequenceConfluence ? 'bg-cyan-400' : 'bg-teal-400'
+                        isGolden ? 'bg-amber-500 dark:bg-amber-400' : zone.isCycleSequenceConfluence ? 'bg-cyan-500 dark:bg-cyan-400' : 'bg-teal-500 dark:bg-teal-400'
                       }`}
                     />
                     <span className="font-mono font-bold tabular-nums">{zone.ratioLabel}</span>
                     <span className="text-slate-400">·</span>
                     <span className="truncate max-w-[78px]">{zone.waveLegLabelFa}</span>
-                    <span className="font-mono tabular-nums text-[9.5px] text-teal-300">
+                    <span className="font-mono tabular-nums text-[9.5px] text-teal-700 dark:text-teal-300">
                       {zone.barsFromLastCandle >= 0 ? `+${zone.barsFromLastCandle}` : zone.barsFromLastCandle}
                     </span>
                   </button>
@@ -8444,14 +8524,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         {/* Bottom-Left Fibonacci Extension Basis Readout */}
         {!hideZoneControls && effectiveShowFibLayers && projectionReport?.completedStructure && (
           <div className="hidden lg:flex flex-col items-start gap-1.5 absolute bottom-3 left-3 z-10 pointer-events-none">
-            <div className="flex items-center gap-2 bg-slate-950/90 border border-emerald-500/35 px-2.5 py-1.5 rounded-lg text-[10.5px] text-slate-200 shadow-lg">
-              <Layers className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span className="text-slate-400">مبنای اکستنشن:</span>
-              <strong className="text-emerald-300 font-semibold">
+            <div className="flex items-center gap-2 bg-white/95 dark:bg-slate-950/90 border border-emerald-300 dark:border-emerald-500/35 px-2.5 py-1.5 rounded-lg text-[10.5px] text-slate-800 dark:text-slate-200 shadow-lg">
+              <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="text-slate-500 dark:text-slate-400">مبنای اکستنشن:</span>
+              <strong className="text-emerald-700 dark:text-emerald-300 font-semibold">
                 {projectionReport.completedStructure.structureLabelFa}
               </strong>
-              <span className="text-slate-600">·</span>
-              <span className="font-mono tabular-nums text-cyan-300">
+              <span className="text-slate-400 dark:text-slate-600">·</span>
+              <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
                 {projectionReport.extensionLayers?.length || 0} لایه
               </span>
             </div>

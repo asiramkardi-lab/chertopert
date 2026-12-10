@@ -109,6 +109,8 @@ interface WizardStep2ScenariosProps {
   overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
   onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
   onResetScenarioOverlays?: (scenarioId?: string) => void;
+  openAuditNonce?: number;
+  onActiveTabChange?: (tab: 'DASHBOARD' | 'LIST' | 'CONFIRMATION' | 'EDIT_VERTICES') => void;
 }
 
 export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
@@ -145,9 +147,21 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   scenarioOverlayFlags = DEFAULT_SCENARIO_OVERLAY_FLAGS,
   overlayFlagsByScenarioId = {},
   onToggleScenarioOverlay,
-  onResetScenarioOverlays
+  onResetScenarioOverlays,
+  openAuditNonce = 0,
+  onActiveTabChange
 }) => {
   const [innerTab, setInnerTab] = useState<'DASHBOARD' | 'LIST' | 'CONFIRMATION' | 'EDIT_VERTICES'>('LIST');
+  const [isPatternAuditOpen, setIsPatternAuditOpen] = useState<boolean>(true);
+  useEffect(() => {
+    if (openAuditNonce > 0) {
+      setInnerTab('CONFIRMATION');
+      setIsPatternAuditOpen(true);
+    }
+  }, [openAuditNonce]);
+  useEffect(() => {
+    onActiveTabChange?.(innerTab);
+  }, [innerTab, onActiveTabChange]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showCreateDrawer, setShowCreateDrawer] = useState<boolean>(false);
   const [newScenarioName, setNewScenarioName] = useState<string>('');
@@ -374,26 +388,28 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#0b1120]">
+    <div className="flex flex-col h-full bg-transparent">
       {/* Slim Top Header & 4-Tab Bar */}
-      <div className="px-3 pt-2 pb-1.5 border-b border-slate-800/90 space-y-1.5 shrink-0 bg-[#090f1d]">
+      <div className="px-3 pt-2 pb-1.5 border-b border-[color:var(--dock-panel-border,rgba(203,213,225,0.9))] dark:border-[color:var(--dock-panel-border,rgba(30,41,59,0.9))] space-y-1.5 shrink-0 bg-slate-50/90 dark:bg-[var(--dock-panel-chrome,#090f1d)]">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs sm:text-sm font-bold text-white truncate">
+          <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
             {stepTitle || `مرحله ۳: سناریوهای کلان (${highestTF})`}
           </h2>
-          <span className="text-[11px] font-mono text-cyan-300 tabular-nums shrink-0 font-semibold">
+          <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-300 tabular-nums shrink-0 font-semibold">
             {keptScenarios.length} منتخب
           </span>
         </div>
 
         {/* Smart 4-Tab Navigation inside Step 2 */}
-        <div className="grid grid-cols-4 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10.5px]">
+        <div className="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px]">
           <button
             type="button"
             data-testid="wizard2-tab-dashboard"
             onClick={() => setInnerTab('DASHBOARD')}
             className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
-              innerTab === 'DASHBOARD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              innerTab === 'DASHBOARD'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             داشبورد
@@ -403,7 +419,9 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
             data-testid="wizard2-tab-list"
             onClick={() => setInnerTab('LIST')}
             className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
-              innerTab === 'LIST' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              innerTab === 'LIST'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             سناریوها ({scenarios.length})
@@ -413,13 +431,18 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
             data-testid="wizard2-tab-confirmation"
             onClick={() => {
               setInnerTab('CONFIRMATION');
+              setIsPatternAuditOpen(true);
               onHoverScenario?.(null);
             }}
             className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
-              innerTab === 'CONFIRMATION' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              innerTab === 'CONFIRMATION'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : failedHardRules.length > 0
+                ? 'text-rose-700 hover:text-rose-900 dark:text-rose-300 dark:hover:text-rose-200'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
-            تأییدیه ({failedHardRules.length > 0 ? `${failedHardRules.length} خطا` : 'سالم'})
+            ممیزی ({failedHardRules.length > 0 ? `${failedHardRules.length} خطا` : `${activeScenario?.validityScore ?? 100}%`})
           </button>
           <button
             type="button"
@@ -429,7 +452,9 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
               onHoverScenario?.(null);
             }}
             className={`min-h-[36px] sm:min-h-0 py-1.5 px-1 rounded-md font-semibold transition-colors truncate ${
-              innerTab === 'EDIT_VERTICES' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              innerTab === 'EDIT_VERTICES'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             نقاط ({activeScenario?.vertices.length || 0})
@@ -1154,6 +1179,57 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
 
         {innerTab === 'CONFIRMATION' && activeScenario && (
           <div className="space-y-2.5">
+            {/* Explicit Evaluate Changes & Audit Action Bar */}
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                  <span className="truncate">ممیزی و ارزیابی تغییرات</span>
+                </div>
+                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                  بررسی لحظه‌ای قوانین پس از جابجایی نقاط یا تغییر الگو
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="wizard2-evaluate-changes-btn"
+                onClick={() => {
+                  handleValidateActive();
+                  setIsPatternAuditOpen(true);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                  failedHardRules.length > 0
+                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                }`}
+              >
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                <span>{failedHardRules.length > 0 ? 'بررسی خطا و اصلاح' : 'ارزیابی تغییرات'}</span>
+              </button>
+            </div>
+
+            <CollapsibleSection
+              title="ممیزی ۴ مرحله‌ای ساختار و ارزیابی تغییرات"
+              meta={`${activeScenario.validityScore}%`}
+              icon={<ShieldCheck className="w-3.5 h-3.5" />}
+              open={isPatternAuditOpen}
+              onToggleOpen={setIsPatternAuditOpen}
+              testId="wizard2-pattern-validator-section"
+            >
+              <PatternValidator
+                scenario={activeScenario}
+                candles={candles}
+                onApplyPattern={pattern => onApplySuggestedAlternative(pattern, activeScenario.id)}
+                onApplyVertices={verts => onUpdateVertices(verts, activeScenario.id)}
+                onValidationComplete={summary => {
+                  setValidationReportsById(prev => ({ ...prev, [activeScenario.id]: summary }));
+                  onValidateScenario?.(activeScenario.id, summary);
+                }}
+                onUnlock={onToggleLock ? () => onToggleLock(activeScenario.id) : undefined}
+                variant="panel"
+              />
+            </CollapsibleSection>
+
             <RealtimeScenarioAuditDeck
               scenarios={scenarios}
               activeScenarioId={activeScenario.id}
@@ -1188,12 +1264,12 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
             />
 
             {solvableAlt && (
-              <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/35 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-500/35 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>راهکار هوشمند بهاری برای رفع نقض</span>
                 </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
                   بر اساس ساختار نقاط فعلی، تغییر نوع الگو به «{PATTERN_LABELS_FA[solvableAlt]}» نقض قانون را برطرف می‌کند.
                 </p>
                 <button
@@ -1204,26 +1280,6 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                 </button>
               </div>
             )}
-
-            <CollapsibleSection
-              title="ارزیابی گام‌به‌گام ساختار و قوانین"
-              meta={`${activeScenario.validityScore}%`}
-              icon={<ShieldCheck className="w-3.5 h-3.5" />}
-              defaultOpen={false}
-            >
-              <PatternValidator
-                scenario={activeScenario}
-                candles={candles}
-                onApplyPattern={pattern => onApplySuggestedAlternative(pattern, activeScenario.id)}
-                onApplyVertices={verts => onUpdateVertices(verts, activeScenario.id)}
-                onValidationComplete={summary => {
-                  setValidationReportsById(prev => ({ ...prev, [activeScenario.id]: summary }));
-                  onValidateScenario?.(activeScenario.id, summary);
-                }}
-                onUnlock={onToggleLock ? () => onToggleLock(activeScenario.id) : undefined}
-                variant="panel"
-              />
-            </CollapsibleSection>
 
             <CollapsibleSection
               title="استراتژی ورود و اکستنشن جلسات ۱۸–۱۹"
@@ -1248,26 +1304,26 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                     key={rule.ruleId}
                     className={`p-2.5 rounded-lg border space-y-1 ${
                       rule.passed
-                        ? 'bg-slate-900/50 border-slate-800'
+                        ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800'
                         : rule.type === 'HARD'
-                        ? 'bg-rose-950/25 border-rose-500/40'
-                        : 'bg-amber-950/20 border-amber-500/30'
+                        ? 'bg-rose-50 dark:bg-rose-950/25 border-rose-300 dark:border-rose-500/40'
+                        : 'bg-amber-50 dark:bg-amber-950/20 border-amber-300 dark:border-amber-500/30'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-200">
                         {rule.passed ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : rule.type === 'HARD' ? (
-                          <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                         ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                         )}
                         <span>{rule.nameFa}</span>
                       </div>
-                      <span className="text-[11px] font-mono text-slate-400 tabular-nums">{rule.score}%</span>
+                      <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">{rule.score}%</span>
                     </div>
-                    <p className="text-[11px] text-slate-400 leading-relaxed pr-5">{rule.messageFa}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed pr-5">{rule.messageFa}</p>
                   </div>
                 ))}
               </div>
@@ -1277,11 +1333,11 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
       </div>
 
       {/* Footer Navigation */}
-      <div className="p-3 sm:p-4 border-t border-slate-800 bg-[#090f1d] flex items-center gap-2 shrink-0">
+      <div className="p-3 sm:p-4 border-t border-[color:var(--dock-panel-border,rgba(203,213,225,0.9))] dark:border-[color:var(--dock-panel-border,rgba(30,41,59,0.9))] bg-slate-50/90 dark:bg-[var(--dock-panel-chrome,#090f1d)] flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={onBackToStep1}
-          className="min-h-[44px] sm:min-h-0 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
+          className="min-h-[44px] sm:min-h-0 px-3 py-2.5 rounded-xl bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors"
         >
           <ArrowRight className="w-3.5 h-3.5" />
           <span>کف مطلق</span>

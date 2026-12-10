@@ -51,47 +51,47 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
   const tone =
     confidence.credibilityTier === 'HIGH'
       ? {
-          cardBorder: 'border-emerald-500/35',
-          badgeBg: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200',
-          barFill: 'bg-emerald-400',
-          scoreColor: 'text-emerald-300'
+          cardBorder: 'border-emerald-200 dark:border-emerald-500/35',
+          badgeBg: 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-400/40 text-emerald-700 dark:text-emerald-200',
+          barFill: 'bg-emerald-500 dark:bg-emerald-400',
+          scoreColor: 'text-emerald-600 dark:text-emerald-300'
         }
       : confidence.credibilityTier === 'MEDIUM'
       ? {
-          cardBorder: 'border-amber-400/45',
-          badgeBg: 'bg-amber-400/15 border-amber-300/45 text-amber-200',
-          barFill: 'bg-amber-300',
-          scoreColor: 'text-amber-200'
+          cardBorder: 'border-amber-200 dark:border-amber-400/45',
+          badgeBg: 'bg-amber-50 dark:bg-amber-400/15 border-amber-200 dark:border-amber-300/45 text-amber-700 dark:text-amber-200',
+          barFill: 'bg-amber-500 dark:bg-amber-300',
+          scoreColor: 'text-amber-600 dark:text-amber-200'
         }
       : {
-          cardBorder: 'border-rose-500/45',
-          badgeBg: 'bg-rose-500/15 border-rose-400/45 text-rose-200',
-          barFill: 'bg-rose-400',
-          scoreColor: 'text-rose-300'
+          cardBorder: 'border-rose-200 dark:border-rose-500/45',
+          badgeBg: 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-400/45 text-rose-700 dark:text-rose-200',
+          barFill: 'bg-rose-500 dark:bg-rose-400',
+          scoreColor: 'text-rose-600 dark:text-rose-300'
         };
 
   return (
     <div
       data-testid="analysis-confidence-widget"
-      className={`rounded-xl bg-[#0b1324] border ${tone.cardBorder} p-3.5 space-y-2.5 relative`}
+      className={`rounded-xl bg-white dark:bg-[#0b1324] border ${tone.cardBorder} p-3.5 space-y-2.5 relative shadow-xs dark:shadow-none`}
     >
       {/* Header with Score & Educational Tooltip */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {confidence.credibilityTier === 'HIGH' ? (
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           ) : (
             <AlertTriangle
               className={`w-4 h-4 shrink-0 ${
-                confidence.credibilityTier === 'MEDIUM' ? 'text-amber-300' : 'text-rose-400'
+                confidence.credibilityTier === 'MEDIUM' ? 'text-amber-600 dark:text-amber-300' : 'text-rose-600 dark:text-rose-400'
               }`}
             />
           )}
           <div className="min-w-0">
-            <div className="text-xs font-bold text-white truncate">
+            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
               اعتبارسنجی تحلیل و هم‌گرایی بازار
             </div>
-            <div className="text-[10.5px] text-slate-400 truncate">{confidence.tierLabelFa}</div>
+            <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">{confidence.tierLabelFa}</div>
           </div>
         </div>
 
@@ -110,7 +110,7 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
               onClick={() => setShowStatsTooltip(prev => !prev)}
               title="مشاهده آمار آموزشی تحلیلگران"
               aria-label="آمار آموزشی تحلیلگران الیوت و ترکیبی"
-              className="min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 transition-colors"
+              className="min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 rounded-lg bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-cyan-700 dark:text-cyan-300 transition-colors"
             >
               <HelpCircle className="w-3.5 h-3.5" />
             </button>
@@ -119,27 +119,27 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
               <div
                 data-testid="analysis-confidence-tooltip-popover"
                 role="tooltip"
-                className="absolute left-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] rounded-xl bg-[#070d1c] border border-cyan-500/40 p-3 shadow-2xl space-y-2 text-[11px]"
+                className="absolute left-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] rounded-xl bg-white dark:bg-[#070d1c] border border-cyan-300 dark:border-cyan-500/40 p-3 shadow-2xl space-y-2 text-[11px]"
               >
-                <div className="flex items-center gap-1.5 font-bold text-cyan-200 border-b border-slate-800 pb-1.5">
-                  <Users className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <div className="flex items-center gap-1.5 font-bold text-cyan-700 dark:text-cyan-200 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                  <Users className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                   <span>آمار توزیع تحلیلگران (جلسه ۱۶)</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {confidence.analystFunnel.map(item => (
                     <div
                       key={item.labelFa}
-                      className="rounded-lg bg-slate-900/85 border border-slate-800 px-2 py-1.5 space-y-0.5"
+                      className="rounded-lg bg-slate-50 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-800 px-2 py-1.5 space-y-0.5"
                     >
-                      <div className="text-[10px] text-slate-400">{item.labelFa}</div>
-                      <div className="text-[11px] font-bold text-white font-mono tabular-nums">
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400">{item.labelFa}</div>
+                      <div className="text-[11px] font-bold text-slate-900 dark:text-white font-mono tabular-nums">
                         {item.countFa}{' '}
-                        <span className="text-cyan-300 font-normal">({item.shareFa})</span>
+                        <span className="text-cyan-700 dark:text-cyan-300 font-normal">({item.shareFa})</span>
                       </div>
                     </div>
                   ))}
                 </div>
-                <p className="text-[10.5px] text-slate-300 leading-relaxed">
+                <p className="text-[10.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
                   از میان ۲۰,۰۰۰ الیوت‌کار تنها ۱,۰۰۰ نفر (۱٪ کل معامله‌گران) ترکیبی‌کار هستند؛ هرچه
                   تعداد الگوهای ترکیبی بیشتر شود، اعتبار عمومی و هم‌گرایی با بازار کاهش می‌یابد.
                 </p>
@@ -151,13 +151,13 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
 
       {/* Progress Meter (1..100) */}
       <div className="space-y-1">
-        <div className="w-full h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden">
+        <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div
             className={`h-full rounded-full transition-all duration-300 ${tone.barFill}`}
             style={{ width: `${confidence.score}%` }}
           />
         </div>
-        <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono tabular-nums">
+        <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
           <span>
             تعداد ترکیبی فعال:{' '}
             <strong className={tone.scoreColor}>{confidence.complexScenarioCount}</strong>
@@ -166,7 +166,7 @@ export const AnalysisConfidenceWidget: React.FC<AnalysisConfidenceWidgetProps> =
         </div>
       </div>
 
-      <p className="text-[10.5px] text-slate-300 leading-relaxed">{confidence.summaryFa}</p>
+      <p className="text-[10.5px] text-slate-600 dark:text-slate-300 leading-relaxed">{confidence.summaryFa}</p>
     </div>
   );
 };

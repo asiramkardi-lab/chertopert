@@ -81,12 +81,7 @@ import {
 import { WizardWorkspace } from './components/WizardWorkspace';
 import { SddAndCodeViewer } from './components/SddAndCodeViewer';
 import { MarketSymbolSelector, CURATED_MARKET_CATALOG } from './components/MarketSymbolSelector';
-import {
-  AuditWorkspaceProvider,
-  AppAuditWorkspaceHost,
-  useOptionalAuditWorkspace,
-  useRegisterAppAuditBinding
-} from './components/AuditWorkspaceContext';
+import { AppThemeProvider } from './components/AppThemeContext';
 import {
   BrainCircuit,
   Compass,
@@ -104,8 +99,7 @@ import {
   ClipboardCheck,
   Cpu,
   Layers,
-  Crosshair,
-  ShieldCheck
+  Crosshair
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'STUDIO' | 'SDD';
@@ -128,7 +122,6 @@ interface StudioDrillEntry {
 }
 
 function AppWorkspaceShell() {
-  const appAudit = useOptionalAuditWorkspace();
   const initialSavedDraft = useMemo(() => loadDraft(), []);
   const initialSavedCustomAssets = useMemo(() => {
     const loaded = loadSavedCustomAssets();
@@ -1854,52 +1847,30 @@ function AppWorkspaceShell() {
     setStudioInteractionMode(vertices.length === 0 ? 'DRAW_SCRATCH' : 'EDIT');
   };
 
-  useRegisterAppAuditBinding(appMode === 'STUDIO', {
-    bindingKey: `studio::${selectedAssetId}::${effectiveTimeframe}::${effectiveActiveScenario.id}`,
-    scenario: effectiveActiveScenario,
-    candles: effectiveCandles,
-    parentRole: currentStudioDrill?.role || 'ROOT',
-    parentWaveLabel: currentStudioDrill?.waveLabel || '',
-    onApplyPattern: pattern => handlePatternChange(pattern),
-    onApplyVertices: verts => handleUpdateVertices(verts),
-    onValidationComplete: summary => handleValidateScenario(effectiveActiveScenario.id, summary),
-    onHighlightLeg: setStudioHoveredLegIndex,
-    onUnlock: () => handleToggleLock()
-  });
-
-  const isAppAuditOpen = Boolean(appAudit?.isOpen);
-  const appAuditMode = appAudit?.prefs.mode ?? 'FLOAT';
-  const isAppAuditVerticalDock =
-    isAppAuditOpen && (appAuditMode === 'DOCK_TOP' || appAuditMode === 'DOCK_BOTTOM');
-  const activeAuditScenario = appAudit?.liveBinding?.scenario || (appMode === 'STUDIO' ? effectiveActiveScenario : null);
-  const headerAuditHardFails = activeAuditScenario
-    ? activeAuditScenario.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length
-    : 0;
-
   return (
     <div
-      className="min-h-dvh md:h-dvh w-full bg-[#070b14] text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
+      className="min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200"
       dir="rtl"
     >
       {/* Top 3-Zone Header Bar (Strict single-row across mobile, tablet, desktop) */}
-      <header className="h-11 sm:h-12 bg-[#0a101f] border-b border-slate-800 px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-3 shrink-0">
+      <header className="h-11 sm:h-12 bg-white/95 dark:bg-[#0a101f] border-b border-slate-200 dark:border-slate-800 px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-3 shrink-0 transition-colors duration-200">
         {/* Zone 1: Brand Wordmark */}
         <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0">
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
             <BrainCircuit className="w-4 h-4 text-white" />
           </div>
-          <span className="hidden min-[400px]:inline text-xs sm:text-sm font-black text-white tracking-wide">
+          <span className="hidden min-[400px]:inline text-xs sm:text-sm font-black text-slate-900 dark:text-white tracking-wide">
             FEI Studio
           </span>
         </div>
 
         {/* Zone 2: Primary Mode Navigation */}
-        <nav className="flex items-center gap-0.5 sm:gap-1 bg-slate-950 border border-slate-800 rounded-xl p-0.5 sm:p-1 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0">
+        <nav className="flex items-center gap-0.5 sm:gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-0.5 sm:p-1 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0">
           <button
             type="button"
             onClick={() => setAppMode('WIZARD')}
             className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'WIZARD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              appMode === 'WIZARD' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <Compass className="w-3.5 h-3.5 shrink-0" />
@@ -1911,7 +1882,7 @@ function AppWorkspaceShell() {
             type="button"
             onClick={() => setAppMode('STUDIO')}
             className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'STUDIO' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              appMode === 'STUDIO' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
@@ -1923,7 +1894,7 @@ function AppWorkspaceShell() {
             type="button"
             onClick={() => setAppMode('SDD')}
             className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'SDD' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+              appMode === 'SDD' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <FileCode2 className="w-3.5 h-3.5 shrink-0" />
@@ -1932,40 +1903,14 @@ function AppWorkspaceShell() {
           </button>
         </nav>
 
-        {/* Zone 3: App-Wide Audit Studio & Reset Action */}
+        {/* Zone 3: Reset Action */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {appMode !== 'SDD' && appAudit && (
-            <button
-              type="button"
-              data-testid="app-header-audit-btn"
-              onClick={() => appAudit.toggleAudit()}
-              aria-label="پنجره ارزیابی و ممیزی کل اپلیکیشن"
-              title="پنجره شناور / داک ۴جهته ارزیابی و ممیزی در سطح کل اپلیکیشن"
-              className={`flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
-                isAppAuditOpen
-                  ? 'bg-cyan-600 border-cyan-400/70 text-white'
-                  : headerAuditHardFails > 0
-                  ? 'bg-rose-600/20 hover:bg-rose-600/35 border-rose-500/45 text-rose-200'
-                  : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden md:inline">ارزیابی و ممیزی</span>
-              <span className="md:hidden">ممیزی</span>
-              {headerAuditHardFails > 0 && (
-                <span className="font-mono text-[10px] text-rose-200 tabular-nums">
-                  · {headerAuditHardFails}
-                </span>
-              )}
-            </button>
-          )}
-
           <button
             type="button"
             onClick={handleReset}
             aria-label="شروع مجدد تحلیل"
             title="شروع مجدد تحلیل"
-            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] sm:text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">شروع مجدد تحلیل</span>
@@ -1998,7 +1943,7 @@ function AppWorkspaceShell() {
           }}
           rightSlot={
             appMode === 'STUDIO' ? (
-              <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 font-mono text-xs overflow-x-auto scrollbar-none max-w-full">
+              <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 font-mono text-xs overflow-x-auto scrollbar-none max-w-full">
                 {currentAsset.timeframes.map(tf => (
                   <button
                     key={tf}
@@ -2008,8 +1953,8 @@ function AppWorkspaceShell() {
                     }}
                     className={`px-2.5 py-1 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors ${
                       effectiveTimeframe === tf
-                        ? 'bg-cyan-500 text-slate-950'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-cyan-600 dark:bg-cyan-500 text-white dark:text-slate-950'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                     }`}
                   >
                     {tf}
@@ -2023,13 +1968,13 @@ function AppWorkspaceShell() {
 
       {/* Restored Local Draft Recovery Notice (shown only when resuming saved work on reload) */}
       {restoredDraftNotice && appMode !== 'SDD' && (
-        <div className="bg-cyan-950/35 border-b border-cyan-500/30 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-          <div className="flex items-center gap-2 text-cyan-100">
-            <ArchiveRestore className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+        <div className="bg-cyan-50 dark:bg-cyan-950/35 border-b border-cyan-300 dark:border-cyan-500/30 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-2 text-cyan-900 dark:text-cyan-100">
+            <ArchiveRestore className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <span>
               آخرین وضعیت ذخیره‌شده موج‌شماری شما به‌صورت خودکار بازیابی شد
             </span>
-            <span className="font-mono text-[11px] text-cyan-300/90 tabular-nums">
+            <span className="font-mono text-[11px] text-cyan-700 dark:text-cyan-300/90 tabular-nums">
               ({new Date(restoredDraftNotice.savedAt).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })})
             </span>
           </div>
@@ -2037,14 +1982,14 @@ function AppWorkspaceShell() {
             <button
               type="button"
               onClick={handleDiscardSavedDraftAndResetAll}
-              className="px-2.5 py-0.5 rounded-md bg-slate-900/90 hover:bg-rose-950/80 border border-slate-700 hover:border-rose-500/40 text-slate-300 hover:text-rose-200 text-[11px] font-medium transition-colors"
+              className="px-2.5 py-0.5 rounded-md bg-white hover:bg-rose-50 dark:bg-slate-900/90 dark:hover:bg-rose-950/80 border border-slate-300 dark:border-slate-700 hover:border-rose-400 dark:hover:border-rose-500/40 text-slate-700 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-200 text-[11px] font-medium transition-colors"
             >
               حذف پیش‌نویس و شروع تازه
             </button>
             <button
               type="button"
               onClick={() => setRestoredDraftNotice(null)}
-              className="flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-cyan-600/25 hover:bg-cyan-600/40 border border-cyan-500/40 text-cyan-200 text-[11px] font-semibold transition-colors"
+              className="flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-cyan-600/15 hover:bg-cyan-600/25 dark:bg-cyan-600/25 dark:hover:bg-cyan-600/40 border border-cyan-500/40 text-cyan-800 dark:text-cyan-200 text-[11px] font-semibold transition-colors"
             >
               <span>ادامه تحلیل</span>
               <X className="w-3 h-3" />
@@ -2053,13 +1998,9 @@ function AppWorkspaceShell() {
         </div>
       )}
 
-      {/* Main Content + App-Wide Dockable/Draggable Evaluation & Audit Workspace */}
-      <div
-        className={`flex-1 min-h-0 flex md:overflow-hidden ${
-          isAppAuditVerticalDock ? 'flex-col' : 'flex-row'
-        }`}
-      >
-        <div className="order-2 flex-1 min-w-0 min-h-0 flex flex-col md:overflow-hidden">
+      {/* Main Content */}
+      <div className="flex-1 min-h-0 flex flex-col md:overflow-hidden">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col md:overflow-hidden">
       {appMode === 'WIZARD' && (
         <main className="flex-1 min-h-0 flex flex-col p-1.5 sm:p-2.5 md:p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-3 md:overflow-hidden">
           <WizardWorkspace
@@ -2175,13 +2116,13 @@ function AppWorkspaceShell() {
                 <div
                   data-testid="xwave-creation-blocked-alert"
                   role="alert"
-                  className="px-3.5 py-2 rounded-xl bg-rose-950/50 border border-rose-500/55 text-rose-200 text-xs flex items-center justify-between gap-2 shrink-0"
+                  className="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/55 text-rose-800 dark:text-rose-200 text-xs flex items-center justify-between gap-2 shrink-0"
                 >
                   <span>{scenarioCreationError}</span>
                   <button
                     type="button"
                     onClick={() => setScenarioCreationError(null)}
-                    className="px-2 py-0.5 rounded bg-rose-900/60 hover:bg-rose-800/70 text-[11px] font-bold shrink-0"
+                    className="px-2 py-0.5 rounded bg-rose-100 hover:bg-rose-200 dark:bg-rose-900/60 dark:hover:bg-rose-800/70 text-[11px] font-bold shrink-0"
                   >
                     بستن
                   </button>
@@ -2241,6 +2182,12 @@ function AppWorkspaceShell() {
                 overlayFlagsByScenarioId={effectiveScopeOverlayFlagsByScenarioId}
                 onToggleScenarioOverlay={handleToggleStudioOverlay}
                 onResetScenarioOverlays={handleResetStudioOverlays}
+                onOpenSidebarAudit={() => {
+                  setStudioSidebarTab('COPILOT');
+                  studioDock.setIsCollapsed(false);
+                  setStudioMobileView('PANEL');
+                }}
+                isSidebarAuditOpen={!studioDock.isCollapsed && studioSidebarTab === 'COPILOT'}
               />
             </section>
 
@@ -2254,6 +2201,9 @@ function AppWorkspaceShell() {
               onToggleFullscreen={studioDock.toggleFullscreen}
               isCollapsed={studioDock.isCollapsed}
               onToggleCollapse={() => studioDock.setIsCollapsed(prev => !prev)}
+              panelTheme={studioDock.panelTheme}
+              onChangePanelTheme={studioDock.setPanelTheme}
+              onApplyPreset={studioDock.applyPresetLayout}
               collapsedRailItems={studioRailItems}
               title="پنل تحلیل و ممیزی"
               mobileHidden={studioMobileView === 'CHART'}
@@ -2365,7 +2315,7 @@ function AppWorkspaceShell() {
           <nav
             aria-label="نوار ناوبری سریع موبایل"
             data-testid="studio-mobile-bottom-bar"
-            className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#090f1d]/95 backdrop-blur-md border-t border-slate-800/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] grid grid-cols-3 gap-1.5"
+            className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#090f1d]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] grid grid-cols-3 gap-1.5"
           >
             <button
               type="button"
@@ -2373,7 +2323,7 @@ function AppWorkspaceShell() {
               className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
                 studioMobileView === 'CHART'
                   ? 'bg-cyan-600 text-white'
-                  : 'bg-slate-900/70 text-slate-300 hover:text-white'
+                  : 'bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <CandlestickChart className="w-4 h-4 shrink-0" />
@@ -2385,7 +2335,7 @@ function AppWorkspaceShell() {
               className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
                 studioMobileView === 'SPLIT'
                   ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-900/70 text-slate-300 hover:text-white'
+                  : 'bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <Columns2 className="w-4 h-4 shrink-0" />
@@ -2397,7 +2347,7 @@ function AppWorkspaceShell() {
               className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
                 studioMobileView === 'PANEL'
                   ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-900/70 text-slate-300 hover:text-white'
+                  : 'bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" />
@@ -2417,7 +2367,6 @@ function AppWorkspaceShell() {
         </main>
       )}
         </div>
-        <AppAuditWorkspaceHost />
       </div>
     </div>
   );
@@ -2425,8 +2374,8 @@ function AppWorkspaceShell() {
 
 export default function App() {
   return (
-    <AuditWorkspaceProvider>
+    <AppThemeProvider>
       <AppWorkspaceShell />
-    </AuditWorkspaceProvider>
+    </AppThemeProvider>
   );
 }

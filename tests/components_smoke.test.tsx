@@ -33,6 +33,7 @@ import { FractalTree } from '../src/components/FractalTree';
 import { PatternValidator } from '../src/components/PatternValidator';
 import { AuditWorkspaceWindow, loadAuditWindowPrefs } from '../src/components/AuditWorkspaceWindow';
 import { AuditWorkspaceProvider, AppAuditWorkspaceHost } from '../src/components/AuditWorkspaceContext';
+import { DockableWorkspacePanel, DockPanelTheme } from '../src/components/DockableWorkspacePanel';
 import { TargetProjectionPanel } from '../src/components/TargetProjectionPanel';
 import { ScenarioVertexListEditor } from '../src/components/ScenarioVertexListEditor';
 import { RuleDiagnosticsPanel } from '../src/components/RuleDiagnosticsPanel';
@@ -822,5 +823,35 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     );
     expect(htmlProviderShell).toContain('provider-mounted');
     expect(htmlProviderShell).toContain('BTCUSDT');
+    expect(htmlProviderShell).not.toContain('ممیزی کل اپ');
+
+    for (const theme of ['GLASSMORPHISM', 'DARK_OBSIDIAN', 'MIDNIGHT_BLUE'] as DockPanelTheme[]) {
+      const htmlDockPanel = renderToString(
+        <DockableWorkspacePanel
+          dockPosition="LEFT"
+          onChangeDockPosition={noop}
+          sizePx={420}
+          onChangeSizePx={noop}
+          onResetSize={noop}
+          isFullscreen={false}
+          onToggleFullscreen={noop}
+          isCollapsed={false}
+          onToggleCollapse={noop}
+          panelTheme={theme}
+          onChangePanelTheme={noop}
+          onApplyPreset={noop}
+          title="پنل تحلیل و ممیزی"
+          testIdPrefix="test-dock"
+        >
+          <div>panel body</div>
+        </DockableWorkspacePanel>
+      );
+      expect(htmlDockPanel).toContain(`data-panel-theme="${theme}"`);
+      expect(htmlDockPanel).toContain('test-dock-theme-switcher');
+      expect(htmlDockPanel).toContain('test-dock-theme-glassmorphism');
+      expect(htmlDockPanel).toContain('test-dock-theme-dark-obsidian');
+      expect(htmlDockPanel).toContain('test-dock-theme-midnight-blue');
+      expect(htmlDockPanel).toContain('test-dock-preset-selector');
+    }
   });
 });

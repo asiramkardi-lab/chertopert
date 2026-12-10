@@ -49,25 +49,25 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
   return (
     <section
       data-testid={testId}
-      className={`rounded-xl bg-[#0a1222] border border-slate-800/90 overflow-hidden ${className}`}
+      className={`rounded-xl bg-white dark:bg-[#0a1222] border border-slate-200 dark:border-slate-800/90 overflow-hidden ${className}`}
     >
-      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-[#0d1629]/85">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 dark:bg-[#0d1629]/85">
         <button
           type="button"
           onClick={handleToggle}
           aria-expanded={isOpen}
-          className="flex items-center gap-2 min-w-0 flex-1 text-right hover:text-white transition-colors"
+          className="flex items-center gap-2 min-w-0 flex-1 text-right hover:text-slate-950 dark:hover:text-white transition-colors"
         >
-          {icon && <span className="shrink-0 text-cyan-400">{icon}</span>}
-          <span className="text-[11.5px] font-bold text-slate-100 truncate">{title}</span>
+          {icon && <span className="shrink-0 text-cyan-600 dark:text-cyan-400">{icon}</span>}
+          <span className="text-[11.5px] font-bold text-slate-900 dark:text-slate-100 truncate">{title}</span>
           {meta && (
             <>
-              <span aria-hidden="true" className="text-slate-600 text-[10px] shrink-0">·</span>
-              <span className="text-[10.5px] text-slate-400 font-mono tabular-nums truncate">{meta}</span>
+              <span aria-hidden="true" className="text-slate-400 dark:text-slate-600 text-[10px] shrink-0">·</span>
+              <span className="text-[10.5px] text-slate-600 dark:text-slate-400 font-mono tabular-nums truncate">{meta}</span>
             </>
           )}
           <ChevronDown
-            className={`w-3.5 h-3.5 text-slate-400 shrink-0 mr-auto transition-transform duration-150 ${
+            className={`w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0 mr-auto transition-transform duration-150 ${
               isOpen ? 'rotate-180' : ''
             }`}
           />
@@ -80,7 +80,7 @@ export const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
         )}
       </div>
 
-      {isOpen && <div className={bodyClassName}>{children}</div>}
+      {isOpen && <div className={`border-t border-slate-200 dark:border-slate-800/80 ${bodyClassName.replace('border-t border-slate-800/80', '').trim()}`}>{children}</div>}
     </section>
   );
 };

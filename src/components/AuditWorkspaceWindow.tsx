@@ -392,36 +392,36 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
           isAppScope
             ? 'fixed bottom-16 md:bottom-3.5 left-3.5 z-[950]'
             : 'absolute bottom-3 left-3 z-30'
-        } max-w-[calc(100%-1.75rem)] flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#070d1c]/95 backdrop-blur-md border border-cyan-500/35 shadow-2xl`}
+        } max-w-[calc(100%-1.75rem)] flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/95 dark:bg-[#070d1c]/95 backdrop-blur-md border border-cyan-400/60 dark:border-cyan-500/35 shadow-xl dark:shadow-2xl`}
       >
         <div className="flex items-center gap-2 min-w-0">
           {hardFailsCount > 0 ? (
-            <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
           ) : warningsCount > 0 ? (
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
           ) : (
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           )}
           <span
             className="w-2 h-2 rounded-full shrink-0"
             style={{ backgroundColor: scenarioColor }}
           />
-          <span className="text-xs font-bold text-slate-100 truncate max-w-[140px] sm:max-w-[220px]">
+          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate max-w-[140px] sm:max-w-[220px]">
             {scenarioName}
           </span>
-          <span className="text-slate-600" aria-hidden="true">·</span>
+          <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">·</span>
           <span
             className={`font-mono tabular-nums text-[11px] font-bold ${
               hardFailsCount > 0
-                ? 'text-rose-300'
+                ? 'text-rose-700 dark:text-rose-300'
                 : warningsCount > 0
-                ? 'text-amber-300'
-                : 'text-emerald-300'
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {validityScore}٪
           </span>
-          <span className="hidden sm:inline text-[10.5px] text-slate-400 whitespace-nowrap">
+          <span className="hidden sm:inline text-[10.5px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
             {isHealthy
               ? 'معتبر'
               : `${hardFailsCount > 0 ? `${hardFailsCount} خطا` : ''}${
@@ -443,7 +443,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
             type="button"
             onClick={onClose}
             aria-label="بستن ممیزی"
-            className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+            className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -476,15 +476,15 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
 
   if (effectiveMode === 'FULLSCREEN') {
     wrapperClassName =
-      'fixed inset-1.5 sm:inset-3 z-[960] flex flex-col rounded-2xl overflow-hidden bg-[#070c18] border border-cyan-500/40 shadow-[0_24px_80px_rgba(0,0,0,0.75)]';
+      'fixed inset-1.5 sm:inset-3 z-[960] flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-[#070c18] border border-cyan-400/60 dark:border-cyan-500/40 shadow-2xl dark:shadow-[0_24px_80px_rgba(0,0,0,0.75)]';
   } else if (isMobileViewport) {
     wrapperClassName =
-      'fixed inset-x-0 bottom-0 top-12 z-[955] flex flex-col rounded-t-2xl overflow-hidden bg-[#080d1a] border-t border-slate-700/80 shadow-2xl fei-sheet-up pb-safe';
+      'fixed inset-x-0 bottom-0 top-12 z-[955] flex flex-col rounded-t-2xl overflow-hidden bg-white dark:bg-[#080d1a] border-t border-slate-200 dark:border-slate-700/80 shadow-2xl fei-sheet-up pb-safe';
   } else if (effectiveMode === 'FLOAT') {
     wrapperClassName = `${
       isAppScope ? 'fixed z-[950]' : 'absolute z-30'
-    } flex flex-col rounded-xl overflow-hidden bg-[#080d1a]/98 backdrop-blur-md border shadow-[0_20px_60px_rgba(0,0,0,0.68)] ${
-      isDragging || isResizing ? 'border-cyan-400/75 select-none' : 'border-slate-700/85'
+    } flex flex-col rounded-xl overflow-hidden bg-white/98 dark:bg-[#080d1a]/98 backdrop-blur-md border shadow-2xl dark:shadow-[0_20px_60px_rgba(0,0,0,0.68)] ${
+      isDragging || isResizing ? 'border-cyan-500 dark:border-cyan-400/75 select-none' : 'border-slate-300 dark:border-slate-700/85'
     }`;
     wrapperStyle = {
       left: `${safeFloatX}px`,
@@ -494,25 +494,25 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
     };
   } else if (effectiveMode === 'DOCK_RIGHT') {
     wrapperClassName =
-      'relative shrink-0 h-full flex flex-col bg-[#080d1a] border-l border-slate-800 z-20 overflow-hidden';
+      'relative shrink-0 h-full flex flex-col bg-white dark:bg-[#080d1a] border-l border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
     wrapperStyle = {
       width: `${Math.min(prefs.dockWidth, Math.round(bounds.width * 0.58))}px`
     };
   } else if (effectiveMode === 'DOCK_LEFT') {
     wrapperClassName =
-      'relative shrink-0 h-full flex flex-col bg-[#080d1a] border-r border-slate-800 z-20 overflow-hidden';
+      'relative shrink-0 h-full flex flex-col bg-white dark:bg-[#080d1a] border-r border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
     wrapperStyle = {
       width: `${Math.min(prefs.dockWidth, Math.round(bounds.width * 0.58))}px`
     };
   } else if (effectiveMode === 'DOCK_BOTTOM') {
     wrapperClassName =
-      'relative shrink-0 w-full flex flex-col bg-[#080d1a] border-t border-slate-800 z-20 overflow-hidden';
+      'relative shrink-0 w-full flex flex-col bg-white dark:bg-[#080d1a] border-t border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
     wrapperStyle = {
       height: `${Math.min(prefs.dockVerticalHeight, Math.round(bounds.height * 0.62))}px`
     };
   } else if (effectiveMode === 'DOCK_TOP') {
     wrapperClassName =
-      'relative shrink-0 w-full flex flex-col bg-[#080d1a] border-b border-slate-800 z-20 overflow-hidden';
+      'relative shrink-0 w-full flex flex-col bg-white dark:bg-[#080d1a] border-b border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
     wrapperStyle = {
       height: `${Math.min(prefs.dockVerticalHeight, Math.round(bounds.height * 0.62))}px`
     };
@@ -524,7 +524,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
         <div
           aria-hidden="true"
           onClick={() => setWindowMode(prefs.lastNonMinMode)}
-          className="fixed inset-0 z-[959] bg-slate-950/70 backdrop-blur-xs"
+          className="fixed inset-0 z-[959] bg-slate-900/45 dark:bg-slate-950/70 backdrop-blur-xs"
         />
       )}
 
@@ -548,7 +548,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
               effectiveMode === 'DOCK_RIGHT' ? 'left-0' : 'right-0'
             }`}
           >
-            <div className="w-0.5 h-12 rounded-full bg-slate-700/70 group-hover:bg-cyan-400 transition-colors" />
+            <div className="w-0.5 h-12 rounded-full bg-slate-300 dark:bg-slate-700/70 group-hover:bg-cyan-500 dark:group-hover:bg-cyan-400 transition-colors" />
           </div>
         )}
 
@@ -559,15 +559,15 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
             aria-orientation="horizontal"
             title="تغییر ارتفاع پنجره ممیزی"
             onPointerDown={handleResizePointerDown('DOCK_VERTICAL')}
-            className="h-2 w-full cursor-ns-resize touch-none bg-[#060a14] hover:bg-slate-800/70 border-b border-slate-800/80 flex items-center justify-center shrink-0 transition-colors"
+            className="h-2 w-full cursor-ns-resize touch-none bg-slate-100 hover:bg-slate-200 dark:bg-[#060a14] dark:hover:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-center shrink-0 transition-colors"
           >
-            <div className="w-12 h-0.5 rounded-full bg-slate-600" />
+            <div className="w-12 h-0.5 rounded-full bg-slate-400 dark:bg-slate-600" />
           </div>
         )}
 
         {/* Mobile Pull Handle */}
         {isMobileViewport && effectiveMode !== 'FULLSCREEN' && (
-          <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2 shrink-0" />
+          <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-2 shrink-0" />
         )}
 
         {/* Unified Window Titlebar (Draggable anywhere in viewport when FLOAT, double-click toggles fullscreen) */}
@@ -578,7 +578,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
               setWindowMode(effectiveMode === 'FULLSCREEN' ? prefs.lastNonMinMode : 'FULLSCREEN');
             }
           }}
-          className={`px-3 py-2 bg-[#060b16] border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0 touch-none ${
+          className={`px-3 py-2 bg-slate-50 dark:bg-[#060b16] border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between gap-2 shrink-0 touch-none ${
             effectiveMode === 'FLOAT' && !isMobileViewport
               ? isDragging
                 ? 'cursor-grabbing'
@@ -589,7 +589,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
           {/* Identity & Live Health Telemetry */}
           <div className="flex items-center gap-2 min-w-0">
             {effectiveMode === 'FLOAT' && !isMobileViewport && (
-              <Move className="w-3.5 h-3.5 text-cyan-400/80 shrink-0" aria-hidden="true" />
+              <Move className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400/80 shrink-0" aria-hidden="true" />
             )}
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -597,31 +597,31 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs font-bold text-slate-100 truncate">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                   {scenarioName}
                 </span>
                 <span
                   className={`font-mono tabular-nums text-[10.5px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                     hardFailsCount > 0
-                      ? 'bg-rose-500/15 text-rose-300'
+                      ? 'bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300'
                       : warningsCount > 0
-                      ? 'bg-amber-500/15 text-amber-300'
-                      : 'bg-emerald-500/15 text-emerald-300'
+                      ? 'bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   }`}
                 >
                   {validityScore}٪
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 truncate flex items-center gap-1.5">
+              <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate flex items-center gap-1.5">
                 <span className="truncate">{patternLabel}</span>
-                <span className="text-slate-700" aria-hidden="true">·</span>
+                <span className="text-slate-400 dark:text-slate-700" aria-hidden="true">·</span>
                 <span
                   className={
                     hardFailsCount > 0
-                      ? 'text-rose-300 font-semibold'
+                      ? 'text-rose-700 dark:text-rose-300 font-semibold'
                       : warningsCount > 0
-                      ? 'text-amber-300 font-semibold'
-                      : 'text-emerald-300 font-semibold'
+                      ? 'text-amber-700 dark:text-amber-300 font-semibold'
+                      : 'text-emerald-700 dark:text-emerald-300 font-semibold'
                   }
                 >
                   {hardFailsCount > 0
@@ -643,8 +643,8 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                 title={isLocked ? 'باز کردن قفل برای اعمال اصلاحات' : 'قفل کردن سناریو'}
                 className={`min-h-[28px] px-1.5 rounded-lg border text-[10px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                   isLocked
-                    ? 'bg-amber-500/15 border-amber-500/45 text-amber-200 hover:bg-amber-500/25'
-                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-100 dark:bg-amber-500/15 border-amber-400 dark:border-amber-500/45 text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-500/25'
+                    : 'bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 {isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
@@ -657,7 +657,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                 type="button"
                 onClick={onRevalidate}
                 title="بررسی و امتیازدهی مجدد"
-                className="min-h-[28px] min-w-[28px] px-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-cyan-300 inline-flex items-center justify-center gap-1 text-[10px] font-semibold transition-colors"
+                className="min-h-[28px] min-w-[28px] px-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-300 inline-flex items-center justify-center gap-1 text-[10px] font-semibold transition-colors"
               >
                 <RefreshCw className="w-3 h-3 shrink-0" />
                 <span className="hidden xl:inline">اسکن</span>
@@ -667,7 +667,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
             {/* Desktop 4-Way Dock & Float Switcher */}
             {!isMobileViewport && (
               <div
-                className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5"
+                className="flex items-center bg-slate-200/80 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg p-0.5"
                 role="group"
                 aria-label="حالت نمایش پنجره ممیزی"
               >
@@ -679,7 +679,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                   className={`p-1 rounded-md transition-colors ${
                     effectiveMode === 'DOCK_RIGHT'
                       ? 'bg-cyan-600 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <PanelRight className="w-3.5 h-3.5" />
@@ -692,7 +692,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                   className={`p-1 rounded-md transition-colors ${
                     effectiveMode === 'DOCK_TOP'
                       ? 'bg-cyan-600 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <PanelTop className="w-3.5 h-3.5" />
@@ -705,7 +705,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                   className={`p-1 rounded-md transition-colors ${
                     effectiveMode === 'DOCK_BOTTOM'
                       ? 'bg-cyan-600 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <PanelBottom className="w-3.5 h-3.5" />
@@ -718,7 +718,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                   className={`p-1 rounded-md transition-colors ${
                     effectiveMode === 'DOCK_LEFT'
                       ? 'bg-cyan-600 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <PanelLeft className="w-3.5 h-3.5" />
@@ -731,7 +731,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                   className={`p-1 rounded-md transition-colors ${
                     effectiveMode === 'FLOAT'
                       ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <Move className="w-3.5 h-3.5" />
@@ -749,7 +749,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
               className={`min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg border transition-colors ${
                 effectiveMode === 'FULLSCREEN'
                   ? 'bg-cyan-600 border-cyan-500 text-white'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white'
+                  : 'bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-800 text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               {effectiveMode === 'FULLSCREEN' ? (
@@ -765,7 +765,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
                 data-testid="audit-mode-minimize"
                 onClick={() => setWindowMode('MINIMIZED')}
                 title="جمع‌کردن موقت پنجره به نوار کوچک"
-                className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
               >
                 <Minus className="w-3.5 h-3.5" />
               </button>
@@ -777,7 +777,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
               onClick={onClose}
               title="بستن پنجره ارزیابی و ممیزی (Esc)"
               aria-label="بستن پنجره ارزیابی"
-              className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-800 hover:border-rose-500/40 text-slate-400 hover:text-rose-200 transition-colors"
+              className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded-lg bg-white hover:bg-rose-50 dark:bg-slate-900 dark:hover:bg-rose-950/60 border border-slate-300 dark:border-slate-800 hover:border-rose-400 dark:hover:border-rose-500/40 text-slate-600 hover:text-rose-700 dark:text-slate-400 dark:hover:text-rose-200 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -796,9 +796,9 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
             aria-orientation="horizontal"
             title="تغییر ارتفاع پنجره ممیزی"
             onPointerDown={handleResizePointerDown('DOCK_VERTICAL')}
-            className="h-2 w-full cursor-ns-resize touch-none bg-[#060a14] hover:bg-slate-800/70 border-t border-slate-800/80 flex items-center justify-center shrink-0 transition-colors"
+            className="h-2 w-full cursor-ns-resize touch-none bg-slate-100 hover:bg-slate-200 dark:bg-[#060a14] dark:hover:bg-slate-800/70 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-center shrink-0 transition-colors"
           >
-            <div className="w-12 h-0.5 rounded-full bg-slate-600" />
+            <div className="w-12 h-0.5 rounded-full bg-slate-400 dark:bg-slate-600" />
           </div>
         )}
 
@@ -807,7 +807,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
           <div
             onPointerDown={handleResizePointerDown('FLOAT_CORNER')}
             title="کشیدن برای تغییر ابعاد پنجره"
-            className="absolute bottom-0 left-0 w-4 h-4 cursor-nesw-resize touch-none z-30 flex items-end justify-start p-0.5 text-slate-500 hover:text-cyan-400 transition-colors"
+            className="absolute bottom-0 left-0 w-4 h-4 cursor-nesw-resize touch-none z-30 flex items-end justify-start p-0.5 text-slate-400 hover:text-cyan-600 dark:text-slate-500 dark:hover:text-cyan-400 transition-colors"
           >
             <svg viewBox="0 0 12 12" className="w-2.5 h-2.5" aria-hidden="true">
               <path d="M2 10 L10 2 M6 10 L10 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

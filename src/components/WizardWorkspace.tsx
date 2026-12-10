@@ -77,10 +77,6 @@ import {
   resolveScenarioOverlayFlags
 } from '../engine/draftStorage';
 import {
-  useOptionalAuditWorkspace,
-  useRegisterAppAuditBinding
-} from './AuditWorkspaceContext';
-import {
   Check,
   Compass,
   Anchor,
@@ -91,8 +87,7 @@ import {
   Columns2,
   SlidersHorizontal,
   PanelLeftClose,
-  PanelLeftOpen,
-  ShieldCheck
+  PanelLeftOpen
 } from 'lucide-react';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
@@ -132,7 +127,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   savedDraftByAsset,
   onDraftChange
 }) => {
-  const appAudit = useOptionalAuditWorkspace();
   const initialDraft = savedDraftByAsset?.[asset.id] || null;
 
   // Full real multi-TF candles for current asset
@@ -166,6 +160,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     () => initialDraft?.isInspectingLowerWindow || false
   );
   const [wizardMobileView, setWizardMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('PANEL');
+  const [openAuditNonce, setOpenAuditNonce] = useState<number>(0);
+  const [step2ActiveTab, setStep2ActiveTab] = useState<'DASHBOARD' | 'LIST' | 'CONFIRMATION' | 'EDIT_VERTICES'>('LIST');
+  const [step3ActiveTab, setStep3ActiveTab] = useState<'DASHBOARD' | 'SCENARIOS' | 'LEGS' | 'TARGETS' | 'EDIT' | 'RULES'>('SCENARIOS');
   const wizardDock = useDockablePanelState('fei-wizard-dock-v1', 'LEFT');
 
   const highestTfCandles = useMemo(() => {
@@ -2325,27 +2322,10 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const activeMobilePanelLabel =
     step === 1 ? (step1Phase === 'TIMEFRAMES' ? 'تایم‌فریم' : 'کف مطلق') : `گام ${step + 1}`;
 
-  useRegisterAppAuditBinding(true, {
-    bindingKey: `wizard::${asset.id}::step${step}::${activeScenarioForChart.id}`,
-    scenario: activeScenarioForChart,
-    candles: activeChartCandles,
-    parentRole: step === 3 && currentDrill ? currentDrill.role : 'ROOT',
-    parentWaveLabel: step === 3 && currentDrill ? currentDrill.waveLabel : '',
-    onApplyPattern: p => handlePatternChange(p),
-    onApplyVertices: verts => handleUpdateVertices(verts),
-    onValidationComplete: summary => handleValidateWizardScenario(activeScenarioForChart.id, summary),
-    onHighlightLeg: setHighlightedLegIndex,
-    onUnlock: () => handleToggleWizardLock(activeScenarioForChart.id)
-  });
-
-  const wizardHardFails = activeScenarioForChart.rulesResults.filter(
-    r => r.type === 'HARD' && !r.passed
-  ).length;
-
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 md:overflow-hidden">
       {/* Sleek 4-Milestone Sequential Journey Ribbon */}
-      <div className="bg-[#090f1d] border border-slate-800/90 rounded-xl px-1.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+      <div className="bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800/90 rounded-xl px-1.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 transition-colors duration-200">
         <div className="grid grid-cols-4 sm:flex items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
           {wizardMilestones.map((ms, idx) => {
             const Icon = ms.icon;
@@ -2358,12 +2338,12 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   disabled={!ms.isAccessible}
                   className={`min-h-[38px] sm:min-h-0 flex items-center justify-center sm:justify-start gap-1 sm:gap-2 py-1 px-1 sm:px-2.5 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
                     ms.isCurrent
-                      ? 'bg-slate-800/90 text-white font-bold border border-cyan-500/45'
+                      ? 'bg-indigo-50 dark:bg-slate-800/90 text-slate-900 dark:text-white font-bold border border-cyan-500/50 dark:border-cyan-500/45'
                       : ms.isCompleted
-                      ? 'text-emerald-300 hover:bg-slate-900 font-semibold border border-transparent'
+                      ? 'text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-slate-900 font-semibold border border-transparent'
                       : ms.isAccessible
-                      ? 'text-slate-300 hover:text-white hover:bg-slate-900 border border-transparent'
-                      : 'text-slate-600 cursor-not-allowed border border-transparent'
+                      ? 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900 border border-transparent'
+                      : 'text-slate-400 dark:text-slate-600 cursor-not-allowed border border-transparent'
                   }`}
                 >
                   <span
@@ -2373,8 +2353,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                           ? 'bg-amber-600 text-white'
                           : 'bg-cyan-600 text-white'
                         : ms.isCompleted
-                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/35'
-                        : 'bg-slate-900 text-slate-500 border border-slate-800'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/35'
+                        : 'bg-slate-100 dark:bg-slate-900 text-slate-500 border border-slate-300 dark:border-slate-800'
                     }`}
                   >
                     {ms.isCompleted ? (
@@ -2390,63 +2370,42 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   <span className="hidden sm:inline truncate">{ms.label}</span>
                 </button>
                 {idx < wizardMilestones.length - 1 && (
-                  <div className="hidden sm:block h-4 w-px bg-slate-800/90 shrink-0" />
+                  <div className="hidden sm:block h-4 w-px bg-slate-200 dark:bg-slate-800/90 shrink-0" />
                 )}
               </React.Fragment>
             );
           })}
         </div>
 
-        <div className="hidden lg:flex items-center gap-3 text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
+        <div className="hidden lg:flex items-center gap-3 text-[11px] font-mono text-slate-600 dark:text-slate-400 shrink-0 tabular-nums">
           <span>
-            محدوده: <strong className="text-cyan-300">{confirmedHighestTF}</strong> ←{' '}
-            <strong className="text-indigo-300">{confirmedLowestTF}</strong>
+            محدوده: <strong className="text-cyan-700 dark:text-cyan-300">{confirmedHighestTF}</strong> ←{' '}
+            <strong className="text-indigo-700 dark:text-indigo-300">{confirmedLowestTF}</strong>
           </span>
           {(step > 1 || step1Phase === 'BOTTOM') && (
             <>
-              <span className="text-slate-700">·</span>
+              <span className="text-slate-400 dark:text-slate-700">·</span>
               <span>
-                کف مطلق: <strong className="text-amber-300">{absoluteBottom.price.toLocaleString()}</strong>
+                کف مطلق: <strong className="text-amber-700 dark:text-amber-300">{absoluteBottom.price.toLocaleString()}</strong>
               </span>
             </>
           )}
-          <div className="h-4 w-px bg-slate-800/90" />
-          {appAudit && step >= 2 && (
-            <button
-              type="button"
-              data-testid="wizard-open-app-audit-btn"
-              onClick={() => appAudit.toggleAudit()}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10.5px] font-sans font-bold transition-colors whitespace-nowrap ${
-                appAudit.isOpen
-                  ? 'bg-cyan-600 border-cyan-500 text-white'
-                  : wizardHardFails > 0
-                  ? 'bg-rose-600/20 hover:bg-rose-600/35 border-rose-500/45 text-rose-200'
-                  : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
-              }`}
-              title="باز کردن پنجره شناور و قابل داک ارزیابی و ممیزی در کل اپلیکیشن"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>ممیزی کل اپ</span>
-              {wizardHardFails > 0 && (
-                <span className="font-mono text-[10px] text-rose-300 tabular-nums">· {wizardHardFails}</span>
-              )}
-            </button>
-          )}
+          <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
           <button
             type="button"
             data-testid="wizard-toggle-chart-focus-btn"
             onClick={() => wizardDock.setIsCollapsed(prev => !prev)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] font-sans text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-[10.5px] font-sans text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors whitespace-nowrap"
             title={wizardDock.isCollapsed ? 'باز کردن پنل مراحل ویزارد' : 'بستن موقت پنل برای تمرکز بیشتر روی چارت'}
           >
             {wizardDock.isCollapsed ? (
               <>
-                <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-400" />
+                <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>نمایش پنل</span>
               </>
             ) : (
               <>
-                <PanelLeftClose className="w-3.5 h-3.5 text-cyan-400" />
+                <PanelLeftClose className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>تمرکز چارت</span>
               </>
             )}
@@ -2570,6 +2529,20 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   }
                 : undefined
             }
+            onOpenSidebarAudit={
+              step >= 2
+                ? () => {
+                    wizardDock.setIsCollapsed(false);
+                    setWizardMobileView('PANEL');
+                    setOpenAuditNonce(n => n + 1);
+                  }
+                : undefined
+            }
+            isSidebarAuditOpen={
+              !wizardDock.isCollapsed &&
+              ((step === 2 && step2ActiveTab === 'CONFIRMATION') ||
+                (step === 3 && step3ActiveTab === 'RULES'))
+            }
           />
         </section>
 
@@ -2584,6 +2557,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           onToggleFullscreen={wizardDock.toggleFullscreen}
           isCollapsed={wizardDock.isCollapsed}
           onToggleCollapse={() => wizardDock.setIsCollapsed(prev => !prev)}
+          panelTheme={wizardDock.panelTheme}
+          onChangePanelTheme={wizardDock.setPanelTheme}
+          onApplyPreset={wizardDock.applyPresetLayout}
           collapsedRailItems={wizardMilestones.map(ms => ({
             id: ms.id,
             label: ms.label,
@@ -2722,6 +2698,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               overlayFlagsByScenarioId={activeScopeOverlayFlagsByScenarioId}
               onToggleScenarioOverlay={handleToggleScenarioOverlay}
               onResetScenarioOverlays={handleResetScenarioOverlays}
+              openAuditNonce={openAuditNonce}
+              onActiveTabChange={setStep2ActiveTab}
             />
           )}
 
@@ -2839,6 +2817,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               overlayFlagsByScenarioId={activeScopeOverlayFlagsByScenarioId}
               onToggleScenarioOverlay={handleToggleScenarioOverlay}
               onResetScenarioOverlays={handleResetScenarioOverlays}
+              openAuditNonce={openAuditNonce}
+              onActiveTabChange={setStep3ActiveTab}
             />
           )}
         </DockableWorkspacePanel>
@@ -2848,7 +2828,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
       <nav
         aria-label="ناوبری موبایل ویزارد"
         data-testid="wizard-mobile-bottom-bar"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#090f1d]/95 backdrop-blur-md border-t border-slate-800/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] grid grid-cols-3 gap-1.5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#090f1d]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800/90 px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom,0px))] grid grid-cols-3 gap-1.5"
       >
         <button
           type="button"
@@ -2856,7 +2836,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
             wizardMobileView === 'CHART'
               ? 'bg-cyan-600 text-white'
-              : 'bg-slate-900/70 text-slate-300 hover:text-white'
+              : 'bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <CandlestickChart className="w-4 h-4 shrink-0" />
@@ -2868,7 +2848,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors ${
             wizardMobileView === 'SPLIT'
               ? 'bg-indigo-600 text-white'
-              : 'bg-slate-900/70 text-slate-300 hover:text-white'
+              : 'bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Columns2 className="w-4 h-4 shrink-0" />
@@ -2880,7 +2860,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           className={`min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition-colors truncate px-1 ${
             wizardMobileView === 'PANEL'
               ? 'bg-indigo-600 text-white'
-              : 'bg-slate-900/70 text-slate-300 hover:text-white'
+              : 'bg-slate-100 dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <SlidersHorizontal className="w-4 h-4 shrink-0" />

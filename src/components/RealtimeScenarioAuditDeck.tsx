@@ -87,6 +87,7 @@ interface ComputedAuditEntry {
     titleFa: string;
     targetPattern?: PatternFamily;
     vertices?: WaveVertex[];
+    projectedScore?: number;
   } | null;
 }
 
@@ -229,7 +230,12 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
       const hardRules = summary.rules.filter(r => r.type === 'HARD');
       const hardPassedCount = hardRules.filter(r => r.passed).length;
 
-      let topVertexFix: ComputedAuditEntry['topVertexFix'] = null;
+      let topVertexFix: {
+        titleFa: string;
+        targetPattern?: PatternFamily;
+        vertices?: WaveVertex[];
+        projectedScore?: number;
+      } | null = null;
       if (violatedRules.length > 0 && !sc.isLocked) {
         const fixes = RulesEngine.generateFixSuggestions(
           sc.patternType,
@@ -239,16 +245,47 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
           pRole,
           pLabel
         );
-        const executableFix = fixes.find(
-          f =>
-            (f.updatedVertices && f.updatedVertices.length > 0) ||
-            (f.targetPattern && f.targetPattern !== sc.patternType)
-        );
-        if (executableFix) {
+        const beforeHardFails = hardRules.length - hardPassedCount;
+        const candidates = fixes
+          .filter(
+            f =>
+              (f.updatedVertices && f.updatedVertices.length > 0) ||
+              (f.targetPattern && f.targetPattern !== sc.patternType)
+          )
+          .map(f => {
+            const nextPat = f.targetPattern || sc.patternType;
+            const nextVerts = f.updatedVertices || sc.vertices;
+            const sim = RulesEngine.validateStructure(
+              nextPat,
+              nextVerts,
+              sc.direction,
+              pRole,
+              pLabel,
+              targetCandles
+            );
+            const afterHardFails = sim.rules.filter(r => r.type === 'HARD' && !r.passed).length;
+            return {
+              fix: f,
+              projectedScore: sim.validityScore,
+              projectedValid: sim.isValid && afterHardFails === 0,
+              resolvedHard: Math.max(0, beforeHardFails - afterHardFails)
+            };
+          })
+          .filter(
+            item => item.projectedScore >= summary.validityScore || item.resolvedHard > 0
+          )
+          .sort((a, b) => {
+            if (a.projectedValid !== b.projectedValid) return a.projectedValid ? -1 : 1;
+            if (b.resolvedHard !== a.resolvedHard) return b.resolvedHard - a.resolvedHard;
+            return b.projectedScore - a.projectedScore;
+          });
+
+        if (candidates[0]) {
           topVertexFix = {
-            titleFa: executableFix.titleFa,
-            targetPattern: executableFix.targetPattern,
-            vertices: executableFix.updatedVertices
+            titleFa: candidates[0].fix.titleFa,
+            targetPattern: candidates[0].fix.targetPattern,
+            vertices: candidates[0].fix.updatedVertices,
+            projectedScore: candidates[0].projectedScore
           };
         }
       }
@@ -391,15 +428,15 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
   return (
     <div data-testid="realtime-scenario-audit-deck" className="space-y-2.5">
       {/* Header & Real-Time Auto-Validation Summary Card */}
-      <div className="rounded-xl bg-[#091122] border border-slate-800 p-3 space-y-2.5">
+      <div className="rounded-xl bg-white dark:bg-[#091122] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 shadow-sm dark:shadow-none">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 min-w-0">
-            <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <div className="min-w-0">
-              <h3 className="text-xs font-bold text-white truncate">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white truncate">
                 پایش و ممیزی آنی سناریوها
               </h3>
-              <p className="text-[10.5px] text-slate-400 truncate font-mono tabular-nums">
+              <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate font-mono tabular-nums">
                 {confirmedCount} تأییدشده · {issueCount} نیازمند بررسی · میانگین اطمینان {avgConfidence}%
               </p>
             </div>
@@ -417,8 +454,8 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
               }
               className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition-colors whitespace-nowrap ${
                 autoValidateEnabled
-                  ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/45 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-slate-100 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <Activity className="w-3 h-3 shrink-0" />
@@ -430,7 +467,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
               data-testid="audit-manual-rescan-btn"
               onClick={handleManualRescan}
               title="بروزرسانی دستی تمام کارت‌های ممیزی"
-              className="p-1.5 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-300 transition-colors"
+              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-950 dark:hover:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-700 hover:text-cyan-700 dark:text-slate-300 dark:hover:text-cyan-300 transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
             </button>
@@ -440,21 +477,21 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
         {/* Overall Portfolio Confidence Progress Bar */}
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[10.5px]">
-            <span className="text-slate-400">شاخص کلی اطمینان سناریوها و شاخه‌های درخت</span>
+            <span className="text-slate-600 dark:text-slate-400">شاخص کلی اطمینان سناریوها و شاخه‌های درخت</span>
             <span
               className={`font-mono font-bold tabular-nums ${
                 avgConfidence >= 75
-                  ? 'text-emerald-300'
+                  ? 'text-emerald-700 dark:text-emerald-300'
                   : avgConfidence >= 50
-                  ? 'text-amber-300'
-                  : 'text-rose-300'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-rose-700 dark:text-rose-300'
               }`}
             >
               {avgConfidence}%
             </span>
           </div>
           <div
-            className="h-2 rounded-full bg-slate-950 border border-slate-800 overflow-hidden"
+            className="h-2 rounded-full bg-slate-200 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 overflow-hidden"
             role="progressbar"
             aria-valuenow={avgConfidence}
             aria-valuemin={0}
@@ -475,14 +512,14 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
         </div>
 
         {/* Segmented Filter */}
-        <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10.5px]">
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px]">
           <button
             type="button"
             onClick={() => setStatusFilter('ALL')}
             className={`py-1 px-1.5 rounded-md font-semibold transition-colors tabular-nums ${
               statusFilter === 'ALL'
                 ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             همه ({displayedEntries.length})
@@ -493,7 +530,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
             className={`py-1 px-1.5 rounded-md font-semibold transition-colors tabular-nums ${
               statusFilter === 'CONFIRMED'
                 ? 'bg-emerald-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             تأییدشده ({confirmedCount})
@@ -504,7 +541,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
             className={`py-1 px-1.5 rounded-md font-semibold transition-colors tabular-nums ${
               statusFilter === 'ISSUES'
                 ? 'bg-amber-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             هشدار / خطا ({issueCount})
@@ -514,7 +551,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
 
       {/* Modern Card-Based Scenario Audit Cards */}
       {visibleEntries.length === 0 ? (
-        <div className="p-4 rounded-xl bg-[#091122] border border-slate-800 text-center text-xs text-slate-400">
+        <div className="p-4 rounded-xl bg-white dark:bg-[#091122] border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
           سناریویی در این فیلتر یافت نشد.
         </div>
       ) : (
@@ -531,23 +568,35 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
             const statusTone =
               status === 'CONFIRMED'
                 ? {
-                    border: isActive ? 'border-emerald-500/60' : 'border-emerald-500/35',
-                    text: 'text-emerald-300',
+                    border: isActive
+                      ? 'border-emerald-500 dark:border-emerald-500/60'
+                      : 'border-emerald-300 dark:border-emerald-500/35',
+                    text: 'text-emerald-700 dark:text-emerald-300',
                     bar: 'bg-emerald-500',
-                    bg: isActive ? 'bg-[#0b1b26]' : 'bg-[#091122]'
+                    bg: isActive
+                      ? 'bg-emerald-50/70 dark:bg-[#0b1b26]'
+                      : 'bg-white dark:bg-[#091122]'
                   }
                 : status === 'CONDITIONAL'
                 ? {
-                    border: isActive ? 'border-amber-500/60' : 'border-amber-500/35',
-                    text: 'text-amber-300',
+                    border: isActive
+                      ? 'border-amber-500 dark:border-amber-500/60'
+                      : 'border-amber-300 dark:border-amber-500/35',
+                    text: 'text-amber-700 dark:text-amber-300',
                     bar: 'bg-amber-400',
-                    bg: isActive ? 'bg-[#161729]' : 'bg-[#091122]'
+                    bg: isActive
+                      ? 'bg-amber-50/70 dark:bg-[#161729]'
+                      : 'bg-white dark:bg-[#091122]'
                   }
                 : {
-                    border: isActive ? 'border-rose-500/60' : 'border-rose-500/35',
-                    text: 'text-rose-300',
+                    border: isActive
+                      ? 'border-rose-500 dark:border-rose-500/60'
+                      : 'border-rose-300 dark:border-rose-500/35',
+                    text: 'text-rose-700 dark:text-rose-300',
                     bar: 'bg-rose-500',
-                    bg: isActive ? 'bg-[#1a1123]' : 'bg-[#091122]'
+                    bg: isActive
+                      ? 'bg-rose-50/70 dark:bg-[#1a1123]'
+                      : 'bg-white dark:bg-[#091122]'
                   };
 
             const StatusIcon =
@@ -567,10 +616,10 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                 key={entry.key}
                 data-testid={`audit-scenario-card-${scenario.id}`}
                 data-transitioning={isTransitioning ? 'true' : 'false'}
-                className={`rounded-xl border p-3 space-y-2.5 transition-all duration-300 motion-reduce:transition-none ${
+                className={`rounded-xl border p-3 space-y-2.5 transition-all duration-300 motion-reduce:transition-none shadow-sm dark:shadow-none ${
                   statusTone.bg
                 } ${statusTone.border} ${
-                  isTransitioning ? 'ring-1 ring-cyan-400/45 shadow-lg shadow-cyan-950/25' : ''
+                  isTransitioning ? 'ring-1 ring-cyan-500/50 dark:ring-cyan-400/45 shadow-lg shadow-cyan-500/10 dark:shadow-cyan-950/25' : ''
                 }`}
               >
                 {/* Card Header: Scenario Identity + Animated Status Crossfade */}
@@ -586,22 +635,22 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                     />
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-bold text-white group-hover:text-cyan-200 transition-colors truncate">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-200 transition-colors truncate">
                           {shortName}
                         </span>
                         {isActive && (
-                          <span className="text-[10px] font-semibold text-cyan-300">· فعال</span>
+                          <span className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">· فعال</span>
                         )}
                         {entry.branchLabel && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-300 font-mono">
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-indigo-700 dark:text-indigo-300 font-mono">
                             <GitBranch className="w-2.5 h-2.5" />
                             <span>{entry.branchLabel}</span>
                           </span>
                         )}
                       </div>
-                      <div className="text-[10.5px] text-slate-400 truncate">
+                      <div className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                         {patternShort} ·{' '}
-                        <span className="font-mono text-slate-300">{entry.timeframe}</span> ·{' '}
+                        <span className="font-mono text-slate-800 dark:text-slate-300">{entry.timeframe}</span> ·{' '}
                         <span className="font-mono tabular-nums">{scenario.vertices.length} پیوت</span>
                       </div>
                     </div>
@@ -622,15 +671,17 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                     {isTransitioning && deltaInfo ? (
                       <div
                         data-testid={`audit-transition-delta-${scenario.id}`}
-                        className="text-[9.5px] font-mono tabular-nums text-cyan-300 flex items-center justify-end gap-1 animate-fade-in motion-reduce:animate-none"
+                        className="text-[9.5px] font-mono tabular-nums text-cyan-700 dark:text-cyan-300 flex items-center justify-end gap-1 animate-fade-in motion-reduce:animate-none"
                       >
-                        <span className="line-through text-slate-500">
+                        <span className="line-through text-slate-400 dark:text-slate-500">
                           {deltaInfo.prevConfidencePct}%
                         </span>
                         <span>←</span>
                         <span
                           className={
-                            deltaInfo.deltaConfidence >= 0 ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'
+                            deltaInfo.deltaConfidence >= 0
+                              ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                              : 'text-rose-700 dark:text-rose-300 font-bold'
                           }
                         >
                           {deltaInfo.deltaConfidence > 0
@@ -655,7 +706,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                 {/* Confirmation Progress Bar */}
                 <div className="space-y-1">
                   <div
-                    className="h-2 rounded-full bg-slate-950 border border-slate-800/90 overflow-hidden"
+                    className="h-2 rounded-full bg-slate-200 dark:bg-slate-950 border border-slate-300 dark:border-slate-800/90 overflow-hidden"
                     role="progressbar"
                     aria-valuenow={entry.confidencePct}
                     aria-valuemin={0}
@@ -667,8 +718,8 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                       style={{ width: `${Math.max(4, Math.min(100, entry.confidencePct))}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums text-slate-400">
-                    <span className="inline-flex items-center gap-1 text-emerald-300">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="w-3 h-3 shrink-0" />
                       <span>
                         {entry.passedCount}/{entry.totalCount} قانون پاس‌شده (سخت{' '}
@@ -677,7 +728,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                     </span>
                     <span>
                       ابطال:{' '}
-                      <strong className="text-rose-300">
+                      <strong className="text-rose-700 dark:text-rose-300">
                         {report.invalidationPrice > 0
                           ? report.invalidationPrice.toLocaleString()
                           : '—'}
@@ -686,7 +737,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                   </div>
                 </div>
 
-                {/* Visual Rule Indicators Strip: Green Checkmarks + Warning/Violation Icons */}
+                {/* Visual Rule Indicators Strip */}
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {summary.rules.slice(0, isExpanded ? summary.rules.length : 4).map(rule => {
                     const legIdx = getLegIndexForRule(rule.ruleId);
@@ -700,18 +751,18 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                         title={rule.messageFa}
                         className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] max-w-full transition-colors ${
                           rule.passed
-                            ? 'bg-emerald-950/20 border-emerald-500/25 text-emerald-200'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-500/25 text-emerald-800 dark:text-emerald-200'
                             : rule.type === 'HARD'
-                            ? 'bg-rose-950/35 border-rose-500/45 text-rose-200'
-                            : 'bg-amber-950/30 border-amber-500/40 text-amber-200'
+                            ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-300 dark:border-rose-500/45 text-rose-800 dark:text-rose-200'
+                            : 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200'
                         }`}
                       >
                         {rule.passed ? (
-                          <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : rule.type === 'HARD' ? (
-                          <XCircle className="w-3 h-3 text-rose-400 shrink-0" />
+                          <XCircle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                         ) : (
-                          <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
+                          <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                         )}
                         <span className="truncate">{rule.nameFa}</span>
                       </div>
@@ -721,7 +772,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
 
                 {/* Expanded Detailed Diagnostics for Violated & Passed Rules */}
                 {isExpanded && (
-                  <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 space-y-1.5">
                     {entry.violatedRules.length > 0 && (
                       <div className="space-y-1">
                         {entry.violatedRules.map(rule => (
@@ -734,16 +785,16 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                             onMouseLeave={() => onHighlightLeg?.(null)}
                             className={`p-2 rounded-lg border text-[10.5px] space-y-0.5 ${
                               rule.type === 'HARD'
-                                ? 'bg-rose-950/30 border-rose-500/40 text-rose-100'
-                                : 'bg-amber-950/25 border-amber-500/35 text-amber-100'
+                                ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-500/40 text-rose-950 dark:text-rose-100'
+                                : 'bg-amber-50 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/35 text-amber-950 dark:text-amber-100'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2 font-bold">
                               <span className="flex items-center gap-1.5 min-w-0">
                                 {rule.type === 'HARD' ? (
-                                  <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                                  <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                                 ) : (
-                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                                 )}
                                 <span className="truncate">{rule.nameFa}</span>
                               </span>
@@ -751,7 +802,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                                 {rule.score}%
                               </span>
                             </div>
-                            <p className="text-[10px] text-slate-300 leading-relaxed pr-5">
+                            <p className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed pr-5">
                               {rule.messageFa}
                             </p>
                           </div>
@@ -760,8 +811,8 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                     )}
 
                     {entry.violatedRules.length === 0 && (
-                      <div className="p-2 rounded-lg bg-emerald-950/20 border border-emerald-500/30 text-[10.5px] text-emerald-200 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-500/30 text-[10.5px] text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>{report.summaryVerdictFa}</span>
                       </div>
                     )}
@@ -769,7 +820,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                 )}
 
                 {/* Action Footer: 1-Click Repairs + Expand + Full Report */}
-                <div className="pt-1.5 border-t border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap text-[10px]">
+                <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap text-[10px]">
                   <div className="flex items-center gap-1 flex-wrap">
                     {report.suggestedPattern &&
                       report.suggestedPattern !== scenario.patternType &&
@@ -778,7 +829,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                         <button
                           type="button"
                           onClick={() => onApplyPattern(report.suggestedPattern!, scenario.id)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/45 text-amber-200 font-bold transition-colors"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-100 hover:bg-amber-200 dark:bg-amber-600/20 dark:hover:bg-amber-600/35 border border-amber-400 dark:border-amber-500/45 text-amber-900 dark:text-amber-200 font-bold transition-colors"
                         >
                           <Sparkles className="w-3 h-3 shrink-0" />
                           <span>
@@ -799,10 +850,15 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                           }
                         }}
                         title={entry.topVertexFix.titleFa}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-indigo-200 font-bold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/35 border border-indigo-400 dark:border-indigo-500/45 text-indigo-900 dark:text-indigo-200 font-bold transition-colors"
                       >
                         <Wand2 className="w-3 h-3 shrink-0" />
-                        <span>اصلاح خودکار</span>
+                        <span>
+                          اصلاح خودکار
+                          {entry.topVertexFix.projectedScore !== undefined
+                            ? ` (${entry.topVertexFix.projectedScore}٪)`
+                            : ''}
+                        </span>
                       </button>
                     )}
 
@@ -810,7 +866,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                       <button
                         type="button"
                         onClick={() => onSelectScenario(scenario.id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-200 font-semibold transition-colors"
                       >
                         <ArrowUpLeft className="w-3 h-3 shrink-0" />
                         <span>نمایش روی چارت</span>
@@ -823,7 +879,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                       <button
                         type="button"
                         onClick={() => onOpenFullReport(scenario.id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-200 font-semibold transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 border border-cyan-400 dark:border-cyan-500/40 text-cyan-800 dark:text-cyan-200 font-semibold transition-colors"
                       >
                         <ClipboardCheck className="w-3 h-3 shrink-0" />
                         <span>گزارش</span>
@@ -835,7 +891,7 @@ export const RealtimeScenarioAuditDeck: React.FC<RealtimeScenarioAuditDeckProps>
                       onClick={() =>
                         setExpandedCards(prev => ({ ...prev, [entry.key]: !isExpanded }))
                       }
-                      className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-slate-950 hover:bg-slate-900 border border-slate-800 text-slate-300 font-semibold transition-colors"
+                      className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-950 dark:hover:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-semibold transition-colors"
                     >
                       <span>{isExpanded ? 'کمتر' : `جزئیات (${summary.rules.length})`}</span>
                       {isExpanded ? (

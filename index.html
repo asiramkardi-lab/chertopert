@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -9,11 +9,30 @@
     <meta property="og:description" content="سیستم جامع هوشمند موج‌شماری فرکتالی، بررسی قواعد الیوت بهاری و مدیریت سناریو" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('fei_app_color_mode_v1');
+          var el = document.documentElement;
+          if (mode === 'light') {
+            el.classList.remove('dark');
+            el.classList.add('light');
+            el.dataset.theme = 'light';
+            el.style.colorScheme = 'light';
+          } else {
+            el.classList.add('dark');
+            el.classList.remove('light');
+            el.dataset.theme = 'dark';
+            el.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased font-['Vazirmatn',sans-serif]">
+  <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased font-['Vazirmatn',sans-serif] transition-colors duration-150">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -2,10 +2,12 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * PatternValidator: Unified Action-First Elliott Wave Audit & Repair Studio.
- * Eliminates confusing dual-validator & nested-tab friction by pairing live root-cause checks,
- * chart-leg hover highlights, explicit manual repair steps, simulated one-click auto-fixes,
- * 4-stage pipeline telemetry, Step-0 / Absolute Bottom checks, 15-pattern best-fit advisor,
- * specialized pattern inspectors, and Session 19 wave characteristics in one coherent UI.
+ * Designed for scannability and clarity:
+ * - Single verdict header with instant best-fix CTA
+ * - 4-stage interactive pipeline strip strictly synced with rule filters
+ * - Hover-to-highlight wave leg diagnostics + explicit manual repair hints
+ * - Simulated before/after score preview diffs + 15-pattern comparison & specialized inspectors
+ * - Full Light & Dark theme support
  */
 
 import React, { useMemo, useState, useEffect } from 'react';
@@ -41,7 +43,8 @@ import {
   Wrench,
   SlidersHorizontal,
   Eye,
-  ArrowLeft
+  ArrowLeft,
+  RotateCcw
 } from 'lucide-react';
 
 export interface StrictCheckItem {
@@ -90,7 +93,7 @@ interface PatternValidatorProps {
 }
 
 type RuleStatusFilter = 'ALL' | 'FAILED' | 'WARNINGS' | 'PASSED';
-type RuleCategoryFilter = 'ALL' | StrictCheckItem['category'];
+type RuleCategoryFilter = 'ALL' | 'FIB_FRACTAL' | StrictCheckItem['category'];
 
 const CATEGORY_LABELS_FA: Record<StrictCheckItem['category'], string> = {
   STRUCTURE: 'ساختار و ترتیب',
@@ -116,6 +119,9 @@ function buildManualFixSuggestionFa(
   const isBull = scenario.direction === 'BULLISH';
 
   switch (check.id) {
+    case 'INPUT_DATA_HEALTH': {
+      return 'در تایم‌فریم انتخاب‌شده تعداد کندل معتبر کافی نیست یا درصد دوجی‌ها بالاست؛ تایم‌فریم بالاتر را بررسی کنید یا داده بازار را بروزرسانی نمایید.';
+    }
     case 'STRICT_CHRONOLOGY': {
       for (let i = 1; i < v.length; i++) {
         if (v[i].candleIndex <= v[i - 1].candleIndex) {
@@ -219,7 +225,7 @@ function buildManualFixSuggestionFa(
       return 'فاصله کندلی پیوت‌های متوالی را روی چارت یا در پنل ویرایشگر به دست‌کم ۲ تا ۳ کندل افزایش دهید.';
     }
     default: {
-      return 'با جابه‌جایی نقاط پیوت روی چارت یا تنظیم اسلایدر قیمت در سایدبار، نسبت هندسی موج مربوطه را اصلاح کنید.';
+      return 'با جابه‌جایی نقاط پیوت روی چارت یا تنظیم قیمت در تب نقاط، نسبت هندسی موج مربوطه را اصلاح کنید.';
     }
   }
 }
@@ -246,6 +252,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   const [appliedFlash, setAppliedFlash] = useState<string | null>(null);
   const [ruleStatusFilter, setRuleStatusFilter] = useState<RuleStatusFilter>('ALL');
   const [ruleCategoryFilter, setRuleCategoryFilter] = useState<RuleCategoryFilter>('ALL');
+  const [activeStageFocus, setActiveStageFocus] = useState<number | null>(null);
 
   const auditResult = useMemo(() => {
     void auditTick;
@@ -259,11 +266,25 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       candles
     );
 
+    const inputValidation = PatternEngines.validateInputData(candles, scenario.timeframe || '1D');
     const checks: StrictCheckItem[] = [];
     const extraFixCandidates: Omit<
       CorrectiveActionPlan,
       'projectedScore' | 'projectedValid' | 'resolvedErrorCount'
     >[] = [];
+
+    // 0. Step-0 Input Data Health (Explicit check so stage count matches rules list 1:1)
+    if (!inputValidation.valid) {
+      checks.push({
+        id: 'INPUT_DATA_HEALTH',
+        category: 'STRUCTURE',
+        severity: 'ERROR',
+        titleFa: 'کیفیت و کفایت داده‌های کندلی ورودی (گام ۰)',
+        detailFa: `تعداد کندل‌ها (${inputValidation.candleCount}) یا نسبت دوجی (${inputValidation.dojiPct}٪) خارج از حد استاندارد است.`,
+        conceptId: 'C00',
+        passed: false
+      });
+    }
 
     // 1. Strict Chronological Candle Ordering Check
     let chronoBrokenIdx = -1;
@@ -460,7 +481,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     const totalChecks = checks.length;
     const passedChecks = checks.filter(c => c.passed).length;
 
-    // 5. Gather & Simulate Projected Score for all Corrective Actions
+    // 5. Gather & Simulate Projected Score for all Corrective Actions (filter out harmful regressions)
     const engineSuggestions = RulesEngine.generateFixSuggestions(
       scenario.patternType,
       verts,
@@ -470,6 +491,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       parentWaveLabel
     );
 
+    const beforeHardFails = summary.rules.filter(r => r.type === 'HARD' && !r.passed).length;
     const allRawFixes = [...extraFixCandidates, ...engineSuggestions];
     const seenIds = new Set<string>();
     const correctiveActions: CorrectiveActionPlan[] = [];
@@ -496,25 +518,33 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         parentWaveLabel,
         candles
       );
-      const beforeHardFails = summary.rules.filter(r => r.type === 'HARD' && !r.passed).length;
       const afterHardFails = sim.rules.filter(r => r.type === 'HARD' && !r.passed).length;
+      const resolvedCount = Math.max(
+        0,
+        beforeHardFails - afterHardFails + (fix.ruleId.startsWith('STRICT_') ? 1 : 0)
+      );
+      const improvesOrMaintains =
+        sim.validityScore >= summary.validityScore ||
+        afterHardFails < beforeHardFails ||
+        fix.ruleId.startsWith('STRICT_');
+      if (!improvesOrMaintains) return;
+
       correctiveActions.push({
         ...fix,
         projectedScore: sim.validityScore,
         projectedValid: sim.isValid && afterHardFails === 0,
-        resolvedErrorCount: Math.max(
-          0,
-          beforeHardFails - afterHardFails + (fix.ruleId.startsWith('STRICT_') ? 1 : 0)
-        )
+        resolvedErrorCount: resolvedCount
       });
     });
 
     correctiveActions.sort((a, b) => {
       if (a.projectedValid !== b.projectedValid) return a.projectedValid ? -1 : 1;
+      if (b.resolvedErrorCount !== a.resolvedErrorCount) {
+        return b.resolvedErrorCount - a.resolvedErrorCount;
+      }
       return b.projectedScore - a.projectedScore;
     });
 
-    const inputValidation = PatternEngines.validateInputData(candles, scenario.timeframe || '1D');
     const absoluteBottom = RulesEngine.evaluateAbsoluteBottomAndValidLows(
       candles,
       verts,
@@ -600,6 +630,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   useEffect(() => {
     setAppliedFlash(null);
     setPreviewActionId(null);
+    setActiveStageFocus(null);
     onHighlightLeg?.(null);
   }, [scenario.id]);
 
@@ -623,7 +654,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     [auditResult.allPatternEvaluations]
   );
 
-  // 4-Stage Pipeline Health Breakdown
+  // 4-Stage Pipeline Health Breakdown — 100% synchronized with Rules Audit filters
   const stageStats = useMemo(() => {
     const s1 = auditResult.checks.filter(c => c.category === 'STRUCTURE');
     const s2 = auditResult.checks.filter(c => c.category === 'CARDINAL');
@@ -638,9 +669,6 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     const st1 = summarize(s1);
     const st2 = summarize(s2);
     const st3 = summarize(s3);
-    if (!auditResult.inputValidation.valid) {
-      st3.errs += 1;
-    }
 
     return [
       {
@@ -649,9 +677,10 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         badge: st1.errs > 0 ? `${st1.errs} خطا` : st1.warns > 0 ? `${st1.warns} هشدار` : 'سالم',
         state: st1.errs > 0 ? 'ERROR' : st1.warns > 0 ? 'WARN' : 'OK',
         onClick: () => {
+          setActiveStageFocus(1);
           setRuleCategoryFilter('STRUCTURE');
-          setRuleStatusFilter(st1.errs > 0 ? 'FAILED' : 'ALL');
-          setActiveTab(st1.errs + st1.warns > 0 ? 'ACTION_CENTER' : 'RULES_AUDIT');
+          setRuleStatusFilter(st1.errs > 0 ? 'FAILED' : st1.warns > 0 ? 'WARNINGS' : 'ALL');
+          setActiveTab('RULES_AUDIT');
         }
       },
       {
@@ -660,9 +689,10 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         badge: st2.errs > 0 ? `${st2.errs} خطا` : st2.warns > 0 ? `${st2.warns} هشدار` : 'تایید',
         state: st2.errs > 0 ? 'ERROR' : st2.warns > 0 ? 'WARN' : 'OK',
         onClick: () => {
+          setActiveStageFocus(2);
           setRuleCategoryFilter('CARDINAL');
-          setRuleStatusFilter(st2.errs > 0 ? 'FAILED' : 'ALL');
-          setActiveTab(st2.errs > 0 ? 'ACTION_CENTER' : 'RULES_AUDIT');
+          setRuleStatusFilter(st2.errs > 0 ? 'FAILED' : st2.warns > 0 ? 'WARNINGS' : 'ALL');
+          setActiveTab('RULES_AUDIT');
         }
       },
       {
@@ -671,8 +701,9 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         badge: st3.errs > 0 ? `${st3.errs} خطا` : st3.warns > 0 ? `${st3.warns} هشدار` : 'مناسب',
         state: st3.errs > 0 ? 'ERROR' : st3.warns > 0 ? 'WARN' : 'OK',
         onClick: () => {
-          setRuleCategoryFilter('ALL');
-          setRuleStatusFilter('ALL');
+          setActiveStageFocus(3);
+          setRuleCategoryFilter('FIB_FRACTAL');
+          setRuleStatusFilter(st3.errs > 0 ? 'FAILED' : st3.warns > 0 ? 'WARNINGS' : 'ALL');
           setActiveTab('RULES_AUDIT');
         }
       },
@@ -681,14 +712,21 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         title: 'تطبیق ۱۵ الگو',
         badge: `${validPatternEvals.length} الگو معتبر`,
         state: validPatternEvals.length > 0 ? 'OK' : 'WARN',
-        onClick: () => setActiveTab('PATTERNS_AND_TRAITS')
+        onClick: () => {
+          setActiveStageFocus(4);
+          setActiveTab('PATTERNS_AND_TRAITS');
+        }
       }
     ] as const;
-  }, [auditResult, validPatternEvals.length]);
+  }, [auditResult.checks, validPatternEvals.length]);
 
   const filteredChecks = useMemo(() => {
     return auditResult.checks.filter(chk => {
-      if (ruleCategoryFilter !== 'ALL' && chk.category !== ruleCategoryFilter) return false;
+      if (ruleCategoryFilter === 'FIB_FRACTAL') {
+        if (chk.category !== 'FIBONACCI' && chk.category !== 'FRACTAL') return false;
+      } else if (ruleCategoryFilter !== 'ALL' && chk.category !== ruleCategoryFilter) {
+        return false;
+      }
       if (ruleStatusFilter === 'FAILED' && (chk.passed || chk.severity !== 'ERROR')) return false;
       if (ruleStatusFilter === 'WARNINGS' && (chk.passed || chk.severity !== 'WARNING')) return false;
       if (ruleStatusFilter === 'PASSED' && !chk.passed) return false;
@@ -704,13 +742,13 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
   const handleApplyPatternChoice = (pattern: PatternFamily) => {
     if (scenario.isLocked || !onApplyPattern) return;
-    onApplyPattern(pattern);
     const adaptedVerts = adaptVerticesForPatternTransition(
       scenario.vertices,
       scenario.patternType,
       pattern,
       parentRole
     );
+    onApplyPattern(pattern);
     const updated = RulesEngine.validateStructure(
       pattern,
       adaptedVerts,
@@ -757,43 +795,43 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   const containerCls = embedded
     ? 'bg-transparent flex flex-col flex-1 min-h-0'
     : variant === 'overlay'
-    ? 'bg-[#080f1e]/95 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[86%]'
-    : 'bg-[#090f1d] border border-slate-800/90 rounded-xl overflow-hidden flex flex-col';
+    ? 'bg-white/95 dark:bg-[#080f1e]/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[86%]'
+    : 'bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800/90 rounded-xl overflow-hidden flex flex-col';
 
   const topAutoFix = auditResult.correctiveActions[0] || null;
   const topFixGain = topAutoFix ? topAutoFix.projectedScore - auditResult.summary.validityScore : 0;
 
   return (
     <div className={containerCls} onMouseLeave={() => onHighlightLeg?.(null)}>
-      {/* Standalone Header (hidden when AuditWorkspaceWindow already renders the outer window bar) */}
+      {/* Standalone Header (hidden when embedded in Dock / Modal outer bar) */}
       {!embedded && (
-        <div className="px-3 py-2.5 bg-slate-950/90 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3 py-2.5 bg-slate-50 dark:bg-slate-950/90 border-b border-slate-200 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {auditResult.strictErrors.length > 0 ? (
-              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+              <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
             ) : auditResult.strictWarnings.length > 0 ? (
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             ) : (
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             )}
             <div className="min-w-0">
-              <h3 className="text-xs font-bold text-white truncate">
-                مرکز ارزیابی و اصلاح هوشمند الگو
+              <h3 className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                مرکز ارزیابی و اصلاح الگو
               </h3>
-              <div className="text-[10.5px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
+              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
                 <span className="truncate">{scenario.name}</span>
-                <span className="text-slate-700" aria-hidden="true">·</span>
-                <span className="text-slate-300 shrink-0">
+                <span className="text-slate-400 dark:text-slate-700" aria-hidden="true">·</span>
+                <span className="text-slate-800 dark:text-slate-300 font-medium shrink-0">
                   {PATTERN_LABELS_FA[scenario.patternType].split('(')[0].trim()}
                 </span>
-                <span className="text-slate-700" aria-hidden="true">·</span>
+                <span className="text-slate-400 dark:text-slate-700" aria-hidden="true">·</span>
                 <span
                   className={`font-mono tabular-nums font-bold shrink-0 ${
                     auditResult.strictErrors.length > 0
-                      ? 'text-rose-300'
+                      ? 'text-rose-700 dark:text-rose-300'
                       : auditResult.strictWarnings.length > 0
-                      ? 'text-amber-300'
-                      : 'text-emerald-300'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-emerald-700 dark:text-emerald-300'
                   }`}
                 >
                   {auditResult.passedChecks}/{auditResult.totalChecks} تایید
@@ -807,17 +845,17 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
               type="button"
               onClick={handleRunStrictScan}
               title="اجرای مجدد اسکن قوانین"
-              className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-200 font-semibold whitespace-nowrap transition-colors"
+              className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-[10.5px] text-slate-700 dark:text-slate-200 font-semibold whitespace-nowrap transition-colors"
             >
-              <RefreshCw className="w-3 h-3 text-cyan-400 shrink-0" />
-              <span>اسکن مجدد</span>
+              <RefreshCw className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0" />
+              <span>بازبینی</span>
             </button>
             {onClose && (
               <button
                 type="button"
                 onClick={onClose}
                 title="بستن ممیزی الگو"
-                className="min-h-[30px] min-w-[30px] flex items-center justify-center p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+                className="min-h-[30px] min-w-[30px] flex items-center justify-center p-1 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -826,22 +864,22 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         </div>
       )}
 
-      {/* Compact 4-Stage Pipeline Health Strip + Top-Level Single-Tier Tabs */}
+      {/* Verdict Summary + Interactive 4-Stage Pipeline Strip + 3-Tab Switcher */}
       <div
         data-testid="audit-visual-timeline-stepper"
-        className="px-3 py-2 bg-[#070b15] border-b border-slate-800/85 space-y-2 shrink-0"
+        className="px-3 py-2.5 bg-slate-50/80 dark:bg-[#070b15] border-b border-slate-200 dark:border-slate-800/85 space-y-2 shrink-0"
       >
-        {/* Health Bar & Verdict */}
-        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+        {/* Single Clear Verdict Row */}
+        <div className="flex items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5 min-w-0">
             {auditResult.strictErrors.length > 0 ? (
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
             ) : auditResult.strictWarnings.length > 0 ? (
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
             ) : (
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             )}
-            <span className="font-bold text-slate-100 truncate">
+            <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
               {auditResult.strictErrors.length > 0
                 ? `${auditResult.strictErrors.length} خطای الزامی مانع تایید الگو است`
                 : auditResult.strictWarnings.length > 0
@@ -850,45 +888,52 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
             </span>
           </div>
 
-          <span className="font-mono tabular-nums text-[10.5px] font-bold text-cyan-300 shrink-0">
+          <span className="font-mono tabular-nums text-[10.5px] font-bold text-cyan-700 dark:text-cyan-300 shrink-0">
             {auditResult.passedChecks}/{auditResult.totalChecks} · {auditResult.summary.validityScore}٪
           </span>
         </div>
 
-        {/* 4 Interactive Audit Pipeline Stages */}
+        {/* 4 Interactive Pipeline Stage Pills (Click filters & focuses exact rule category) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
           {stageStats.map(st => {
             const isErr = st.state === 'ERROR';
             const isWarn = st.state === 'WARN';
+            const isSelectedStage = activeStageFocus === st.stage;
             return (
               <button
                 key={st.stage}
                 type="button"
                 data-testid={`audit-step-node-${st.stage}`}
                 onClick={st.onClick}
-                className={`px-2 py-1.5 rounded-lg border text-right flex items-center justify-between gap-1.5 transition-colors ${
-                  isErr
-                    ? 'bg-rose-950/20 hover:bg-rose-950/35 border-rose-500/40'
+                className={`px-2 py-1.5 rounded-lg border text-right flex items-center justify-between gap-1.5 transition-all ${
+                  isSelectedStage
+                    ? 'ring-2 ring-cyan-500/70 dark:ring-cyan-400/70 border-cyan-500 dark:border-cyan-400 bg-cyan-50 dark:bg-cyan-950/35'
+                    : isErr
+                    ? 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/20 dark:hover:bg-rose-950/35 border-rose-300 dark:border-rose-500/40'
                     : isWarn
-                    ? 'bg-amber-950/15 hover:bg-amber-950/30 border-amber-500/35'
-                    : 'bg-slate-900/75 hover:bg-slate-900 border-slate-800'
+                    ? 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/15 dark:hover:bg-amber-950/30 border-amber-300 dark:border-amber-500/35'
+                    : 'bg-white hover:bg-slate-100 dark:bg-slate-900/75 dark:hover:bg-slate-900 border-slate-200 dark:border-slate-800'
                 }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   {isErr ? (
-                    <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                   ) : isWarn ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                   ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   )}
-                  <span className="text-[10.5px] font-semibold text-slate-200 truncate">
+                  <span className="text-[10.5px] font-semibold text-slate-800 dark:text-slate-200 truncate">
                     {st.stage}. {st.title}
                   </span>
                 </div>
                 <span
                   className={`font-mono tabular-nums text-[9.5px] font-bold shrink-0 ${
-                    isErr ? 'text-rose-300' : isWarn ? 'text-amber-300' : 'text-emerald-400'
+                    isErr
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : isWarn
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-emerald-700 dark:text-emerald-400'
                   }`}
                 >
                   {st.badge}
@@ -902,22 +947,25 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         <div
           role="tablist"
           aria-label="بخش‌های ارزیابی و ممیزی"
-          className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]"
+          className="grid grid-cols-3 gap-1 bg-slate-200/70 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg p-0.5 text-[11px]"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'ACTION_CENTER'}
             data-testid="audit-tab-action-center"
-            onClick={() => setActiveTab('ACTION_CENTER')}
-            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+            onClick={() => {
+              setActiveStageFocus(null);
+              setActiveTab('ACTION_CENTER');
+            }}
+            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
               activeTab === 'ACTION_CENTER'
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <Wand2 className="w-3.5 h-3.5 shrink-0" />
-            <span>تشخیص و رفع خطا</span>
+            <span>رفع خطا</span>
             {activeIssues.length > 0 && (
               <span className="font-mono tabular-nums text-[10px] opacity-90">
                 ({activeIssues.length})
@@ -931,14 +979,14 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
             aria-selected={activeTab === 'RULES_AUDIT'}
             data-testid="audit-tab-rules-audit"
             onClick={() => setActiveTab('RULES_AUDIT')}
-            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
               activeTab === 'RULES_AUDIT'
-                ? 'bg-cyan-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>همه قوانین ({auditResult.totalChecks})</span>
+            <span>قوانین ({auditResult.totalChecks})</span>
           </button>
 
           <button
@@ -946,11 +994,14 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
             role="tab"
             aria-selected={activeTab === 'PATTERNS_AND_TRAITS'}
             data-testid="audit-tab-patterns-traits"
-            onClick={() => setActiveTab('PATTERNS_AND_TRAITS')}
-            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+            onClick={() => {
+              setActiveStageFocus(4);
+              setActiveTab('PATTERNS_AND_TRAITS');
+            }}
+            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
               activeTab === 'PATTERNS_AND_TRAITS'
-                ? 'bg-emerald-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <GitCompare className="w-3.5 h-3.5 shrink-0" />
@@ -963,9 +1014,9 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       <div className="p-3 overflow-y-auto space-y-3 flex-1 min-h-0">
         {/* Lock Guard Callout (Actionable 1-click unlock) */}
         {scenario.isLocked && (
-          <div className="px-3 py-2 rounded-xl bg-amber-950/30 border border-amber-500/40 text-amber-100 text-[11px] flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-100 text-[11px] flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 min-w-0">
-              <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span className="truncate">
                 سناریو قفل است؛ برای اعمال اصلاحات خودکار یا تغییر الگو ابتدا قفل را باز کنید.
               </span>
@@ -984,15 +1035,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
         {/* Applied Fix Confirmation Banner */}
         {appliedFlash && (
-          <div className="px-3 py-2 rounded-xl bg-emerald-950/35 border border-emerald-500/45 text-emerald-100 text-[11px] flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-500/45 text-emerald-900 dark:text-emerald-100 text-[11px] flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 min-w-0">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="truncate">انجام شد: «{appliedFlash}» — امتیاز جدید ثبت گردید.</span>
             </span>
             <button
               type="button"
               onClick={() => setAppliedFlash(null)}
-              className="text-emerald-300 hover:text-white shrink-0"
+              className="text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-white shrink-0"
               aria-label="بستن اعلان"
             >
               <X className="w-3.5 h-3.5" />
@@ -1003,21 +1054,21 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         {/* TAB 1: ACTION CENTER (Problem -> Direct Fix + Manual Chart Guide + Best-Fit Alternatives) */}
         {activeTab === 'ACTION_CENTER' && (
           <div className={`grid gap-3 ${isWideLayout ? 'grid-cols-1 lg:grid-cols-12 items-start' : 'grid-cols-1'}`}>
-            {/* Left/Primary Column: Active Issues with Inline Manual Hints & Auto-Fix */}
+            {/* Primary Column: Active Issues with Inline Manual Hints & Auto-Fix */}
             <div className={`${isWideLayout ? 'lg:col-span-7' : ''} space-y-2.5`}>
-              {/* Top Quick Summary Card */}
-              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
+              {/* Top Quick Summary & Primary CTA Card */}
+              <div className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 shadow-sm dark:shadow-none">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="space-y-0.5 min-w-0">
-                    <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      <span>خلاصه وضعیت فعلی سناریو</span>
+                    <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                      <span>وضعیت فعلی سناریو</span>
                     </div>
-                    <div className="text-[10.5px] text-slate-400 flex items-center gap-1.5 font-mono tabular-nums">
+                    <div className="text-[10.5px] text-slate-600 dark:text-slate-400 flex items-center gap-1.5 font-mono tabular-nums flex-wrap">
                       <span>اعتبار: {auditResult.summary.validityScore}٪</span>
-                      <span className="text-slate-700" aria-hidden="true">·</span>
+                      <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
                       <span>اطمینان: {auditResult.summary.confidenceScore}٪</span>
-                      <span className="text-slate-700" aria-hidden="true">·</span>
+                      <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
                       <span>
                         {auditResult.strictErrors.length} خطا · {auditResult.strictWarnings.length} هشدار
                       </span>
@@ -1041,7 +1092,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                 </div>
 
                 <div
-                  className="h-1.5 rounded bg-slate-900 overflow-hidden"
+                  className="h-1.5 rounded bg-slate-200 dark:bg-slate-900 overflow-hidden"
                   role="progressbar"
                   aria-valuenow={auditResult.summary.validityScore}
                   aria-valuemin={0}
@@ -1064,21 +1115,21 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
               {auditResult.summary.nonIdealPatternFlag?.isNonIdeal && (
                 <div
                   data-testid="non-ideal-pattern-spotlight"
-                  className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/40 text-amber-100 text-[11px] space-y-2"
+                  className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-500/40 text-amber-950 dark:text-amber-100 text-[11px] space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="font-bold flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
                       <span>{auditResult.summary.nonIdealPatternFlag.labelFa}</span>
                     </span>
-                    <span className="font-mono text-[10px] text-slate-300">
+                    <span className="font-mono text-[10px] text-amber-800 dark:text-slate-300">
                       {auditResult.summary.nonIdealPatternFlag.category}
                       {auditResult.summary.nonIdealPatternFlag.isDetected33333Diagonal
                         ? ' · 3-3-3-3-3'
                         : ''}
                     </span>
                   </div>
-                  <p className="text-[10.5px] text-slate-200 leading-relaxed">
+                  <p className="text-[10.5px] text-slate-700 dark:text-slate-200 leading-relaxed">
                     {auditResult.summary.nonIdealPatternFlag.reasonFa}
                   </p>
                   {auditResult.summary.nonIdealPatternFlag.suggestedPattern &&
@@ -1109,27 +1160,28 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
               {/* Active Problem Cards (Errors first, then Warnings) */}
               {activeIssues.length === 0 ? (
-                <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/35 space-y-2">
-                  <div className="flex items-center gap-2 text-emerald-200 text-xs font-bold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-300 dark:border-emerald-500/35 space-y-2">
+                  <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200 text-xs font-bold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span>هیچ خطا یا هشدار فعالی یافت نشد</span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
                     تمامی {auditResult.totalChecks} بررسی ساختار، قوانین کاردینال، فیبوناچی و کف مطلق با موفقیت تایید شدند. می‌توانید در تب «۱۵ الگو و بازرس» تحلیل تخصصی و مقایسه سایر الگوها را ببینید.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
-                    <span>موارد نیازمند توجه (با رفتن روی هر کارت، موج مربوطه روی چارت روشن می‌شود):</span>
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 px-0.5 gap-2">
+                    <span>موارد نیازمند توجه (با اشاره روی کارت، موج روی چارت روشن می‌شود):</span>
                     <button
                       type="button"
                       onClick={() => {
+                        setActiveStageFocus(null);
                         setRuleCategoryFilter('ALL');
                         setRuleStatusFilter('ALL');
                         setActiveTab('RULES_AUDIT');
                       }}
-                      className="text-cyan-300 hover:text-cyan-200 font-semibold whitespace-nowrap shrink-0"
+                      className="text-cyan-700 hover:text-cyan-900 dark:text-cyan-300 dark:hover:text-cyan-200 font-semibold whitespace-nowrap shrink-0"
                     >
                       جدول کامل قوانین
                     </button>
@@ -1157,35 +1209,41 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                         onMouseLeave={() => onHighlightLeg?.(null)}
                         className={`rounded-xl border p-3 space-y-2 transition-colors ${
                           isErr
-                            ? 'bg-rose-950/15 hover:bg-rose-950/25 border-rose-500/40'
-                            : 'bg-amber-950/12 hover:bg-amber-950/20 border-amber-500/35'
+                            ? 'bg-rose-50 hover:bg-rose-100/70 dark:bg-rose-950/15 dark:hover:bg-rose-950/25 border-rose-300 dark:border-rose-500/40'
+                            : 'bg-amber-50 hover:bg-amber-100/70 dark:bg-amber-950/12 dark:hover:bg-amber-950/20 border-amber-300 dark:border-amber-500/35'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-2 min-w-0">
                             {isErr ? (
-                              <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                              <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                             ) : (
-                              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                             )}
                             <div className="min-w-0 space-y-0.5">
                               <h4
                                 className={`text-xs font-bold leading-snug ${
-                                  isErr ? 'text-rose-200' : 'text-amber-200'
+                                  isErr ? 'text-rose-900 dark:text-rose-200' : 'text-amber-900 dark:text-amber-200'
                                 }`}
                               >
                                 {issue.titleFa}
                               </h4>
-                              <div className="text-[10px] text-slate-400 flex items-center gap-1.5 flex-wrap">
-                                <span className={isErr ? 'text-rose-300 font-semibold' : 'text-amber-300 font-semibold'}>
+                              <div className="text-[10px] text-slate-600 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={
+                                    isErr
+                                      ? 'text-rose-700 dark:text-rose-300 font-semibold'
+                                      : 'text-amber-700 dark:text-amber-300 font-semibold'
+                                  }
+                                >
                                   {isErr ? 'خطای الزامی' : 'هشدار هندسی'}
                                 </span>
-                                <span className="text-slate-700" aria-hidden="true">·</span>
+                                <span className="text-slate-400 dark:text-slate-700" aria-hidden="true">·</span>
                                 <span>{CATEGORY_LABELS_FA[issue.category]}</span>
                                 {legText && (
                                   <>
-                                    <span className="text-slate-700" aria-hidden="true">·</span>
-                                    <span className="font-mono text-cyan-300">{legText}</span>
+                                    <span className="text-slate-400 dark:text-slate-700" aria-hidden="true">·</span>
+                                    <span className="font-mono text-cyan-700 dark:text-cyan-300 font-semibold">{legText}</span>
                                   </>
                                 )}
                               </div>
@@ -1208,14 +1266,14 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                           )}
                         </div>
 
-                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                        <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
                           {issue.detailFa}
                         </p>
 
-                        <div className="rounded-lg bg-[#070c18] border border-cyan-500/25 px-2.5 py-2 flex items-start gap-2 text-[10.5px] text-cyan-100 leading-relaxed">
-                          <Wrench className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                        <div className="rounded-lg bg-white/85 dark:bg-[#070c18] border border-cyan-300/70 dark:border-cyan-500/25 px-2.5 py-2 flex items-start gap-2 text-[10.5px] text-slate-800 dark:text-cyan-100 leading-relaxed">
+                          <Wrench className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
                           <div>
-                            <span className="font-bold text-cyan-300">راهنمای اصلاح دستی: </span>
+                            <span className="font-bold text-cyan-700 dark:text-cyan-300">راهنمای اصلاح دستی: </span>
                             <span>{manualHint}</span>
                           </div>
                         </div>
@@ -1226,24 +1284,24 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
               )}
             </div>
 
-            {/* Right/Secondary Column: All Ranked Auto-Fixes & Best-Fit Pattern Alternatives */}
+            {/* Secondary Column: All Ranked Auto-Fixes & Best-Fit Pattern Alternatives */}
             <div className={`${isWideLayout ? 'lg:col-span-5' : ''} space-y-2.5`}>
               {/* Corrective Action Plans */}
-              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-3 space-y-2.5">
+              <div className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 shadow-sm dark:shadow-none">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
                     <span>پیشنهادهای اصلاح خودکار</span>
                   </span>
-                  <span className="font-mono tabular-nums text-[10.5px] text-cyan-300">
+                  <span className="font-mono tabular-nums text-[10.5px] text-cyan-700 dark:text-cyan-300 font-semibold">
                     {auditResult.correctiveActions.length} راهکار
                   </span>
                 </div>
 
                 {auditResult.correctiveActions.length === 0 ? (
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                     {hasIssues
-                      ? 'برای این موارد راهکار خودکار یکپارچه وجود ندارد؛ مطابق راهنمای دستی بالای هر خطا، نقاط را روی چارت یا اسلایدر قیمت جابه‌جا کنید.'
+                      ? 'برای این موارد راهکار خودکار یکپارچه وجود ندارد؛ مطابق راهنمای دستی بالای هر خطا، پیوت‌ها را روی چارت جابه‌جا کنید.'
                       : 'الگوی فعلی نیازی به اصلاح خودکار ندارد.'}
                   </p>
                 ) : (
@@ -1254,21 +1312,21 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                       return (
                         <div
                           key={action.id}
-                          className="rounded-xl bg-[#070c18] border border-slate-800/90 p-2.5 space-y-2"
+                          className="rounded-xl bg-slate-50 dark:bg-[#070c18] border border-slate-200 dark:border-slate-800/90 p-2.5 space-y-2"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="space-y-0.5 min-w-0">
                               <div className="flex items-center gap-1.5">
                                 {action.kind === 'MORPH_PATTERN' ? (
-                                  <GitCompare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                                  <GitCompare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                                 ) : (
-                                  <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                  <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                                 )}
-                                <h5 className="text-[11.5px] font-bold text-white leading-snug">
+                                <h5 className="text-[11.5px] font-bold text-slate-900 dark:text-white leading-snug">
                                   {action.titleFa}
                                 </h5>
                               </div>
-                              <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                              <p className="text-[10.5px] text-slate-600 dark:text-slate-400 leading-relaxed">
                                 {action.descriptionFa}
                               </p>
                             </div>
@@ -1276,39 +1334,41 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                             <div className="text-left font-mono tabular-nums shrink-0">
                               <div
                                 className={`text-xs font-black ${
-                                  action.projectedValid ? 'text-emerald-400' : 'text-amber-300'
+                                  action.projectedValid
+                                    ? 'text-emerald-700 dark:text-emerald-400'
+                                    : 'text-amber-700 dark:text-amber-300'
                                 }`}
                               >
                                 {action.projectedScore}٪
                               </div>
                               {delta > 0 && (
-                                <div className="text-[9.5px] text-emerald-300">+{delta}٪</div>
+                                <div className="text-[9.5px] text-emerald-600 dark:text-emerald-300">+{delta}٪</div>
                               )}
                             </div>
                           </div>
 
                           {isPreviewOpen && (
-                            <div className="rounded-lg bg-slate-950 border border-indigo-500/35 p-2 space-y-1.5 text-[10.5px]">
-                              <div className="grid grid-cols-2 rounded-md bg-[#090f1d] border border-slate-800 divide-x divide-x-reverse divide-slate-800 text-center font-mono tabular-nums">
+                            <div className="rounded-lg bg-white dark:bg-slate-950 border border-indigo-300 dark:border-indigo-500/35 p-2 space-y-1.5 text-[10.5px]">
+                              <div className="grid grid-cols-2 rounded-md bg-slate-50 dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800 divide-x divide-x-reverse divide-slate-200 dark:divide-slate-800 text-center font-mono tabular-nums">
                                 <div className="p-1.5">
-                                  <div className="font-sans text-[9.5px] text-slate-400">امتیاز فعلی</div>
-                                  <div className="font-bold text-rose-300">
+                                  <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">امتیاز فعلی</div>
+                                  <div className="font-bold text-rose-600 dark:text-rose-300">
                                     {auditResult.summary.validityScore}٪
                                   </div>
                                 </div>
                                 <div className="p-1.5">
-                                  <div className="font-sans text-[9.5px] text-slate-400">پس از اصلاح</div>
-                                  <div className="font-bold text-emerald-400">
+                                  <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">پس از اصلاح</div>
+                                  <div className="font-bold text-emerald-600 dark:text-emerald-400">
                                     {action.projectedScore}٪
                                   </div>
                                 </div>
                               </div>
-                              <div className="font-mono text-cyan-300">{action.previewDiffFa}</div>
+                              <div className="font-mono text-cyan-700 dark:text-cyan-300">{action.previewDiffFa}</div>
                             </div>
                           )}
 
-                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]">
-                            <span className="font-mono text-amber-300 truncate">
+                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-800/80 text-[10px]">
+                            <span className="font-mono text-amber-700 dark:text-amber-300 truncate font-semibold">
                               {action.impactBadgeFa}
                             </span>
                             <div className="flex items-center gap-1.5 shrink-0">
@@ -1317,7 +1377,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                                 onClick={() =>
                                   setPreviewActionId(prev => (prev === action.id ? null : action.id))
                                 }
-                                className="min-h-[26px] px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                                className="min-h-[26px] px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                               >
                                 <Eye className="w-3 h-3" />
                                 <span>{isPreviewOpen ? 'بستن' : 'پیش‌نمایش'}</span>
@@ -1342,16 +1402,19 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
               {/* Quick Valid Alternative Pattern Candidates */}
               {betterAlternativePatterns.length > 0 && onApplyPattern && (
-                <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-3 space-y-2">
+                <div className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 p-3 space-y-2 shadow-sm dark:shadow-none">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <GitCompare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <GitCompare className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                       <span>بهترین الگوهای جایگزین روی نقاط فعلی</span>
                     </span>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('PATTERNS_AND_TRAITS')}
-                      className="text-[10px] font-semibold text-cyan-300 hover:text-cyan-200 whitespace-nowrap"
+                      onClick={() => {
+                        setActiveStageFocus(4);
+                        setActiveTab('PATTERNS_AND_TRAITS');
+                      }}
+                      className="text-[10px] font-semibold text-cyan-700 hover:text-cyan-900 dark:text-cyan-300 dark:hover:text-cyan-200 whitespace-nowrap"
                     >
                       ماتریس ۱۵ الگو
                     </button>
@@ -1361,13 +1424,13 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                     {betterAlternativePatterns.map(ev => (
                       <div
                         key={ev.patternType}
-                        className="px-2.5 py-2 rounded-lg bg-[#070c18] border border-slate-800 flex items-center justify-between gap-2"
+                        className="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-[#070c18] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="text-[11px] font-bold text-slate-100 truncate">
+                          <div className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
                             {ev.shortLabelFa}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+                          <div className="text-[10px] text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                             {ev.statusLabelFa} · اعتبار {ev.validityScore}٪
                           </div>
                         </div>
@@ -1394,39 +1457,41 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
           <div className="space-y-3">
             {/* Step-0 Pre-flight & Absolute Bottom Summary Grid */}
             <div className={`grid gap-2.5 ${isWideLayout ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-2.5 space-y-1 text-[10.5px]">
+              <div className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 p-2.5 space-y-1 text-[10.5px] shadow-sm dark:shadow-none">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                    <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Compass className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                     <span>گام ۰: بررسی داده ورودی چارت</span>
                   </span>
                   <span
                     className={`font-mono font-bold ${
-                      auditResult.inputValidation.valid ? 'text-emerald-400' : 'text-rose-300'
+                      auditResult.inputValidation.valid
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-700 dark:text-rose-300'
                     }`}
                   >
                     {auditResult.inputValidation.valid ? 'داده سالم' : 'نقص داده'}
                   </span>
                 </div>
-                <div className="text-slate-400 font-mono tabular-nums">
+                <div className="text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                   {auditResult.inputValidation.candleCount} کندل · دوجی {auditResult.inputValidation.dojiPct}٪ · شروع پیشنهادی:{' '}
-                  <span className="text-cyan-300 font-bold">
+                  <span className="text-cyan-700 dark:text-cyan-300 font-bold">
                     {auditResult.inputValidation.recommendedStartTf}
                   </span>
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-2.5 space-y-1 text-[10.5px]">
+              <div className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 p-2.5 space-y-1 text-[10.5px] shadow-sm dark:shadow-none">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                     <span>کف مطلق و کف‌های معتبر</span>
                   </span>
-                  <span className="font-mono tabular-nums text-cyan-300 font-bold">
+                  <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300 font-bold">
                     {auditResult.absoluteBottom.absoluteBottomPrice.toLocaleString()}
                   </span>
                 </div>
-                <p className="text-slate-400 leading-relaxed">
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                   {auditResult.absoluteBottom.reasonFa}
                 </p>
               </div>
@@ -1436,19 +1501,19 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
             {(auditResult.summary.detectedExtension ||
               (auditResult.summary.mislabelingStatus && auditResult.summary.mislabelingStatus !== 'CLEAN') ||
               auditResult.summary.wave5TerminalWarning) && (
-              <div className="rounded-xl bg-[#0b1222] border border-slate-800 divide-y divide-slate-800/80 text-[10.5px]">
+              <div className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800/80 text-[10.5px]">
                 {auditResult.summary.detectedExtension && (
-                  <div className="p-2.5 flex items-center justify-between gap-2 text-indigo-200">
+                  <div className="p-2.5 flex items-center justify-between gap-2 text-indigo-800 dark:text-indigo-200">
                     <span className="flex items-center gap-1.5 font-semibold">
-                      <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <Zap className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
                       <span>کشیدگی فعال: {auditResult.summary.detectedExtension}</span>
                     </span>
-                    <span className="font-mono text-[10px] text-amber-300">Extension</span>
+                    <span className="font-mono text-[10px] text-amber-700 dark:text-amber-300">Extension</span>
                   </div>
                 )}
                 {auditResult.summary.mislabelingStatus &&
                   auditResult.summary.mislabelingStatus !== 'CLEAN' && (
-                    <div className="p-2.5 space-y-0.5 text-amber-200">
+                    <div className="p-2.5 space-y-0.5 text-amber-900 dark:text-amber-200">
                       <div className="font-bold">
                         {auditResult.summary.mislabelingStatus === 'MISLABELING'
                           ? 'هشدار برچسب‌گذاری نادرست'
@@ -1457,15 +1522,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                           : 'ساختار نامعتبر'}
                       </div>
                       {auditResult.summary.mislabelingReasonFa && (
-                        <p className="text-slate-300 leading-relaxed">
+                        <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
                           {auditResult.summary.mislabelingReasonFa}
                         </p>
                       )}
                     </div>
                   )}
                 {auditResult.summary.wave5TerminalWarning && (
-                  <div className="p-2.5 text-rose-200 flex items-center gap-2">
-                    <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <div className="p-2.5 text-rose-800 dark:text-rose-200 flex items-center gap-2">
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                     <span>
                       هشدار موج ۵ کشیده/ترمینال (CB-Wave ≥ 100٪ W4): ریسک چرخش ناگهانی بالا است.
                     </span>
@@ -1475,7 +1540,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
             )}
 
             {/* Status & Category Filter Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0b1222] border border-slate-800 rounded-xl p-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 rounded-xl p-2">
               <div className="flex items-center gap-1 flex-wrap text-[10.5px]">
                 {([
                   ['ALL', `همه (${auditResult.checks.length})`],
@@ -1490,7 +1555,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                     className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                       ruleStatusFilter === key
                         ? 'bg-cyan-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-900'
                     }`}
                   >
                     {label}
@@ -1498,28 +1563,61 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                 ))}
               </div>
 
-              <select
-                value={ruleCategoryFilter}
-                onChange={e => setRuleCategoryFilter(e.target.value as RuleCategoryFilter)}
-                aria-label="فیلتر دسته قوانین"
-                className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[10.5px] text-slate-200 outline-none focus:border-cyan-500"
-              >
-                <option value="ALL">همه دسته‌ها</option>
-                <option value="STRUCTURE">ساختار و ترتیب</option>
-                <option value="CARDINAL">قوانین کاردینال</option>
-                <option value="FRACTAL">فراکتال</option>
-                <option value="FIBONACCI">نسبت فیبوناچی</option>
-              </select>
+              <div className="flex items-center gap-1.5">
+                <select
+                  value={ruleCategoryFilter}
+                  onChange={e => {
+                    setActiveStageFocus(null);
+                    setRuleCategoryFilter(e.target.value as RuleCategoryFilter);
+                  }}
+                  aria-label="فیلتر دسته قوانین"
+                  className="bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-2 py-1 text-[10.5px] text-slate-800 dark:text-slate-200 outline-none focus:border-cyan-500"
+                >
+                  <option value="ALL">همه دسته‌ها</option>
+                  <option value="STRUCTURE">ساختار و ترتیب</option>
+                  <option value="CARDINAL">قوانین کاردینال</option>
+                  <option value="FIB_FRACTAL">فیبوناچی و فراکتال</option>
+                  <option value="FRACTAL">فراکتال</option>
+                  <option value="FIBONACCI">نسبت فیبوناچی</option>
+                </select>
+
+                {(ruleCategoryFilter !== 'ALL' || ruleStatusFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRuleCategoryFilter('ALL');
+                      setRuleStatusFilter('ALL');
+                      setActiveStageFocus(null);
+                    }}
+                    title="نمایش همه قوانین"
+                    className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[10px] text-slate-700 dark:text-slate-300 inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>همه</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Rules Timeline Table */}
             <div
               data-testid="audit-rules-timeline"
-              className="rounded-xl bg-[#0b1222] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden"
+              className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 divide-y divide-slate-200 dark:divide-slate-800/80 overflow-hidden shadow-sm dark:shadow-none"
             >
               {filteredChecks.length === 0 ? (
-                <div className="p-4 text-center text-xs text-slate-400">
-                  موردی با فیلتر انتخاب‌شده یافت نشد.
+                <div className="p-4 text-center space-y-2 text-xs text-slate-600 dark:text-slate-400">
+                  <div>موردی با فیلتر انتخاب‌شده یافت نشد.</div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRuleCategoryFilter('ALL');
+                      setRuleStatusFilter('ALL');
+                      setActiveStageFocus(null);
+                    }}
+                    className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-semibold"
+                  >
+                    نمایش تمام بررسی‌ها
+                  </button>
                 </div>
               ) : (
                 filteredChecks.map((chk, cIdx) => {
@@ -1542,28 +1640,28 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                       onMouseLeave={() => onHighlightLeg?.(null)}
                       className={`p-2.5 space-y-1.5 transition-colors ${
                         chk.passed
-                          ? 'hover:bg-slate-900/50'
+                          ? 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
                           : chk.severity === 'ERROR'
-                          ? 'bg-rose-950/15 hover:bg-rose-950/25'
-                          : 'bg-amber-950/12 hover:bg-amber-950/20'
+                          ? 'bg-rose-50 hover:bg-rose-100/60 dark:bg-rose-950/15 dark:hover:bg-rose-950/25'
+                          : 'bg-amber-50 hover:bg-amber-100/60 dark:bg-amber-950/12 dark:hover:bg-amber-950/20'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           {chk.passed ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           ) : chk.severity === 'ERROR' ? (
-                            <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                            <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                           ) : (
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                           )}
                           <span
                             className={`text-[11px] font-bold truncate ${
                               chk.passed
-                                ? 'text-slate-100'
+                                ? 'text-slate-900 dark:text-slate-100'
                                 : chk.severity === 'ERROR'
-                                ? 'text-rose-200'
-                                : 'text-amber-200'
+                                ? 'text-rose-900 dark:text-rose-200'
+                                : 'text-amber-900 dark:text-amber-200'
                             }`}
                           >
                             {chk.titleFa}
@@ -1571,15 +1669,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono">
-                          {legText && <span className="text-cyan-300">{legText}</span>}
+                          {legText && <span className="text-cyan-700 dark:text-cyan-300 font-semibold">{legText}</span>}
                           <span className="text-slate-500">{CATEGORY_LABELS_FA[chk.category]}</span>
                           <span
                             className={`font-bold ${
                               chk.passed
-                                ? 'text-emerald-400'
+                                ? 'text-emerald-700 dark:text-emerald-400'
                                 : chk.severity === 'ERROR'
-                                ? 'text-rose-300'
-                                : 'text-amber-300'
+                                ? 'text-rose-700 dark:text-rose-300'
+                                : 'text-amber-700 dark:text-amber-300'
                             }`}
                           >
                             {chk.passed ? 'تایید' : chk.severity === 'ERROR' ? 'ناموفق' : 'هشدار'}
@@ -1587,14 +1685,14 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                         </div>
                       </div>
 
-                      <p className="text-[10.5px] text-slate-400 leading-relaxed pr-5">
+                      <p className="text-[10.5px] text-slate-600 dark:text-slate-400 leading-relaxed pr-5">
                         {chk.detailFa}
                       </p>
 
                       {!chk.passed && manualHint && (
-                        <div className="mr-5 rounded-lg bg-[#070c18] border border-slate-800 px-2.5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
-                          <div className="text-[10px] text-cyan-200 leading-relaxed flex items-start gap-1.5 flex-1 min-w-[200px]">
-                            <Wrench className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />
+                        <div className="mr-5 rounded-lg bg-white dark:bg-[#070c18] border border-slate-200 dark:border-slate-800 px-2.5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
+                          <div className="text-[10px] text-slate-700 dark:text-cyan-200 leading-relaxed flex items-start gap-1.5 flex-1 min-w-[180px]">
+                            <Wrench className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
                             <span>{manualHint}</span>
                           </div>
                           {matchedFix && (
@@ -1644,13 +1742,13 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
             {/* Active Specialized Pattern Inspector & Session 19 Wave Traits */}
             <div className={`${isWideLayout ? 'lg:col-span-5' : ''} space-y-2.5 text-[10.5px]`}>
               {/* Active Pattern Specialized Engine Analysis */}
-              <div className="p-3 rounded-xl bg-[#0b1222] border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
-                  <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+              <div className="p-3 rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm dark:shadow-none">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-2">
+                  <span className="text-xs font-bold text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
                     <span>بازرس تخصصی الگوی فعال</span>
                   </span>
-                  <span className="font-mono tabular-nums text-slate-300 font-bold">
+                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300 font-bold">
                     اطمینان{' '}
                     {auditResult.specializedReport.data.confidence <= 1
                       ? Math.round(auditResult.specializedReport.data.confidence * 100)
@@ -1660,15 +1758,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                 </div>
 
                 {auditResult.specializedReport.kind === 'MOTIVE' && (
-                  <div className="space-y-1.5 text-slate-300">
-                    <div className="flex items-center justify-between font-semibold text-white">
+                  <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-slate-900 dark:text-white">
                       <span>{auditResult.specializedReport.data.patternLabelFa}</span>
-                      <span className="font-mono text-cyan-300 tabular-nums">
+                      <span className="font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
                         W2: {auditResult.specializedReport.data.w2Pct}٪ · W4:{' '}
                         {auditResult.specializedReport.data.w4Pct}٪
                       </span>
                     </div>
-                    <p className="text-slate-400 leading-relaxed">
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {auditResult.specializedReport.data.overlapTextFa} ·{' '}
                       {auditResult.specializedReport.data.w5VsW3Fa}
                     </p>
@@ -1676,10 +1774,10 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                 )}
 
                 {auditResult.specializedReport.kind === 'DIAGONAL' && (
-                  <div className="space-y-1.5 text-slate-300">
-                    <div className="flex items-center justify-between font-semibold text-white">
+                  <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-slate-900 dark:text-white">
                       <span>{auditResult.specializedReport.data.variantLabelFa}</span>
-                      <span className="font-mono text-amber-300">
+                      <span className="font-mono text-amber-700 dark:text-amber-300">
                         موج {auditResult.specializedReport.data.waveLocation}
                         {auditResult.specializedReport.data.isCommonLocation ? '' : ' (نادر)'} ·{' '}
                         {auditResult.specializedReport.data.wave2Covered100
@@ -1687,12 +1785,12 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                           : 'عدم پوشش ۱۰۰٪ موج ۲'}
                       </span>
                     </div>
-                    <p className="text-slate-400 leading-relaxed">
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {auditResult.specializedReport.data.correctionTargetRangeFa} ·{' '}
                       {auditResult.specializedReport.data.correctionDepthFa}
                     </p>
                     {auditResult.specializedReport.data.warnings.length > 0 && (
-                      <p className="text-amber-300 leading-relaxed">
+                      <p className="text-amber-700 dark:text-amber-300 leading-relaxed">
                         {auditResult.specializedReport.data.warnings[0]}
                       </p>
                     )}
@@ -1700,18 +1798,18 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                 )}
 
                 {auditResult.specializedReport.kind === 'ZIGZAG' && (
-                  <div className="space-y-1.5 text-slate-300">
-                    <div className="flex items-center justify-between font-semibold text-white">
+                  <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-slate-900 dark:text-white">
                       <span>
                         {auditResult.specializedReport.data.subTypeLabelFa} (
                         {auditResult.specializedReport.data.structureLabel})
                       </span>
-                      <span className="font-mono text-cyan-300 tabular-nums">
+                      <span className="font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
                         B/A: {auditResult.specializedReport.data.bOverARatioPct}٪ · C/A:{' '}
                         {auditResult.specializedReport.data.cOverARatioPct}٪
                       </span>
                     </div>
-                    <p className="text-slate-400 leading-relaxed">
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {auditResult.specializedReport.data.waveCClassFa} · هدف پساالگویی (
                       {auditResult.specializedReport.data.postPatternBasisFa}):{' '}
                       {auditResult.specializedReport.data.postPatternTargetPrice.toLocaleString()}
@@ -1720,7 +1818,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                         : ''}
                     </p>
                     {auditResult.specializedReport.data.warnings.length > 0 && (
-                      <p className="text-amber-300 leading-relaxed">
+                      <p className="text-amber-700 dark:text-amber-300 leading-relaxed">
                         {auditResult.specializedReport.data.warnings[0]}
                       </p>
                     )}
@@ -1743,15 +1841,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                 )}
 
                 {auditResult.specializedReport.kind === 'COMPLEX' && (
-                  <div className="space-y-1.5 text-slate-300">
-                    <div className="flex items-center justify-between font-semibold text-white">
+                  <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-slate-900 dark:text-white">
                       <span>{auditResult.specializedReport.data.priorityLabelFa}</span>
-                      <span className="font-mono text-cyan-300">
+                      <span className="font-mono text-cyan-700 dark:text-cyan-300">
                         {auditResult.specializedReport.data.patternSignature} · X:{' '}
                         {auditResult.specializedReport.data.xWaveCandleCount} کندل
                       </span>
                     </div>
-                    <p className="text-slate-400 leading-relaxed">
+                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
                       {auditResult.specializedReport.data.recommendFa}
                     </p>
                   </div>
@@ -1759,36 +1857,36 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
               </div>
 
               {/* Session 19 Wave Traits & Capital/Signal Checklist */}
-              <div className="p-3 rounded-xl bg-[#0b1222] border border-slate-800 space-y-2">
-                <div className="text-xs font-bold text-slate-100 border-b border-slate-800/80 pb-1.5">
+              <div className="p-3 rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm dark:shadow-none">
+                <div className="text-xs font-bold text-slate-900 dark:text-slate-100 border-b border-slate-200 dark:border-slate-800/80 pb-1.5">
                   شخصیت امواج و مدیریت ریسک
                 </div>
 
                 {auditResult.waveCharacteristics.waveAIdentificationWarningFa && (
-                  <div className="p-2 rounded-lg bg-amber-950/25 border border-amber-500/35 text-amber-200 leading-relaxed">
+                  <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/25 border border-amber-300 dark:border-amber-500/35 text-amber-900 dark:text-amber-200 leading-relaxed">
                     {auditResult.waveCharacteristics.waveAIdentificationWarningFa}
                   </div>
                 )}
 
-                <div className="rounded-lg bg-[#070c18] border border-slate-800/80 divide-y divide-slate-800/75">
+                <div className="rounded-lg bg-slate-50 dark:bg-[#070c18] border border-slate-200 dark:border-slate-800/80 divide-y divide-slate-200 dark:divide-slate-800/75">
                   {auditResult.waveCharacteristics.items.map((w, idx) => (
                     <div key={idx} className="p-2 flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
-                        <div className="font-bold text-white flex items-center gap-1.5">
-                          <span className="font-mono text-cyan-300">{w.label}</span>
-                          <span className="text-slate-400 text-[10px]">
+                        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <span className="font-mono text-cyan-700 dark:text-cyan-300">{w.label}</span>
+                          <span className="text-slate-500 dark:text-slate-400 text-[10px]">
                             ({w.estimatedSubwaves} ریزموج · {w.candleSpan} کندل)
                           </span>
                         </div>
-                        <p className="text-slate-300 leading-relaxed">{w.traitFa}</p>
+                        <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{w.traitFa}</p>
                       </div>
                       <span
                         className={`font-mono text-[9.5px] shrink-0 font-semibold ${
                           w.volumeProfile === 'HIGH'
-                            ? 'text-emerald-300'
+                            ? 'text-emerald-700 dark:text-emerald-300'
                             : w.volumeProfile === 'LOW'
-                            ? 'text-amber-300'
-                            : 'text-slate-400'
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-slate-600 dark:text-slate-400'
                         }`}
                       >
                         حجم {w.volumeProfile === 'HIGH' ? 'بالا' : w.volumeProfile === 'LOW' ? 'کم' : 'متوسط'}
@@ -1797,18 +1895,18 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                   ))}
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-[#070c18] border border-slate-800/80 space-y-1 text-slate-300">
+                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#070c18] border border-slate-200 dark:border-slate-800/80 space-y-1 text-slate-700 dark:text-slate-300">
                   {auditResult.waveCharacteristics.capitalManagementChecklistFa.map((line, i) => (
-                    <div key={i} className={i === 0 ? 'font-bold text-emerald-300' : 'leading-relaxed'}>
+                    <div key={i} className={i === 0 ? 'font-bold text-emerald-700 dark:text-emerald-300' : 'leading-relaxed'}>
                       {line}
                     </div>
                   ))}
                 </div>
 
                 {auditResult.waveCharacteristics.signalGenerationChecklistFa && (
-                  <div className="p-2.5 rounded-lg bg-[#070c18] border border-slate-800/80 space-y-1 text-slate-300">
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#070c18] border border-slate-200 dark:border-slate-800/80 space-y-1 text-slate-700 dark:text-slate-300">
                     {auditResult.waveCharacteristics.signalGenerationChecklistFa.map((line, i) => (
-                      <div key={i} className={i === 0 ? 'font-bold text-cyan-300' : 'leading-relaxed'}>
+                      <div key={i} className={i === 0 ? 'font-bold text-cyan-700 dark:text-cyan-300' : 'leading-relaxed'}>
                         {line}
                       </div>
                     ))}
@@ -1817,9 +1915,9 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
                 {(auditResult.waveCharacteristics.riskManagementSummaryFa ||
                   auditResult.waveCharacteristics.priceActionRoleFa) && (
-                  <div className="p-2.5 rounded-lg bg-[#070c18] border border-slate-800/80 space-y-1 text-slate-300 leading-relaxed">
+                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-[#070c18] border border-slate-200 dark:border-slate-800/80 space-y-1 text-slate-700 dark:text-slate-300 leading-relaxed">
                     {auditResult.waveCharacteristics.riskManagementSummaryFa && (
-                      <div className="text-amber-200">
+                      <div className="text-amber-800 dark:text-amber-200">
                         {auditResult.waveCharacteristics.riskManagementSummaryFa}
                       </div>
                     )}

@@ -187,9 +187,9 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#0b1120]">
+    <div className="flex flex-col h-full bg-transparent">
       {/* Slim Two-Phase Header Switcher inside Stage 1 */}
-      <div className="px-3 sm:px-3.5 pt-2 pb-2 border-b border-slate-800/90 space-y-2 shrink-0 bg-[#090f1d]">
+      <div className="px-3 sm:px-3.5 pt-2 pb-2 border-b border-[color:var(--dock-panel-border,rgba(30,41,59,0.9))] space-y-2 shrink-0 bg-[var(--dock-panel-chrome,#090f1d)]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="w-6 h-6 rounded-lg bg-cyan-500/12 border border-cyan-500/30 flex items-center justify-center shrink-0">
@@ -732,7 +732,7 @@ export const WizardStep1Timeframes: React.FC<WizardStep1TimeframesProps> = ({
       </div>
 
       {/* Bottom Sticky CTA Strip */}
-      <div className="p-3 sm:p-4 border-t border-slate-800 bg-[#090f1d] shrink-0">
+      <div className="p-3 sm:p-4 border-t border-[color:var(--dock-panel-border,rgba(30,41,59,0.9))] bg-[var(--dock-panel-chrome,#090f1d)] shrink-0">
         {phase === 'TIMEFRAMES' ? (
           <button
             type="button"

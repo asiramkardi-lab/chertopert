@@ -8,7 +8,13 @@
  * 3. Analytical Layers (PRZ, TMV, Fibonacci, Targets/Invalidation, Expected Path, Pattern Guides)
  */
 
-export type ChartThemePresetId = 'minimal-dark' | 'wave-focus' | 'trading-classic' | 'soft-ice' | 'custom';
+export type ChartThemePresetId =
+  | 'minimal-dark'
+  | 'wave-focus'
+  | 'trading-classic'
+  | 'soft-ice'
+  | 'daylight-clean'
+  | 'custom';
 
 export interface ChartPriceActionTheme {
   backgroundColor: string;
@@ -216,6 +222,45 @@ export const CHART_THEME_PRESETS: ChartThemePresetMeta[] = [
         layerOpacity: 0.82
       }
     }
+  },
+  {
+    id: 'daylight-clean',
+    nameFa: 'روز روشن',
+    descriptionFa: 'تم روشن حرفه‌ای با کنتراست بالا برای محیط‌های پرنور',
+    theme: {
+      presetId: 'daylight-clean',
+      priceAction: {
+        backgroundColor: '#ffffff',
+        gridColor: '#cbd5e1',
+        gridOpacity: 0.55,
+        bullCandleColor: '#059669',
+        bearCandleColor: '#e11d48',
+        wickMode: 'MATCH_CANDLE',
+        neutralWickColor: '#64748b',
+        lineColor: '#0284c7',
+        candleOpacity: 0.94
+      },
+      elliottWaves: {
+        colorMode: 'CUSTOM',
+        motiveColor: '#0284c7',
+        correctiveColor: '#d97706',
+        xWaveColor: '#7c3aed',
+        vertexBgColor: '#ffffff',
+        vertexTextColor: '#0f172a',
+        strokeWidthOffset: 0.2
+      },
+      analyticalLayers: {
+        przColor: '#d97706',
+        tmvColor: '#0284c7',
+        fibColor: '#059669',
+        targetColor: '#0284c7',
+        invalidationColor: '#e11d48',
+        expectedPathBullColor: '#0284c7',
+        expectedPathBearColor: '#db2777',
+        patternGuideColor: '#7c3aed',
+        layerOpacity: 0.88
+      }
+    }
   }
 ];
 
@@ -253,6 +298,26 @@ export function hexToRgba(hex: string, alpha = 1): string {
   return `rgba(148, 163, 184, ${clamped})`;
 }
 
+export function isLightHexColor(hex: string): boolean {
+  const raw = (hex || '').trim().replace('#', '');
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (/^[0-9a-fA-F]{3}$/.test(raw)) {
+    r = parseInt(raw[0] + raw[0], 16);
+    g = parseInt(raw[1] + raw[1], 16);
+    b = parseInt(raw[2] + raw[2], 16);
+  } else if (/^[0-9a-fA-F]{6}$/.test(raw)) {
+    r = parseInt(raw.slice(0, 2), 16);
+    g = parseInt(raw.slice(2, 4), 16);
+    b = parseInt(raw.slice(4, 6), 16);
+  } else {
+    return false;
+  }
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.58;
+}
+
 function clampNum(val: unknown, min: number, max: number, fallback: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
   return Math.max(min, Math.min(max, val));
@@ -278,6 +343,7 @@ export function normalizeChartTheme(raw: unknown): ChartStudioTheme {
     obj.presetId === 'wave-focus' ||
     obj.presetId === 'trading-classic' ||
     obj.presetId === 'soft-ice' ||
+    obj.presetId === 'daylight-clean' ||
     obj.presetId === 'custom'
       ? obj.presetId
       : 'minimal-dark';
