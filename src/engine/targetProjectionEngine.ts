@@ -15,6 +15,8 @@ import {
   ExtensionLayerTier,
   FibImportanceLevel,
   FibonacciExtensionLayer,
+  FibonacciTimeZoneItem,
+  FibonacciTimeZoneReport,
   FibonacciToolCatalogEntry,
   FibonacciToolKind,
   FibonacciToolValidationResult,
@@ -2301,6 +2303,184 @@ export class TargetProjectionEngine {
       fibValidation,
       fibValidationWarnings,
       isWave5RetracementInvalid: Boolean(forbidWave5RetracementFa)
+    };
+  }
+
+  /**
+   * Compute Fibonacci Time Zone cyclical turning-point projections anchored to the active
+   * scenario's pivot cadence so traders can inspect upcoming time windows for future wave legs.
+   */
+  public static computeFibonacciTimeZones(
+    scenario: WaveScenario,
+    candles: Candle[],
+    _parentRole: WaveRole = 'ROOT',
+    _parentWaveLabel: string = ''
+  ): FibonacciTimeZoneReport | null {
+    const verts = scenario?.vertices || [];
+    if (verts.length < 2 || candles.length < 2) return null;
+
+    const firstV = verts[0];
+    const lastV = verts[verts.length - 1];
+    const originCandleIndex = Math.max(0, Math.round(firstV.candleIndex));
+    const anchorCandleIndex = Math.max(originCandleIndex, Math.round(lastV.candleIndex));
+
+    // Estimate median positive bar duration (resilient to weekend gaps)
+    const deltas: number[] = [];
+    const sampleStart = Math.max(1, candles.length - 20);
+    for (let i = sampleStart; i < candles.length; i++) {
+      const dt = candles[i].timestamp - candles[i - 1].timestamp;
+      if (Number.isFinite(dt) && dt > 0) deltas.push(dt);
+    }
+    deltas.sort((a, b) => a - b);
+    const barIntervalMs =
+      deltas.length > 0 ? deltas[Math.floor(deltas.length / 2)] : 86_400_000;
+
+    // Derive cyclical unit span in candles from the active wave legs
+    const legSpans: number[] = [];
+    for (let i = 1; i < verts.length; i++) {
+      legSpans.push(Math.max(1, Math.round(Math.abs(verts[i].candleIndex - verts[i - 1].candleIndex))));
+    }
+    const avgLegSpan =
+      legSpans.reduce((acc, v) => acc + v, 0) / Math.max(1, legSpans.length);
+    const weightedSpan =
+      legSpans.length >= 2 ? legSpans[0] * 0.4 + avgLegSpan * 0.6 : avgLegSpan;
+    const baseCycleBars = Math.max(
+      3,
+      Math.min(Math.max(16, Math.round(candles.length * 0.45)), Math.round(weightedSpan))
+    );
+
+    const cleanLast = (lastV.label || '').replace(/[()VW\[\]\s]/g, '').toUpperCase();
+    const pType = scenario.patternType;
+    const upcomingLegLabels: string[] = (() => {
+      if (pType === 'ZIGZAG' || pType.startsWith('FLAT_')) {
+        if (cleanLast === 'A') return ['تکمیل موج B', 'چرخش موج C', 'موج ۱ آتی', 'موج ۲ آتی', 'موج ۳ آتی', 'سیکل آتی'];
+        if (cleanLast === 'B') return ['اوج/کف موج C', 'چرخش موج ۱ آتی', 'موج ۲ آتی', 'موج ۳ آتی', 'موج ۴ آتی', 'موج ۵ آتی'];
+        return ['موج ۱ آتی', 'موج ۲ آتی', 'موج ۳ آتی', 'موج ۴ آتی', 'موج ۵ آتی', 'سیکل بعدی'];
+      }
+      if (pType.startsWith('TRIANGLE_')) {
+        if (cleanLast === 'E') return ['پرتاب پس‌مثلث', 'تکمیل گام اول', 'اصلاح اول', 'امتداد سیکل', 'موج ۵ آتی', 'چرخش کلان'];
+        return ['گام بعدی مثلث', 'پایان موج E', 'پرتاب شکست', 'هدف سیکل ۱', 'هدف سیکل ۲', 'سیکل بعدی'];
+      }
+      if (pType === 'COMPLEX_COMBINATION') {
+        if (cleanLast === 'W' || cleanLast === 'X') return ['تکمیل موج Y', 'چرخش XX/جدید', 'موج ۱ آتی', 'موج ۲ آتی', 'موج ۳ آتی', 'سیکل بعدی'];
+        return ['موج ۱ آتی', 'موج ۲ آتی', 'موج ۳ آتی', 'موج ۴ آتی', 'موج ۵ آتی', 'سیکل بعدی'];
+      }
+      if (cleanLast === '1') return ['چرخش موج ۲', 'شتاب موج ۳', 'تثبیت موج ۴', 'پایان موج ۵', 'موج A اصلاحی', 'موج C اصلاحی'];
+      if (cleanLast === '2') return ['اوج موج ۳', 'موج ۴', 'پایان موج ۵', 'موج A اصلاحی', 'موج B', 'موج C'];
+      if (cleanLast === '3') return ['پایان موج ۴', 'قله/کف موج ۵', 'موج A اصلاحی', 'موج B', 'پایان موج C', 'موج ۱ آتی'];
+      if (cleanLast === '4') return ['تکمیل موج ۵', 'آغاز موج A', 'موج B بازگشت', 'تکمیل موج C', 'موج ۱ آتی', 'موج ۳ آتی'];
+      if (cleanLast === '5') return ['پایان موج A', 'موج B بازگشت', 'تکمیل موج C', 'موج ۱ آتی', 'موج ۳ آتی', 'موج ۵ آتی'];
+      return ['چرخش کوتاه‌مدت', 'تکمیل چرخه پایه', 'نقطه طلایی آتی', 'اکستنشن ۱.۶۱۸', 'چرخش ۲.۶۱۸', 'سیکل کلان'];
+    })();
+
+    const fibSeq = [3, 5, 8, 13, 21, 34, 55, 89, 144, 233];
+    const seqTolerance = Math.max(1, Math.round(baseCycleBars * 0.14));
+    const ratios = [0.618, 1.0, 1.382, 1.618, 2.618, 4.236];
+    const lastDataIdx = candles.length - 1;
+    const lastDataTs = candles[lastDataIdx].timestamp;
+    const isIntraday = barIntervalMs < 86_400_000;
+
+    const formatEstDate = (ts: number): string => {
+      try {
+        const d = new Date(ts);
+        if (Number.isNaN(d.getTime())) return '—';
+        if (isIntraday) {
+          return new Intl.DateTimeFormat('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          }).format(d);
+        }
+        return new Intl.DateTimeFormat('en-US', {
+          month: 'short',
+          day: 'numeric'
+        }).format(d);
+      } catch {
+        return '—';
+      }
+    };
+
+    const zones: FibonacciTimeZoneItem[] = [];
+    let prevTargetIdx = anchorCandleIndex;
+
+    ratios.forEach((ratio, idx) => {
+      let barsFromPivot = Math.max(2, Math.round(baseCycleBars * ratio));
+      let targetCandleIndex = anchorCandleIndex + barsFromPivot;
+      if (targetCandleIndex <= prevTargetIdx) {
+        targetCandleIndex = prevTargetIdx + 1;
+        barsFromPivot = targetCandleIndex - anchorCandleIndex;
+      }
+      prevTargetIdx = targetCandleIndex;
+
+      const barsFromLastCandle = targetCandleIndex - lastDataIdx;
+      const isFuture = barsFromLastCandle >= 0;
+      const isGoldenConfluence = ratio === 1.0 || ratio === 1.618 || ratio === 2.618;
+
+      const matchingSeq = fibSeq.find(
+        fn => Math.abs(originCandleIndex + fn - targetCandleIndex) <= seqTolerance
+      );
+      const isCycleSequenceConfluence = matchingSeq !== undefined;
+
+      const estimatedTimestamp =
+        targetCandleIndex <= lastDataIdx && candles[targetCandleIndex]
+          ? candles[targetCandleIndex].timestamp
+          : lastDataTs + barsFromLastCandle * barIntervalMs;
+
+      const waveLegLabelFa = upcomingLegLabels[idx] || `نقطه چرخش ${ratio}x`;
+      const zoneKind =
+        isGoldenConfluence && isCycleSequenceConfluence
+          ? 'GOLDEN_CYCLE'
+          : isCycleSequenceConfluence
+          ? 'FIB_SEQUENCE'
+          : 'HARMONIC_RATIO';
+
+      const confidence = Math.max(
+        56,
+        Math.min(
+          96,
+          68 +
+            (isGoldenConfluence ? 14 : 0) +
+            (isCycleSequenceConfluence ? 12 : 0) -
+            Math.min(10, idx * 2)
+        )
+      );
+
+      const reasonFa = isCycleSequenceConfluence
+        ? `تلاقی نسبت زمانی ${ratio}x با عدد سری فیبوناچی ${matchingSeq} از مبدأ (${firstV.label}) — ناحیه چرخش پرقدرت برای ${waveLegLabelFa}.`
+        : isGoldenConfluence
+        ? `نسبت طلایی زمانی ${ratio}x بر مبنای چرخه ${baseCycleBars} کندلی سناریو — پنجره زمانی مستعد چرخش برای ${waveLegLabelFa}.`
+        : `تراز هارمونیک زمانی ${ratio}x از آخرین پیوت (${lastV.label}) جهت پایش تکمیل ${waveLegLabelFa}.`;
+
+      zones.push({
+        id: `fibtz_${scenario.id}_${idx}`,
+        ratio,
+        ratioLabel: `${ratio.toFixed(ratio === 1.0 ? 1 : 3).replace(/0+$/, '').replace(/\.$/, '.0')}x`,
+        targetCandleIndex,
+        anchorCandleIndex,
+        barsFromPivot,
+        barsFromLastCandle,
+        isFuture,
+        isGoldenConfluence,
+        isCycleSequenceConfluence,
+        zoneKind,
+        waveLegLabelFa,
+        estimatedTimestamp,
+        estimatedDateLabelFa: formatEstDate(estimatedTimestamp),
+        confidence,
+        reasonFa
+      });
+    });
+
+    return {
+      scenarioId: scenario.id,
+      anchorVertexLabel: lastV.label || `${verts.length - 1}`,
+      anchorCandleIndex,
+      originCandleIndex,
+      baseCycleBars,
+      barIntervalMs,
+      zones
     };
   }
 }

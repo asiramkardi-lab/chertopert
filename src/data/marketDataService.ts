@@ -7,7 +7,7 @@
  * and exposes synchronous lookup helpers for fractalSyncEngine & Elliott engines.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { Candle, MarketType } from '../types/elliott';
 import {
   MarketAssetConfig,
@@ -24,6 +24,7 @@ const inFlightMultiTf = new Map<string, Promise<Record<string, Candle[]> | null>
 const inFlightWindow = new Map<string, Promise<Candle[] | null>>();
 const customAssetMap = new Map<string, MarketAssetConfig>();
 const listeners = new Set<() => void>();
+const EMPTY_CANDLES: Candle[] = [];
 
 function medianOf(nums: number[]): number {
   if (nums.length === 0) return 0;
@@ -485,7 +486,7 @@ export async function searchRemoteMarketAssets(query: string): Promise<MarketAss
 }
 
 export function useLiveMultiTfAsset(asset: MarketAssetConfig) {
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const [isLoading, setIsLoading] = useState<boolean>(() => !hasLiveMultiTfData(asset.id));
 
   useEffect(() => {
@@ -518,11 +519,19 @@ export function useLiveMultiTfAsset(asset: MarketAssetConfig) {
     }
   }, [asset]);
 
-  const dataByTf = getRealOrFallbackMultiTf(asset.id, asset.timeframes);
-  const isLive = hasLiveMultiTfData(asset.id);
-  const sourceLabel = getLiveSourceLabel(asset.id);
+  const tfKey = asset.timeframes.join('|');
+  const dataByTf = useMemo(
+    () => getRealOrFallbackMultiTf(asset.id, asset.timeframes),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tick, asset.id, tfKey]
+  );
+  const isLive = useMemo(() => hasLiveMultiTfData(asset.id), [tick, asset.id]);
+  const sourceLabel = useMemo(() => getLiveSourceLabel(asset.id), [tick, asset.id]);
 
-  return { dataByTf, isLoading, isLive, sourceLabel, refresh };
+  return useMemo(
+    () => ({ dataByTf, isLoading, isLive, sourceLabel, refresh }),
+    [dataByTf, isLoading, isLive, sourceLabel, refresh]
+  );
 }
 
 export function useLiveWindowCandles(
@@ -530,7 +539,7 @@ export function useLiveWindowCandles(
   timeframe: string | null,
   windowRange: { startTs: number; endTs: number } | null
 ) {
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     const bump = () => setTick(t => t + 1);
@@ -548,8 +557,10 @@ export function useLiveWindowCandles(
     void fetchLiveWindowCandles(asset, timeframe, { startTs, endTs });
   }, [asset.id, timeframe, startTs, endTs]);
 
-  if (!timeframe || !windowRange || !startTs || !endTs) {
-    return [] as Candle[];
-  }
-  return getRealOrFallbackCandles(asset.id, timeframe, 120, { startTs, endTs });
+  return useMemo(() => {
+    if (!timeframe || !startTs || !endTs) {
+      return EMPTY_CANDLES;
+    }
+    return getRealOrFallbackCandles(asset.id, timeframe, 120, { startTs, endTs });
+  }, [tick, asset.id, timeframe, startTs, endTs]);
 }

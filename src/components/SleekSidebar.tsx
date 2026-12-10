@@ -44,6 +44,7 @@ import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
+import { useOptionalAuditWorkspace } from './AuditWorkspaceContext';
 import { 
   Cpu, 
   GitBranch, 
@@ -66,7 +67,8 @@ import {
   X,
   LayoutDashboard,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  Maximize2
 } from 'lucide-react';
 
 const FLAT_MARKET_PHASE_TOOLTIP =
@@ -222,6 +224,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   controlledTab,
   onChangeTab
 }) => {
+  const appAudit = useOptionalAuditWorkspace();
   const [internalActiveTab, setInternalActiveTab] = useState<SidebarTab>('DASHBOARD');
   const activeTab = controlledTab ?? internalActiveTab;
   const setActiveTab = React.useCallback(
@@ -755,6 +758,21 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
 
           return (
             <div className="space-y-3">
+              {appAudit && (
+                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px]">
+                  <span className="text-slate-300 truncate">پنجره مستقل ارزیابی در سطح کل اپ</span>
+                  <button
+                    type="button"
+                    data-testid="sidebar-open-app-audit-btn"
+                    onClick={() => appAudit.openAudit('ACTION_CENTER')}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 font-bold text-[10.5px] whitespace-nowrap shrink-0 transition-colors"
+                    title="باز کردن پنجره شناور و قابل داک ۴جهته روی کل اپلیکیشن"
+                  >
+                    <Maximize2 className="w-3 h-3 shrink-0" />
+                    <span>{appAudit.isOpen ? 'نمایش در کل اپ' : 'پنجره شناور / داک کل اپ'}</span>
+                  </button>
+                </div>
+              )}
               {/* Sub-view switcher for Evaluation & Audit Hub */}
               <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-xl p-1 text-[10.5px]">
                 <button

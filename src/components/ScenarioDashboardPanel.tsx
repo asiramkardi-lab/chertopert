@@ -58,6 +58,7 @@ const DASHBOARD_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label
   { key: 'prz', label: 'PRZ' },
   { key: 'tmv', label: 'TMV' },
   { key: 'fibLayers', label: 'فیبو' },
+  { key: 'fibTimeZones', label: 'زمان فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
   { key: 'patternGuides', label: 'الگو' },
@@ -349,7 +350,8 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                 onClick={() => onSelectScenario(sc.id)}
                 onMouseEnter={() => onHoverScenario?.(sc.id)}
                 onMouseLeave={() => onHoverScenario?.(null)}
-                className={`p-2.5 rounded-xl border cursor-pointer transition-colors space-y-2 ${
+                style={{ '--fei-enter-delay': `${Math.min(idx, 10) * 32}ms` } as React.CSSProperties}
+                className={`fei-scenario-enter p-2.5 rounded-xl border cursor-pointer transition-colors space-y-2 ${
                   isActive
                     ? 'bg-[#0f1a33] border-cyan-500/55'
                     : sc.isPinned
@@ -374,10 +376,19 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 flex-wrap">
-                      <span className={`inline-flex items-center gap-1 font-semibold ${statusCls}`}>
+                      <span
+                        data-testid={`dashboard-validity-badge-${sc.id}`}
+                        className={`fei-validity-badge text-[10px] ${
+                          row.confirmationStatus === 'CONFIRMED'
+                            ? 'fei-validity-badge-valid'
+                            : row.confirmationStatus === 'CONDITIONAL'
+                            ? 'fei-validity-badge-warn'
+                            : 'fei-validity-badge-invalid'
+                        }`}
+                      >
                         <StatusIcon className="w-3 h-3 shrink-0" />
                         <span>{statusText}</span>
-                        <span className="font-mono tabular-nums">{row.confirmationScore}%</span>
+                        <span>{row.confirmationScore}%</span>
                       </span>
                       <span aria-hidden="true" className="text-slate-600">·</span>
                       <span className="truncate max-w-[125px]">{patternShort}</span>

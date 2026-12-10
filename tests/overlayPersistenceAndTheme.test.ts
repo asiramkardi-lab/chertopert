@@ -117,7 +117,7 @@ describe('ScenarioChartOverlayFlags persistence & strict per-scenario/per-scope 
 
     persistScenarioOverlayFlags(
       'sc_1',
-      { ...DEFAULT_SCENARIO_OVERLAY_FLAGS, prz: true, targets: true },
+      { ...DEFAULT_SCENARIO_OVERLAY_FLAGS, prz: true, targets: true, fibTimeZones: true },
       [sc1, sc2],
       btcScope
     );
@@ -126,7 +126,8 @@ describe('ScenarioChartOverlayFlags persistence & strict per-scenario/per-scope 
     expect(resolveScenarioOverlayFlags(hydratedBtc, btcScope, 'sc_1')).toEqual({
       ...DEFAULT_SCENARIO_OVERLAY_FLAGS,
       prz: true,
-      targets: true
+      targets: true,
+      fibTimeZones: true
     });
     // sc_2 in same scope remains completely off
     expect(resolveScenarioOverlayFlags(hydratedBtc, btcScope, 'sc_2')).toEqual(DEFAULT_SCENARIO_OVERLAY_FLAGS);

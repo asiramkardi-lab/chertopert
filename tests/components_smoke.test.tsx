@@ -31,14 +31,18 @@ import { SleekSidebar } from '../src/components/SleekSidebar';
 import { InteractiveElliottTree } from '../src/components/InteractiveElliottTree';
 import { FractalTree } from '../src/components/FractalTree';
 import { PatternValidator } from '../src/components/PatternValidator';
+import { AuditWorkspaceWindow, loadAuditWindowPrefs } from '../src/components/AuditWorkspaceWindow';
+import { AuditWorkspaceProvider, AppAuditWorkspaceHost } from '../src/components/AuditWorkspaceContext';
 import { TargetProjectionPanel } from '../src/components/TargetProjectionPanel';
 import { ScenarioVertexListEditor } from '../src/components/ScenarioVertexListEditor';
 import { RuleDiagnosticsPanel } from '../src/components/RuleDiagnosticsPanel';
 import { SmartRuleAlertWidget } from '../src/components/SmartRuleAlertWidget';
 import { ExplainabilityPanel } from '../src/components/ExplainabilityPanel';
 import { ScenarioManager } from '../src/components/ScenarioManager';
+import { ScenarioDashboardPanel } from '../src/components/ScenarioDashboardPanel';
 import { WizardStep2Scenarios } from '../src/components/WizardStep2Scenarios';
 import { WizardStep3DrillDown } from '../src/components/WizardStep3DrillDown';
+import { TargetProjectionEngine } from '../src/engine/targetProjectionEngine';
 
 const BASE_TS = 1_700_000_000_000;
 const DAY_MS = 86_400_000;
@@ -255,6 +259,34 @@ describe('Cross-Timeframe Projection & Pattern Conversion Helpers', () => {
     expect(getPatternLabelShort('IDEAL_CYCLE').length).toBeGreaterThan(0);
     expect(getPatternLabelShort('UNKNOWN_PATTERN_XYZ' as PatternFamily)).toBe('UNKNOWN_PATTERN_XYZ');
   });
+
+  it('TargetProjectionEngine.computeFibonacciTimeZones projects monotonic future turning windows with golden confluence', () => {
+    const dailyCandles = makeCandles(24, DAY_MS);
+    const impulseSc = makeScenario('sc_tz', 'IDEAL_CYCLE', dailyCandles);
+    const report = TargetProjectionEngine.computeFibonacciTimeZones(impulseSc, dailyCandles);
+    expect(report).not.toBeNull();
+    expect(report!.scenarioId).toBe('sc_tz');
+    expect(report!.baseCycleBars).toBeGreaterThanOrEqual(3);
+    expect(report!.zones.length).toBe(6);
+
+    for (let i = 1; i < report!.zones.length; i++) {
+      expect(report!.zones[i].targetCandleIndex).toBeGreaterThan(report!.zones[i - 1].targetCandleIndex);
+    }
+    expect(report!.zones.some(z => z.isGoldenConfluence)).toBe(true);
+    expect(report!.zones.some(z => z.isFuture)).toBe(true);
+
+    const zigzagSc = makeScenario('sc_tz_zz', 'ZIGZAG', dailyCandles);
+    const zzReport = TargetProjectionEngine.computeFibonacciTimeZones(zigzagSc, dailyCandles);
+    expect(zzReport).not.toBeNull();
+    expect(zzReport!.zones[0].waveLegLabelFa.length).toBeGreaterThan(0);
+
+    expect(
+      TargetProjectionEngine.computeFibonacciTimeZones(
+        { ...impulseSc, vertices: impulseSc.vertices.slice(0, 1) },
+        dailyCandles
+      )
+    ).toBeNull();
+  });
 });
 
 describe('Component SSR Smoke Tests & Edge Guards', () => {
@@ -320,15 +352,28 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
         onResetToAI={noop}
         timeframe="1D"
         assetSymbol="BTCUSDT"
-        scenarioOverlayFlags={{ ...DEFAULT_SCENARIO_OVERLAY_FLAGS, subwaves: true, targets: true }}
+        scenarioOverlayFlags={{
+          ...DEFAULT_SCENARIO_OVERLAY_FLAGS,
+          subwaves: true,
+          targets: true,
+          fibTimeZones: true
+        }}
         allScenarios={[scMain, scAlt]}
         subScenariosByKey={subScenariosByKey}
         hoveredTreeHighlight={hoveredHighlight}
+        selectedTreeHighlight={{ ...hoveredHighlight, isSelected: true, focusNonce: 42 }}
+        onClearSelectedTreeHighlight={noop}
       />
     );
     expect(htmlStudio).toContain('BTCUSDT');
     expect(htmlStudio).toContain('cross-tf-hover-candle-highlight');
+    expect(htmlStudio).toContain('fractal-path-tracer');
+    expect(htmlStudio).toContain('fractal-ambient-candle');
+    expect(htmlStudio).toContain('clear-tree-selection-btn');
     expect(htmlStudio).toContain('chart-projected-subwaves-layer');
+    expect(htmlStudio).toContain('chart-fib-timezone-overlay');
+    expect(htmlStudio).toContain('fib-timezone-horizon-hud');
+    expect(htmlStudio).toContain('overlay-toggle-fib-timezone');
 
     const htmlDock = renderToString(
       <ChartDrawingDock
@@ -385,6 +430,7 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
         effectiveShowPRZ={false}
         effectiveShowTMV={false}
         effectiveShowFibLayers={false}
+        effectiveShowFibTimeZones={true}
         effectiveShowTargets={false}
         effectiveShowExpectedPath={false}
         effectiveShowPatternGuides={false}
@@ -444,6 +490,7 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     );
     expect(htmlToolbar).toContain('نمایش زیر امواج');
     expect(htmlToolbar).toContain('overlay-toggle-subwaves');
+    expect(htmlToolbar).toContain('overlay-toggle-fib-timezone');
 
     const htmlTree = renderToString(
       <InteractiveElliottTree
@@ -452,6 +499,8 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
         onSelectScenarioNode={noop}
         onDrillLeg={noop}
         onHoverTreeNode={noop}
+        onSelectTreeLeg={noop}
+        selectedHighlightNodeId="leg_0"
         showSubWaves={true}
         onToggleShowSubWaves={noop}
         candles={candles}
@@ -460,6 +509,8 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     );
     expect(htmlTree).toContain('نمایش زیر امواج');
     expect(htmlTree).toContain('tree-show-subwaves-toggle');
+    expect(htmlTree).toContain('tree-subwaves-visibility-switch');
+    expect(htmlTree).toContain('زیرموج‌های درخت');
 
     const htmlFractal = renderToString(
       <FractalTree
@@ -598,15 +649,83 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
       />
     );
 
+    const htmlWiz3Drilled = renderToString(
+      <WizardStep3DrillDown
+        confirmedLowestTF="4H"
+        maxAllowedDegree={4}
+        fractalTreeNodes={[]}
+        activeRootNodeId="fn_root"
+        onSelectRootNode={noop}
+        drillStack={[
+          {
+            nodeId: 'fn_sub1',
+            parentScenarioId: scMain.id,
+            parentScenarioName: scMain.name,
+            parentTimeframe: '1D',
+            targetTimeframe: '4H',
+            waveLabel: 'موج 0→1',
+            role: 'MOTIVE',
+            direction: 'BULLISH',
+            startTimestamp: subImpulse.vertices[0].timestamp,
+            endTimestamp: subImpulse.vertices[subImpulse.vertices.length - 1].timestamp,
+            startPrice: subImpulse.vertices[0].price,
+            endPrice: subImpulse.vertices[subImpulse.vertices.length - 1].price,
+            degree: 'INTERMEDIATE',
+            legIndex: 0
+          }
+        ]}
+        onDrillIntoLeg={noop}
+        onJumpToBreadcrumb={noop}
+        activeSubScenarios={[subImpulse]}
+        activeSubScenarioId={subImpulse.id}
+        overlayScenarioIds={[subImpulse.id]}
+        onSelectSubScenario={noop}
+        onToggleOverlay={noop}
+        onToggleKeepSubScenario={noop}
+        onToggleDiscardSubScenario={noop}
+        onPatternChange={noop}
+        onUpdateVertices={noop}
+        interactionMode="EDIT"
+        onChangeInteractionMode={noop}
+        onCreateScratchScenario={noop}
+        onBackToStep2={noop}
+        activeLevelScenario={subImpulse}
+        rootScenarios={[scMain, scAlt]}
+        subScenariosByKey={subScenariosByKey}
+        onHoverTreeNode={noop}
+        showSubWaves={true}
+        onToggleShowSubWaves={noop}
+        candles={subCandles}
+        candlesByTf={{ '1D': candles, '4H': subCandles }}
+      />
+    );
+
+    const htmlDashboard = renderToString(
+      <ScenarioDashboardPanel
+        scenarios={[scMain, scAlt]}
+        activeScenarioId={scMain.id}
+        overlayScenarioIds={[scMain.id]}
+        onSelectScenario={noop}
+        onToggleOverlay={noop}
+        candles={candles}
+      />
+    );
+
     expect(htmlValidator.length).toBeGreaterThan(20);
     expect(htmlTargets.length).toBeGreaterThan(20);
     expect(htmlVertices.length).toBeGreaterThan(20);
     expect(htmlDiag.length).toBeGreaterThan(20);
     expect(htmlAlert.length).toBeGreaterThan(20);
     expect(htmlExplain.length).toBeGreaterThan(20);
-    expect(htmlManager.length).toBeGreaterThan(20);
-    expect(htmlWiz2.length).toBeGreaterThan(20);
-    expect(htmlWiz3.length).toBeGreaterThan(20);
+    expect(htmlManager).toContain('fei-scenario-enter');
+    expect(htmlManager).toContain('fei-validity-badge');
+    expect(htmlManager).toContain(`studio-validity-badge-${scMain.id}`);
+    expect(htmlDashboard).toContain('fei-scenario-enter');
+    expect(htmlDashboard).toContain(`dashboard-validity-badge-${scMain.id}`);
+    expect(htmlWiz2).toContain('fei-scenario-enter');
+    expect(htmlWiz2).toContain(`wizard2-validity-badge-${scMain.id}`);
+    expect(htmlWiz3Drilled).toContain('fei-scenario-enter');
+    expect(htmlWiz3Drilled).toContain(`wizard3-validity-badge-${subImpulse.id}`);
     expect(htmlWiz3).toContain('نمایش زیر امواج');
   });
 
@@ -646,5 +765,62 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     expect(edgeValidator.length).toBeGreaterThan(20);
     expect(edgeTargets.length).toBeGreaterThan(20);
     expect(edgeVertices.length).toBeGreaterThan(20);
+
+    // Unified AuditWorkspaceWindow renders cleanly across all layout modes (including DOCK_TOP)
+    const basePrefs = loadAuditWindowPrefs();
+    for (const mode of ['DOCK_RIGHT', 'DOCK_LEFT', 'DOCK_TOP', 'DOCK_BOTTOM', 'FLOAT', 'FULLSCREEN', 'MINIMIZED'] as const) {
+      const htmlAuditWindow = renderToString(
+        <AuditWorkspaceWindow
+          scope="APP"
+          prefs={{ ...basePrefs, mode }}
+          onChangePrefs={noop}
+          scenarioName={scMain.name}
+          scenarioColor={scMain.color}
+          patternLabel={getPatternLabelShort(scMain.patternType)}
+          validityScore={summary.validityScore}
+          hardFailsCount={0}
+          warningsCount={1}
+          onClose={noop}
+        >
+          {({ isWideLayout }) => (
+            <PatternValidator
+              scenario={scMain}
+              candles={candles}
+              embedded
+              isWideLayout={isWideLayout}
+            />
+          )}
+        </AuditWorkspaceWindow>
+      );
+      if (mode === 'MINIMIZED') {
+        expect(htmlAuditWindow).toContain('audit-window-minimized');
+        expect(htmlAuditWindow).toContain('data-window-scope="APP"');
+      } else {
+        expect(htmlAuditWindow).toContain('audit-workspace-window');
+        expect(htmlAuditWindow).toContain('data-window-scope="APP"');
+        expect(htmlAuditWindow).toContain('audit-tab-action-center');
+        expect(htmlAuditWindow).toContain('audit-tab-rules-audit');
+        expect(htmlAuditWindow).toContain('audit-tab-patterns-traits');
+        expect(htmlAuditWindow).toContain('audit-visual-timeline-stepper');
+      }
+    }
+
+    const htmlProviderShell = renderToString(
+      <AuditWorkspaceProvider>
+        <div data-testid="provider-mounted">
+          <ChartStudio
+            candles={candles}
+            activeScenario={scMain}
+            overlayScenarios={[]}
+            onUpdateVertices={noop}
+            timeframe="1D"
+            assetSymbol="BTCUSDT"
+          />
+          <AppAuditWorkspaceHost />
+        </div>
+      </AuditWorkspaceProvider>
+    );
+    expect(htmlProviderShell).toContain('provider-mounted');
+    expect(htmlProviderShell).toContain('BTCUSDT');
   });
 });

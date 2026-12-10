@@ -242,6 +242,7 @@ describe('WaveConfirmationReport & Sequential Multi-Phase Scenarios', () => {
       prz: false,
       tmv: false,
       fibLayers: false,
+      fibTimeZones: false,
       targets: false,
       expectedPath: false,
       patternGuides: false,

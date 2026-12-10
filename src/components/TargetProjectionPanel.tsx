@@ -88,6 +88,7 @@ const TARGET_PANEL_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; la
   { key: 'prz', label: 'PRZ' },
   { key: 'tmv', label: 'TMV' },
   { key: 'fibLayers', label: 'فیبو' },
+  { key: 'fibTimeZones', label: 'زمان فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
   { key: 'patternGuides', label: 'الگو' },

@@ -82,6 +82,12 @@ import { WizardWorkspace } from './components/WizardWorkspace';
 import { SddAndCodeViewer } from './components/SddAndCodeViewer';
 import { MarketSymbolSelector, CURATED_MARKET_CATALOG } from './components/MarketSymbolSelector';
 import {
+  AuditWorkspaceProvider,
+  AppAuditWorkspaceHost,
+  useOptionalAuditWorkspace,
+  useRegisterAppAuditBinding
+} from './components/AuditWorkspaceContext';
+import {
   BrainCircuit,
   Compass,
   LayoutGrid,
@@ -98,7 +104,8 @@ import {
   ClipboardCheck,
   Cpu,
   Layers,
-  Crosshair
+  Crosshair,
+  ShieldCheck
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'STUDIO' | 'SDD';
@@ -120,7 +127,8 @@ interface StudioDrillEntry {
   legIndex: number;
 }
 
-export default function App() {
+function AppWorkspaceShell() {
+  const appAudit = useOptionalAuditWorkspace();
   const initialSavedDraft = useMemo(() => loadDraft(), []);
   const initialSavedCustomAssets = useMemo(() => {
     const loaded = loadSavedCustomAssets();
@@ -408,7 +416,9 @@ export default function App() {
 
   useEffect(() => {
     const key = makeStudioKey(selectedAssetId, selectedTimeframe);
-    setStudioCacheByAssetTf(prev => ({ ...prev, [key]: currentStudioPayload }));
+    setStudioCacheByAssetTf(prev =>
+      prev[key] === currentStudioPayload ? prev : { ...prev, [key]: currentStudioPayload }
+    );
   }, [selectedAssetId, selectedTimeframe, currentStudioPayload]);
 
   const latestDraftRef = useRef<FeiAutoSaveDraft | null>(null);
@@ -539,9 +549,11 @@ export default function App() {
         curr.prz !== next.prz ||
         curr.tmv !== next.tmv ||
         curr.fibLayers !== next.fibLayers ||
+        curr.fibTimeZones !== next.fibTimeZones ||
         curr.targets !== next.targets ||
         curr.expectedPath !== next.expectedPath ||
-        curr.patternGuides !== next.patternGuides
+        curr.patternGuides !== next.patternGuides ||
+        curr.subwaves !== next.subwaves
       );
     });
     if (changed) {
@@ -1842,6 +1854,28 @@ export default function App() {
     setStudioInteractionMode(vertices.length === 0 ? 'DRAW_SCRATCH' : 'EDIT');
   };
 
+  useRegisterAppAuditBinding(appMode === 'STUDIO', {
+    bindingKey: `studio::${selectedAssetId}::${effectiveTimeframe}::${effectiveActiveScenario.id}`,
+    scenario: effectiveActiveScenario,
+    candles: effectiveCandles,
+    parentRole: currentStudioDrill?.role || 'ROOT',
+    parentWaveLabel: currentStudioDrill?.waveLabel || '',
+    onApplyPattern: pattern => handlePatternChange(pattern),
+    onApplyVertices: verts => handleUpdateVertices(verts),
+    onValidationComplete: summary => handleValidateScenario(effectiveActiveScenario.id, summary),
+    onHighlightLeg: setStudioHoveredLegIndex,
+    onUnlock: () => handleToggleLock()
+  });
+
+  const isAppAuditOpen = Boolean(appAudit?.isOpen);
+  const appAuditMode = appAudit?.prefs.mode ?? 'FLOAT';
+  const isAppAuditVerticalDock =
+    isAppAuditOpen && (appAuditMode === 'DOCK_TOP' || appAuditMode === 'DOCK_BOTTOM');
+  const activeAuditScenario = appAudit?.liveBinding?.scenario || (appMode === 'STUDIO' ? effectiveActiveScenario : null);
+  const headerAuditHardFails = activeAuditScenario
+    ? activeAuditScenario.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length
+    : 0;
+
   return (
     <div
       className="min-h-dvh md:h-dvh w-full bg-[#070b14] text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white"
@@ -1898,17 +1932,45 @@ export default function App() {
           </button>
         </nav>
 
-        {/* Zone 3: 1 Primary Action */}
-        <button
-          type="button"
-          onClick={handleReset}
-          aria-label="شروع مجدد تحلیل"
-          title="شروع مجدد تحلیل"
-          className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] sm:text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">شروع مجدد تحلیل</span>
-        </button>
+        {/* Zone 3: App-Wide Audit Studio & Reset Action */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {appMode !== 'SDD' && appAudit && (
+            <button
+              type="button"
+              data-testid="app-header-audit-btn"
+              onClick={() => appAudit.toggleAudit()}
+              aria-label="پنجره ارزیابی و ممیزی کل اپلیکیشن"
+              title="پنجره شناور / داک ۴جهته ارزیابی و ممیزی در سطح کل اپلیکیشن"
+              className={`flex items-center justify-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                isAppAuditOpen
+                  ? 'bg-cyan-600 border-cyan-400/70 text-white'
+                  : headerAuditHardFails > 0
+                  ? 'bg-rose-600/20 hover:bg-rose-600/35 border-rose-500/45 text-rose-200'
+                  : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">ارزیابی و ممیزی</span>
+              <span className="md:hidden">ممیزی</span>
+              {headerAuditHardFails > 0 && (
+                <span className="font-mono text-[10px] text-rose-200 tabular-nums">
+                  · {headerAuditHardFails}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleReset}
+            aria-label="شروع مجدد تحلیل"
+            title="شروع مجدد تحلیل"
+            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] sm:text-xs font-medium text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">شروع مجدد تحلیل</span>
+          </button>
+        </div>
       </header>
 
       {/* Market-First Context Bar & Symbol Explorer */}
@@ -1991,7 +2053,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content */}
+      {/* Main Content + App-Wide Dockable/Draggable Evaluation & Audit Workspace */}
+      <div
+        className={`flex-1 min-h-0 flex md:overflow-hidden ${
+          isAppAuditVerticalDock ? 'flex-col' : 'flex-row'
+        }`}
+      >
+        <div className="order-2 flex-1 min-w-0 min-h-0 flex flex-col md:overflow-hidden">
       {appMode === 'WIZARD' && (
         <main className="flex-1 min-h-0 flex flex-col p-1.5 sm:p-2.5 md:p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-3 md:overflow-hidden">
           <WizardWorkspace
@@ -2348,6 +2416,17 @@ export default function App() {
           </div>
         </main>
       )}
+        </div>
+        <AppAuditWorkspaceHost />
+      </div>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuditWorkspaceProvider>
+      <AppWorkspaceShell />
+    </AuditWorkspaceProvider>
   );
 }

@@ -115,6 +115,7 @@ const TREE_LAYER_ITEMS: ReadonlyArray<{
   { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
   { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
   { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
+  { key: 'fibTimeZones', label: 'زمان فیبو', activeCls: 'bg-teal-500/15 border-teal-500/45 text-teal-200' },
   { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
   { key: 'expectedPath', label: 'مسیر', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
   { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' },
@@ -1934,7 +1935,6 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               {graphOnlyActiveScenario ? 'فقط سناریوی فعال' : `همه سناریوها (${forest.roots.length})`}
             </button>
             {renderTreeSubWavesSwitch(true)}
-            {renderTreeSubWavesSwitch(true)}
             {renderShowSubWavesCheckbox(true)}
           </div>
 
@@ -2367,6 +2367,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               </>
             )}
 
+            {renderTreeSubWavesSwitch(true)}
             {renderShowSubWavesCheckbox(true)}
 
             <button

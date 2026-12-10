@@ -77,6 +77,7 @@ const WIZARD3_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: 
   { key: 'prz', label: 'PRZ' },
   { key: 'tmv', label: 'TMV' },
   { key: 'fibLayers', label: 'فیبو' },
+  { key: 'fibTimeZones', label: 'زمان فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
   { key: 'patternGuides', label: 'الگو' },
@@ -1295,7 +1296,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               />
             )}
 
-            {sortedActiveSubScenarios.map(sc => {
+            {sortedActiveSubScenarios.map((sc, scIdx) => {
               const isActive = sc.id === activeSubScenarioId;
               const isOverlay = overlayScenarioIds.includes(sc.id);
               const hardFails = sc.rulesResults.filter(r => r.type === 'HARD' && !r.passed).length;
@@ -1319,10 +1320,12 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               return (
                 <div key={sc.id} className="space-y-2">
                   <div
+                    data-testid={`wizard3-scenario-card-${sc.id}`}
                     onClick={() => onSelectSubScenario(sc.id)}
                     onMouseEnter={() => onHoverScenario?.(sc.id)}
                     onMouseLeave={() => onHoverScenario?.(null)}
-                    className={`p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                    style={{ '--fei-enter-delay': `${Math.min(scIdx, 10) * 32}ms` } as React.CSSProperties}
+                    className={`fei-scenario-enter p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                       sc.isDiscarded
                         ? 'bg-slate-950/60 border-slate-900 opacity-55'
                         : isActive
@@ -1467,13 +1470,30 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     )}
 
                     <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[10.5px] gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>
-                      <span
-                        className={`font-mono tabular-nums ${
-                          hardFails === 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'
-                        }`}
-                      >
-                        اعتبار {sc.validityScore}% · {sc.vertices.length} نقطه
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          data-testid={`wizard3-validity-badge-${sc.id}`}
+                          className={`fei-validity-badge text-[10px] ${
+                            hardFails > 0
+                              ? 'fei-validity-badge-invalid'
+                              : sc.validityScore >= 75
+                              ? 'fei-validity-badge-valid'
+                              : 'fei-validity-badge-warn'
+                          }`}
+                        >
+                          {hardFails > 0 ? (
+                            <XCircle className="w-3 h-3 shrink-0" />
+                          ) : sc.validityScore >= 75 ? (
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>اعتبار {sc.validityScore}%</span>
+                        </span>
+                        <span className="font-mono tabular-nums text-slate-400">
+                          · {sc.vertices.length} نقطه
+                        </span>
+                      </div>
 
                       <div className="flex items-center gap-1 flex-wrap">
                         <button

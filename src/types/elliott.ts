@@ -845,6 +845,7 @@ export interface ScenarioChartOverlayFlags {
   prz: boolean;
   tmv: boolean;
   fibLayers: boolean;
+  fibTimeZones: boolean;
   targets: boolean;
   expectedPath: boolean;
   patternGuides: boolean;
@@ -855,6 +856,7 @@ export const DEFAULT_SCENARIO_OVERLAY_FLAGS: ScenarioChartOverlayFlags = {
   prz: false,
   tmv: false,
   fibLayers: false,
+  fibTimeZones: false,
   targets: false,
   expectedPath: false,
   patternGuides: false,
@@ -1107,4 +1109,33 @@ export interface UnifiedPatternDetectionReport {
   complexDetails?: ComplexPatternReport | null;
 }
 
+export type FibTimeZoneKind = 'GOLDEN_CYCLE' | 'HARMONIC_RATIO' | 'FIB_SEQUENCE';
 
+export interface FibonacciTimeZoneItem {
+  id: string;
+  ratio: number;
+  ratioLabel: string;
+  targetCandleIndex: number;
+  anchorCandleIndex: number;
+  barsFromPivot: number;
+  barsFromLastCandle: number;
+  isFuture: boolean;
+  isGoldenConfluence: boolean;
+  isCycleSequenceConfluence: boolean;
+  zoneKind: FibTimeZoneKind;
+  waveLegLabelFa: string;
+  estimatedTimestamp: number;
+  estimatedDateLabelFa: string;
+  confidence: number;
+  reasonFa: string;
+}
+
+export interface FibonacciTimeZoneReport {
+  scenarioId: string;
+  anchorVertexLabel: string;
+  anchorCandleIndex: number;
+  originCandleIndex: number;
+  baseCycleBars: number;
+  barIntervalMs: number;
+  zones: FibonacciTimeZoneItem[];
+}

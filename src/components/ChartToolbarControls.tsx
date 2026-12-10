@@ -66,6 +66,7 @@ export interface ChartToolbarControlsProps {
   effectiveShowPRZ: boolean;
   effectiveShowTMV: boolean;
   effectiveShowFibLayers: boolean;
+  effectiveShowFibTimeZones?: boolean;
   effectiveShowTargets: boolean;
   effectiveShowExpectedPath: boolean;
   effectiveShowPatternGuides: boolean;
@@ -177,6 +178,7 @@ export const ChartToolbarControls: React.FC<ChartToolbarControlsProps> = ({
   effectiveShowPRZ,
   effectiveShowTMV,
   effectiveShowFibLayers,
+  effectiveShowFibTimeZones = false,
   effectiveShowTargets,
   effectiveShowExpectedPath,
   effectiveShowPatternGuides,
@@ -322,6 +324,14 @@ export const ChartToolbarControls: React.FC<ChartToolbarControlsProps> = ({
       active: effectiveShowFibLayers,
       activeCls: 'bg-emerald-500/20 text-emerald-200 font-semibold',
       title: 'نمایش یا مخفی کردن لایه‌های اکستنشن فیبوناچی برای این سناریو'
+    },
+    {
+      key: 'fibTimeZones',
+      testId: 'overlay-toggle-fib-timezone',
+      label: 'زمان فیبو',
+      active: effectiveShowFibTimeZones,
+      activeCls: 'bg-teal-500/20 text-teal-200 font-semibold',
+      title: 'نمایش یا مخفی کردن نقاط چرخش زمانی فیبوناچی (Fibonacci Time Zones) برای امواج آتی'
     },
     {
       key: 'targets',

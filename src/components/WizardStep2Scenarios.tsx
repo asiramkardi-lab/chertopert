@@ -64,6 +64,7 @@ const WIZARD2_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: 
   { key: 'prz', label: 'PRZ' },
   { key: 'tmv', label: 'TMV' },
   { key: 'fibLayers', label: 'فیبو' },
+  { key: 'fibTimeZones', label: 'زمان فیبو' },
   { key: 'targets', label: 'اهداف' },
   { key: 'expectedPath', label: 'مسیر' },
   { key: 'patternGuides', label: 'الگو' },
@@ -708,10 +709,12 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                       </div>
                     )}
                     <div
+                      data-testid={`wizard2-scenario-card-${sc.id}`}
                       onClick={() => onSelectScenario(sc.id)}
                       onMouseEnter={() => onHoverScenario?.(sc.id)}
                       onMouseLeave={() => onHoverScenario?.(null)}
-                      className={`p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                      style={{ '--fei-enter-delay': `${Math.min(scIdx, 10) * 32}ms` } as React.CSSProperties}
+                      className={`fei-scenario-enter p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                         sc.isDiscarded
                           ? 'bg-slate-950/60 border-slate-900 opacity-50'
                           : isActive
@@ -794,8 +797,24 @@ export const WizardStep2Scenarios: React.FC<WizardStep2ScenariosProps> = ({
                             <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 mt-0.5 flex-wrap">
                               <span className="text-slate-300">{patternShort}</span>
                               <span aria-hidden="true" className="text-slate-600">·</span>
-                              <span className={`font-mono font-bold tabular-nums ${hardFails === 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                اعتبار {sc.validityScore}%
+                              <span
+                                data-testid={`wizard2-validity-badge-${sc.id}`}
+                                className={`fei-validity-badge text-[10px] ${
+                                  hardFails > 0
+                                    ? 'fei-validity-badge-invalid'
+                                    : sc.validityScore >= 75
+                                    ? 'fei-validity-badge-valid'
+                                    : 'fei-validity-badge-warn'
+                                }`}
+                              >
+                                {hardFails > 0 ? (
+                                  <XCircle className="w-3 h-3 shrink-0" />
+                                ) : sc.validityScore >= 75 ? (
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                ) : (
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                )}
+                                <span>اعتبار {sc.validityScore}%</span>
                               </span>
                               <span aria-hidden="true" className="text-slate-600">·</span>
                               <span className="font-mono tabular-nums">{sc.vertices.length} نقطه</span>

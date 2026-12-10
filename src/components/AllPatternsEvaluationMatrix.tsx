@@ -187,7 +187,7 @@ export const AllPatternsEvaluationMatrix: React.FC<AllPatternsEvaluationMatrixPr
         </div>
       ) : (
         <div className="divide-y divide-slate-800/80">
-          {filteredRows.map(row => {
+          {filteredRows.map((row, rowIdx) => {
             const isExpanded = expandedPattern === row.patternType;
             const statusColor =
               row.status === 'VALID'
@@ -199,7 +199,8 @@ export const AllPatternsEvaluationMatrix: React.FC<AllPatternsEvaluationMatrixPr
             return (
               <div
                 key={row.patternType}
-                className={`transition-colors ${
+                style={{ '--fei-enter-delay': `${Math.min(rowIdx, 12) * 24}ms` } as React.CSSProperties}
+                className={`fei-scenario-enter transition-colors ${
                   row.isCurrent
                     ? 'bg-indigo-950/30'
                     : row.status === 'INVALID'
@@ -255,10 +256,18 @@ export const AllPatternsEvaluationMatrix: React.FC<AllPatternsEvaluationMatrixPr
 
                   {/* Left Side (RTL end): Tabular Scores & Controls */}
                   <div className="flex items-center gap-2 shrink-0">
-                    <div className="text-left font-mono tabular-nums leading-tight">
-                      <div className={`text-xs font-bold ${statusColor}`}>
+                    <div className="text-left font-mono tabular-nums leading-tight space-y-0.5">
+                      <span
+                        className={`fei-validity-badge text-[11px] ${
+                          row.status === 'VALID'
+                            ? 'fei-validity-badge-valid'
+                            : row.status === 'WARNING'
+                            ? 'fei-validity-badge-warn'
+                            : 'fei-validity-badge-invalid'
+                        }`}
+                      >
                         {row.validityScore}%
-                      </div>
+                      </span>
                       <div className="text-[10px] text-slate-500">
                         {row.passedRuleCount}/{row.totalRuleCount} قانون
                       </div>

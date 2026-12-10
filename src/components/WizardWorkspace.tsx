@@ -77,6 +77,10 @@ import {
   resolveScenarioOverlayFlags
 } from '../engine/draftStorage';
 import {
+  useOptionalAuditWorkspace,
+  useRegisterAppAuditBinding
+} from './AuditWorkspaceContext';
+import {
   Check,
   Compass,
   Anchor,
@@ -87,7 +91,8 @@ import {
   Columns2,
   SlidersHorizontal,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  ShieldCheck
 } from 'lucide-react';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
@@ -127,6 +132,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   savedDraftByAsset,
   onDraftChange
 }) => {
+  const appAudit = useOptionalAuditWorkspace();
   const initialDraft = savedDraftByAsset?.[asset.id] || null;
 
   // Full real multi-TF candles for current asset
@@ -2319,6 +2325,23 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const activeMobilePanelLabel =
     step === 1 ? (step1Phase === 'TIMEFRAMES' ? 'تایم‌فریم' : 'کف مطلق') : `گام ${step + 1}`;
 
+  useRegisterAppAuditBinding(true, {
+    bindingKey: `wizard::${asset.id}::step${step}::${activeScenarioForChart.id}`,
+    scenario: activeScenarioForChart,
+    candles: activeChartCandles,
+    parentRole: step === 3 && currentDrill ? currentDrill.role : 'ROOT',
+    parentWaveLabel: step === 3 && currentDrill ? currentDrill.waveLabel : '',
+    onApplyPattern: p => handlePatternChange(p),
+    onApplyVertices: verts => handleUpdateVertices(verts),
+    onValidationComplete: summary => handleValidateWizardScenario(activeScenarioForChart.id, summary),
+    onHighlightLeg: setHighlightedLegIndex,
+    onUnlock: () => handleToggleWizardLock(activeScenarioForChart.id)
+  });
+
+  const wizardHardFails = activeScenarioForChart.rulesResults.filter(
+    r => r.type === 'HARD' && !r.passed
+  ).length;
+
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 md:overflow-hidden">
       {/* Sleek 4-Milestone Sequential Journey Ribbon */}
@@ -2388,6 +2411,27 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             </>
           )}
           <div className="h-4 w-px bg-slate-800/90" />
+          {appAudit && step >= 2 && (
+            <button
+              type="button"
+              data-testid="wizard-open-app-audit-btn"
+              onClick={() => appAudit.toggleAudit()}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10.5px] font-sans font-bold transition-colors whitespace-nowrap ${
+                appAudit.isOpen
+                  ? 'bg-cyan-600 border-cyan-500 text-white'
+                  : wizardHardFails > 0
+                  ? 'bg-rose-600/20 hover:bg-rose-600/35 border-rose-500/45 text-rose-200'
+                  : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
+              }`}
+              title="باز کردن پنجره شناور و قابل داک ارزیابی و ممیزی در کل اپلیکیشن"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>ممیزی کل اپ</span>
+              {wizardHardFails > 0 && (
+                <span className="font-mono text-[10px] text-rose-300 tabular-nums">· {wizardHardFails}</span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             data-testid="wizard-toggle-chart-focus-btn"

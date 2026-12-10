@@ -33,8 +33,13 @@ import {
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
 import { TrendStrengthIndicator, TrendSignalLevel } from '../engine/trendStrengthIndicator';
 import { guardManualVertexEdit } from '../engine/waveToleranceLayer';
-import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
 import { PatternValidator } from './PatternValidator';
+import {
+  AuditWorkspaceWindow,
+  AuditWindowPrefs,
+  loadAuditWindowPrefs
+} from './AuditWorkspaceWindow';
+import { useOptionalAuditWorkspace } from './AuditWorkspaceContext';
 import { RuleViolationToast, ActiveViolationToast, ValidWaveSnapshot } from './RuleViolationToast';
 import {
   filterPatternsForRole
@@ -113,10 +118,10 @@ import {
   Maximize2,
   Minimize2,
   Globe,
-  RefreshCw,
   ChevronUp,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Clock
 } from 'lucide-react';
 
 export type ChartInteractionMode = 'EDIT' | 'ADD_VERTEX' | 'DRAW_SCRATCH' | 'PICK_BOTTOM';
@@ -245,6 +250,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const lastFocusedNonceRef = useRef<string>('');
   const [chartEngineMode, setChartEngineMode] = useState<'LIGHTWEIGHT_PRO' | 'TRADINGVIEW_LIVE'>('LIGHTWEIGHT_PRO');
   const [tvEngineAvailable, setTvEngineAvailable] = useState<boolean>(false);
+  const tvEngineAvailableRef = useRef<boolean>(false);
+  tvEngineAvailableRef.current = tvEngineAvailable;
   const [tvSyncTick, setTvSyncTick] = useState<number>(0);
   const [tvCrosshairInfo, setTvCrosshairInfo] = useState<{
     candleIndex: number | null;
@@ -262,6 +269,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const [customLabelInput, setCustomLabelInput] = useState<string>('');
   const [hoveredExtLayerId, setHoveredExtLayerId] = useState<string | null>(null);
   const [hoveredZoneId, setHoveredZoneId] = useState<string | null>(null);
+  const [hoveredFibTzId, setHoveredFibTzId] = useState<string | null>(null);
+  const [fibHorizonMaxIdx, setFibHorizonMaxIdx] = useState<number | null>(null);
   // Per-scenario isolated analytical overlay layers (ALL default OFF so the chart stays clean until requested)
   const [internalOverlaysByScenarioId, setInternalOverlaysByScenarioId] = useState<
     Record<string, ScenarioChartOverlayFlags>
@@ -334,11 +343,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     setChartTheme(next);
     saveChartTheme(next);
   }, []);
+  const appAudit = useOptionalAuditWorkspace();
   const [drillNotice, setDrillNotice] = useState<string | null>(null);
   const [diagnosticOpenById, setDiagnosticOpenById] = useState<Record<string, boolean>>({});
-  const [diagnosticSummaryById, setDiagnosticSummaryById] = useState<Record<string, ValidationSummary>>({});
   const [validatorOpenById, setValidatorOpenById] = useState<Record<string, boolean>>({});
   const [validatorHighlightLeg, setValidatorHighlightLeg] = useState<number | null>(null);
+  const [auditWindowPrefs, setAuditWindowPrefs] = useState<AuditWindowPrefs>(() =>
+    loadAuditWindowPrefs('fei_chart_audit_window_prefs_v1')
+  );
+  const chartBodyBoundsRef = useRef<HTMLDivElement | null>(null);
   const [violationToast, setViolationToast] = useState<ActiveViolationToast | null>(null);
   const [revertedToastMsg, setRevertedToastMsg] = useState<string | null>(null);
   const validSnapshotByKeyRef = useRef<Record<string, ValidWaveSnapshot>>({});
@@ -358,6 +371,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   useEffect(() => {
     setHoveredZoneId(null);
     setHoveredExtLayerId(null);
+    setHoveredFibTzId(null);
+    setFibHorizonMaxIdx(null);
     setSelectedVertexIndex(null);
   }, [activeScenario.id]);
 
@@ -371,6 +386,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const effectiveShowPRZ = !hideZoneControls && (controlledShowPRZ ?? activeOverlayFlags.prz);
   const effectiveShowTMV = !hideZoneControls && (controlledShowTMV ?? activeOverlayFlags.tmv);
   const effectiveShowFibLayers = !hideZoneControls && activeOverlayFlags.fibLayers;
+  const effectiveShowFibTimeZones = !hideZoneControls && Boolean(activeOverlayFlags.fibTimeZones);
   const effectiveShowTargets = !hideZoneControls && activeOverlayFlags.targets;
   const effectiveShowExpectedPath = !hideZoneControls && activeOverlayFlags.expectedPath;
   const effectiveShowPatternGuides = !hideZoneControls && activeOverlayFlags.patternGuides;
@@ -379,6 +395,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     effectiveShowPRZ ||
     effectiveShowTMV ||
     effectiveShowFibLayers ||
+    effectiveShowFibTimeZones ||
     effectiveShowTargets ||
     effectiveShowExpectedPath ||
     effectiveShowPatternGuides ||
@@ -415,7 +432,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       return;
     }
     if (onToggleScenarioOverlay) {
-      (['prz', 'tmv', 'fibLayers', 'targets', 'expectedPath', 'patternGuides', 'subwaves'] as const).forEach(k => {
+      (
+        [
+          'prz',
+          'tmv',
+          'fibLayers',
+          'fibTimeZones',
+          'targets',
+          'expectedPath',
+          'patternGuides',
+          'subwaves'
+        ] as const
+      ).forEach(k => {
         if (activeOverlayFlags[k]) onToggleScenarioOverlay(k, activeScenario.id);
       });
       return;
@@ -427,22 +455,29 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   };
 
   const diagnosticOpen = Boolean(diagnosticOpenById[activeScenario.id]);
-  const diagnosticSummary = diagnosticSummaryById[activeScenario.id] || null;
   const validatorOpen = Boolean(validatorOpenById[activeScenario.id]);
+  const isLocalAuditOpen = !appAudit && (diagnosticOpen || validatorOpen);
+  const isAuditWindowOpen = appAudit ? appAudit.isOpen : isLocalAuditOpen;
 
   const [dimensions, setDimensions] = useState({ width: 900, height: 600 });
+  const dimensionsRef = useRef(dimensions);
+  dimensionsRef.current = dimensions;
   const [vertexEditorPos, setVertexEditorPos] = useState<{
     left: number;
     top: number;
     maxWidth: number;
     maxHeight: number;
   } | null>(null);
+  const vertexEditorPosRef = useRef(vertexEditorPos);
+  vertexEditorPosRef.current = vertexEditorPos;
   const [noteEditorPos, setNoteEditorPos] = useState<{
     left: number;
     top: number;
     maxWidth: number;
     maxHeight: number;
   } | null>(null);
+  const noteEditorPosRef = useRef(noteEditorPos);
+  noteEditorPosRef.current = noteEditorPos;
 
   const syncDimensionsFromContainer = useCallback(
     (explicitWidth?: number, explicitHeight?: number) => {
@@ -454,9 +489,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       if (!Number.isFinite(rawW) || !Number.isFinite(rawH) || rawW <= 0 || rawH <= 0) return;
       const nextW = Math.max(120, Math.round(rawW));
       const nextH = Math.max(120, Math.round(rawH));
-      setDimensions(prev =>
-        prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }
-      );
+      if (dimensionsRef.current.width === nextW && dimensionsRef.current.height === nextH) {
+        return;
+      }
+      dimensionsRef.current = { width: nextW, height: nextH };
+      setDimensions({ width: nextW, height: nextH });
       setTvSyncTick(t => t + 1);
     },
     []
@@ -506,6 +543,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     setHoveredLeg(null);
     setHoveredExtLayerId(null);
     setHoveredZoneId(null);
+    setHoveredFibTzId(null);
+    setFibHorizonMaxIdx(null);
     setDrillNotice(null);
     setTmvCustomRatio(null);
     dragMovedRef.current = false;
@@ -525,10 +564,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     viewportTweenRef.current?.kill();
     lastFocusedNonceRef.current = '';
     setDiagnosticOpenById({});
-    setDiagnosticSummaryById({});
     setValidatorOpenById({});
     setValidatorHighlightLeg(null);
     setViewRange(null);
+    setFibHorizonMaxIdx(null);
     setPendingDrawPoints([]);
     setEditingNoteDraft(null);
     setSelectedDrawingId(null);
@@ -617,29 +656,6 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     onUpdateVertices
   ]);
 
-  // Keep active scenario's open diagnostic summary live whenever vertices or pattern change
-  useEffect(() => {
-    if (!diagnosticOpen) return;
-    const liveSummary = RulesEngine.validateStructure(
-      activeScenario.patternType,
-      activeScenario.vertices,
-      activeScenario.direction,
-      parentRole,
-      parentWaveLabel,
-      candles
-    );
-    setDiagnosticSummaryById(prev => ({ ...prev, [activeScenario.id]: liveSummary }));
-  }, [
-    diagnosticOpen,
-    activeScenario.id,
-    activeScenario.patternType,
-    activeScenario.vertices,
-    activeScenario.direction,
-    parentRole,
-    parentWaveLabel,
-    candles
-  ]);
-
   // Real-time Elliott Core Rule Violation Toast & Last-Valid Snapshot Tracker
   const scenarioToastKey = `${timeframe}::${parentWaveLabel || 'ROOT'}::${activeScenario.id}`;
 
@@ -716,11 +732,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
     // Geometry unchanged (e.g. only draggingVertexIndex changed on mouseup): update drag state on toast
     if (prev.geomSig === curGeomSig) {
-      setViolationToast(curr =>
-        curr && curr.scenarioId === activeScenario.id
-          ? { ...curr, isDragging: draggingVertexIndex !== null }
-          : curr
-      );
+      setViolationToast(curr => {
+        if (!curr || curr.scenarioId !== activeScenario.id) return curr;
+        const nextDragging = draggingVertexIndex !== null;
+        return curr.isDragging === nextDragging ? curr : { ...curr, isDragging: nextDragging };
+      });
       return;
     }
 
@@ -873,9 +889,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       parentWaveLabel,
       latestCandles
     );
-    setDiagnosticSummaryById(prev => ({ ...prev, [latestSc.id]: summary }));
-    setValidatorOpenById(prev => ({ ...prev, [latestSc.id]: false }));
-    setDiagnosticOpenById(prev => ({ ...prev, [latestSc.id]: true }));
+    if (appAudit) {
+      appAudit.openAudit('ACTION_CENTER');
+    } else {
+      setValidatorOpenById(prev => ({ ...prev, [latestSc.id]: true }));
+      setDiagnosticOpenById(prev => ({ ...prev, [latestSc.id]: false }));
+      setAuditWindowPrefs(prev =>
+        prev.mode === 'MINIMIZED' ? { ...prev, mode: prev.lastNonMinMode } : prev
+      );
+    }
     onValidateActiveScenario?.(latestSc.id, summary);
   };
 
@@ -988,6 +1010,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     return TargetProjectionEngine.projectScenario(activeScenario, candles, parentRole, parentWaveLabel);
   }, [hideZoneControls, activeScenario, candles, parentRole, parentWaveLabel]);
 
+  const fibTimeZoneReport = useMemo(() => {
+    if (!effectiveShowFibTimeZones || hideZoneControls || activeScenario.vertices.length < 2) {
+      return null;
+    }
+    return TargetProjectionEngine.computeFibonacciTimeZones(
+      activeScenario,
+      candles,
+      parentRole,
+      parentWaveLabel
+    );
+  }, [effectiveShowFibTimeZones, hideZoneControls, activeScenario, candles, parentRole, parentWaveLabel]);
+
   // Independent per-scenario analytical layers for non-active scenarios
   const secondaryScenarioOverlays = useMemo(() => {
     if (hideZoneControls || candles.length === 0 || allScenarios.length === 0) return [];
@@ -1038,6 +1072,22 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     return Math.max(visStart + 1, Math.min(maxPlotIndex, viewRange.end));
   }, [viewRange, candles.length, maxPlotIndex, visStart]);
   const visSpan = Math.max(1, visEnd - visStart);
+
+  const futureHorizonBars = useMemo(() => {
+    if (!effectiveShowFibTimeZones || !fibTimeZoneReport || candles.length < 2) return 0;
+    const lastIdx = candles.length - 1;
+    if (fibHorizonMaxIdx !== null && fibHorizonMaxIdx > lastIdx) {
+      return Math.min(260, fibHorizonMaxIdx - visEnd + 5);
+    }
+    if (viewRange) return 0;
+    const targetZone =
+      fibTimeZoneReport.zones.find(z => z.isFuture && z.ratio >= 1.618) ||
+      fibTimeZoneReport.zones.find(z => z.isFuture);
+    if (!targetZone) return Math.max(8, Math.round(visSpan * 0.22));
+    return Math.max(10, Math.min(Math.round(visSpan * 0.45), targetZone.targetCandleIndex - lastIdx + 5));
+  }, [effectiveShowFibTimeZones, fibTimeZoneReport, candles.length, fibHorizonMaxIdx, viewRange, visEnd, visSpan]);
+
+  const svgTotalSpan = Math.max(1, visSpan + futureHorizonBars);
 
   const percentBaseline = useMemo(() => {
     const c = displayCandles[visStart] || displayCandles[0];
@@ -1192,9 +1242,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
   const xScale = useMemo(() => {
     return scaleLinear<number, number>()
-      .domain([visStart, visStart + Math.max(1, visSpan)])
+      .domain([visStart, visStart + svgTotalSpan])
       .range([padding.left, padding.left + usableWidth]);
-  }, [visStart, visSpan, padding.left, usableWidth]);
+  }, [visStart, svgTotalSpan, padding.left, usableWidth]);
 
   const yScale = useMemo(() => {
     const rangeBounds: [number, number] = invertScale ? [yPlotTop, yPlotBottom] : [yPlotBottom, yPlotTop];
@@ -1325,6 +1375,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     );
 
+    let disposed = false;
     viewportTweenRef.current?.kill();
 
     if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
@@ -1340,35 +1391,37 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           duration: 0.78,
           ease: 'power3.out',
           onUpdate: () => {
-            tvBridgeRef.current?.setVisibleLogicalRange(proxy.from, proxy.to);
+            if (disposed || !tvBridgeRef.current?.isReady()) return;
+            tvBridgeRef.current.setVisibleLogicalRange(proxy.from, proxy.to);
           }
         });
       }
-      return;
-    }
-
-    const svgStart = Math.max(0, Math.min(candles.length - 2, targetStart));
-    const svgEnd = Math.max(svgStart + 1, Math.min(candles.length - 1, targetEnd));
-    if (prefersReduced) {
-      setViewRange({ start: svgStart, end: svgEnd });
     } else {
-      const startCur = viewRange ? viewRange.start : 0;
-      const endCur = viewRange ? viewRange.end : Math.max(1, candles.length - 1);
-      const proxy = { start: startCur, end: endCur };
-      viewportTweenRef.current = gsap.to(proxy, {
-        start: svgStart,
-        end: svgEnd,
-        duration: 0.75,
-        ease: 'power3.out',
-        onUpdate: () => {
-          const s = Math.max(0, Math.min(candles.length - 2, Math.round(proxy.start)));
-          const e = Math.max(s + 1, Math.min(candles.length - 1, Math.round(proxy.end)));
-          setViewRange({ start: s, end: e });
-        }
-      });
+      const svgStart = Math.max(0, Math.min(candles.length - 2, targetStart));
+      const svgEnd = Math.max(svgStart + 1, Math.min(candles.length - 1, targetEnd));
+      if (prefersReduced) {
+        setViewRange({ start: svgStart, end: svgEnd });
+      } else {
+        const startCur = viewRange ? viewRange.start : 0;
+        const endCur = viewRange ? viewRange.end : Math.max(1, candles.length - 1);
+        const proxy = { start: startCur, end: endCur };
+        viewportTweenRef.current = gsap.to(proxy, {
+          start: svgStart,
+          end: svgEnd,
+          duration: 0.75,
+          ease: 'power3.out',
+          onUpdate: () => {
+            if (disposed) return;
+            const s = Math.max(0, Math.min(candles.length - 2, Math.round(proxy.start)));
+            const e = Math.max(s + 1, Math.min(candles.length - 1, Math.round(proxy.end)));
+            setViewRange({ start: s, end: e });
+          }
+        });
+      }
     }
 
     return () => {
+      disposed = true;
       viewportTweenRef.current?.kill();
     };
   }, [selectedTreeHighlight, candles, tvEngineAvailable, assetSymbol, timeframe]);
@@ -1383,6 +1436,53 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     );
     if (prefersReduced) return;
+
+    let disposed = false;
+
+    const parsePolylineSegments = (pointsAttr: string | null) => {
+      if (!pointsAttr) return { total: 0, segments: [] as Array<{ x1: number; y1: number; x2: number; y2: number; len: number; cumStart: number }> };
+      const coords = pointsAttr
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number)
+        .filter(n => Number.isFinite(n));
+      const pts: Array<{ x: number; y: number }> = [];
+      for (let i = 0; i + 1 < coords.length; i += 2) {
+        pts.push({ x: coords[i], y: coords[i + 1] });
+      }
+      const segments: Array<{ x1: number; y1: number; x2: number; y2: number; len: number; cumStart: number }> = [];
+      let total = 0;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const dx = pts[i + 1].x - pts[i].x;
+        const dy = pts[i + 1].y - pts[i].y;
+        const len = Math.hypot(dx, dy);
+        if (len > 0) {
+          segments.push({ x1: pts[i].x, y1: pts[i].y, x2: pts[i + 1].x, y2: pts[i + 1].y, len, cumStart: total });
+          total += len;
+        }
+      }
+      return { total, segments };
+    };
+
+    const samplePolylinePoint = (
+      segments: Array<{ x1: number; y1: number; x2: number; y2: number; len: number; cumStart: number }>,
+      total: number,
+      progress: number
+    ) => {
+      if (segments.length === 0 || total <= 0) return null;
+      const dist = Math.max(0, Math.min(total, progress * total));
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        if (dist <= seg.cumStart + seg.len || i === segments.length - 1) {
+          const localT = seg.len > 0 ? Math.max(0, Math.min(1, (dist - seg.cumStart) / seg.len)) : 0;
+          return {
+            x: seg.x1 + (seg.x2 - seg.x1) * localT,
+            y: seg.y1 + (seg.y2 - seg.y1) * localT
+          };
+        }
+      }
+      return null;
+    };
 
     const ctx = gsap.context(() => {
       const ambientCandles = container.querySelectorAll('.fractal-ambient-candle');
@@ -1418,8 +1518,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
       const strokeEl = pathTracerStrokeRef.current;
       const orbEl = pathTracerOrbRef.current;
-      if (strokeEl && typeof strokeEl.getTotalLength === 'function') {
-        const initLen = Math.max(1, strokeEl.getTotalLength() || 120);
+      if (strokeEl) {
+        const initialGeom = parsePolylineSegments(strokeEl.getAttribute('points'));
+        const initLen = Math.max(1, initialGeom.total || 120);
         strokeEl.style.strokeDasharray = `${initLen}`;
         gsap.fromTo(
           strokeEl,
@@ -1429,13 +1530,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             duration: 0.62,
             ease: 'power2.out',
             onUpdate: () => {
-              const liveLen = strokeEl.getTotalLength?.() || initLen;
+              if (disposed || !strokeEl.isConnected) return;
+              const liveGeom = parsePolylineSegments(strokeEl.getAttribute('points'));
+              const liveLen = Math.max(1, liveGeom.total || initLen);
               strokeEl.style.strokeDasharray = `${liveLen}`;
             }
           }
         );
 
-        if (orbEl && typeof strokeEl.getPointAtLength === 'function') {
+        if (orbEl) {
           const tracerRunner = { t: 0 };
           gsap.to(tracerRunner, {
             t: 1,
@@ -1443,16 +1546,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             repeat: -1,
             ease: 'power1.inOut',
             onUpdate: () => {
-              try {
-                const liveLen = strokeEl.getTotalLength();
-                if (liveLen > 0) {
-                  const pt = strokeEl.getPointAtLength(tracerRunner.t * liveLen);
-                  orbEl.setAttribute('cx', pt.x.toFixed(1));
-                  orbEl.setAttribute('cy', pt.y.toFixed(1));
-                  orbEl.setAttribute('opacity', '0.96');
-                }
-              } catch {
-                // ignore detached SVG frame
+              if (disposed || !strokeEl.isConnected || !orbEl.isConnected) return;
+              const liveGeom = parsePolylineSegments(strokeEl.getAttribute('points'));
+              const pt = samplePolylinePoint(liveGeom.segments, liveGeom.total, tracerRunner.t);
+              if (pt) {
+                orbEl.setAttribute('cx', pt.x.toFixed(1));
+                orbEl.setAttribute('cy', pt.y.toFixed(1));
+                orbEl.setAttribute('opacity', '0.96');
               }
             }
           });
@@ -1461,6 +1561,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     }, fractalHighlightGroupRef);
 
     return () => {
+      disposed = true;
       ctx.revert();
     };
   }, [
@@ -2132,6 +2233,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
   const handleFitContent = () => {
     setViewRange(null);
+    setFibHorizonMaxIdx(null);
     setPriceZoom(1);
     setAutoScale(true);
     if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
@@ -2140,6 +2242,51 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     }
     setTvSyncTick(t => t + 1);
   };
+
+  const focusFibTimeHorizon = useCallback(
+    (targetCandleIndex?: number) => {
+      if (!fibTimeZoneReport || candles.length < 3) return;
+      const defaultZone =
+        fibTimeZoneReport.zones[Math.min(3, fibTimeZoneReport.zones.length - 1)] ||
+        fibTimeZoneReport.zones[0];
+      const targetIdx = targetCandleIndex ?? defaultZone?.targetCandleIndex ?? candles.length - 1 + 18;
+      const anchorIdx = fibTimeZoneReport.anchorCandleIndex;
+      const minLeft = Math.max(0, Math.min(anchorIdx - Math.max(4, Math.round(fibTimeZoneReport.baseCycleBars * 0.5)), targetIdx - 42));
+      const maxRight = Math.max(candles.length - 1 + 6, targetIdx + 6);
+
+      if (tvEngineAvailable && tvBridgeRef.current?.isReady()) {
+        const bridge = tvBridgeRef.current;
+        const curr = bridge.getVisibleLogicalRange();
+        const prefersReduced =
+          typeof window !== 'undefined' &&
+          window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (prefersReduced || !curr) {
+          bridge.setVisibleLogicalRange(minLeft - 0.5, maxRight);
+        } else {
+          viewportTweenRef.current?.kill();
+          const proxy = { from: curr.from, to: curr.to };
+          viewportTweenRef.current = gsap.to(proxy, {
+            from: minLeft - 0.5,
+            to: maxRight,
+            duration: 0.65,
+            ease: 'power3.out',
+            onUpdate: () => {
+              if (!tvBridgeRef.current?.isReady()) return;
+              tvBridgeRef.current.setVisibleLogicalRange(proxy.from, proxy.to);
+            }
+          });
+        }
+      } else {
+        setFibHorizonMaxIdx(targetIdx);
+        setViewRange({
+          start: Math.max(0, Math.min(candles.length - 2, minLeft)),
+          end: Math.max(1, candles.length - 1)
+        });
+      }
+    },
+    [fibTimeZoneReport, candles.length, tvEngineAvailable]
+  );
 
   const handleToggleFullscreen = () => {
     const el = rootWrapperRef.current;
@@ -2886,95 +3033,168 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     []
   );
 
+  const getXRef = useRef(getX);
+  getXRef.current = getX;
+  const getYRef = useRef(getY);
+  getYRef.current = getY;
+  const selectedVertexRef = useRef(selectedVertex);
+  selectedVertexRef.current = selectedVertex;
+  const drawingsRef = useRef(drawings);
+  drawingsRef.current = drawings;
+  const editingNoteDraftRef = useRef(editingNoteDraft);
+  editingNoteDraftRef.current = editingNoteDraft;
+
+  const updateVertexPopoverPosition = useCallback(() => {
+    const v = selectedVertexRef.current;
+    if (!v) return;
+    const vx = getXRef.current(v.candleIndex);
+    const vy = getYRef.current(v.price);
+    const next = computeClampedPopoverPosition(vx, vy, vertexEditorRef.current);
+    if (!next) return;
+    setVertexEditorPos(prev =>
+      prev &&
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.maxWidth === next.maxWidth &&
+      prev.maxHeight === next.maxHeight
+        ? prev
+        : next
+    );
+  }, [computeClampedPopoverPosition]);
+
+  const updateNotePopoverPosition = useCallback(() => {
+    const draft = editingNoteDraftRef.current;
+    if (!draft) return;
+    const targetDrawing = drawingsRef.current.find(d => d.id === draft.id);
+    const anchorPt = targetDrawing?.points[0];
+    const ax = anchorPt ? getXRef.current(anchorPt.candleIndex) : dimensionsRef.current.width * 0.5;
+    const ay = anchorPt ? getYRef.current(anchorPt.price) : dimensionsRef.current.height * 0.35;
+    const next = computeClampedPopoverPosition(ax, ay, noteEditorRef.current);
+    if (!next) return;
+    setNoteEditorPos(prev =>
+      prev &&
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.maxWidth === next.maxWidth &&
+      prev.maxHeight === next.maxHeight
+        ? prev
+        : next
+    );
+  }, [computeClampedPopoverPosition]);
+
   useLayoutEffect(() => {
     if (!selectedVertex || selectedVertexIndex === null) {
-      setVertexEditorPos(null);
+      if (vertexEditorPosRef.current !== null) {
+        vertexEditorPosRef.current = null;
+        setVertexEditorPos(null);
+      }
       return;
     }
-    const updatePos = () => {
-      const vx = getX(selectedVertex.candleIndex);
-      const vy = getY(selectedVertex.price);
-      const next = computeClampedPopoverPosition(vx, vy, vertexEditorRef.current);
-      if (next) {
-        setVertexEditorPos(prev =>
-          prev &&
-          prev.left === next.left &&
-          prev.top === next.top &&
-          prev.maxWidth === next.maxWidth &&
-          prev.maxHeight === next.maxHeight
-            ? prev
-            : next
-        );
-      }
+    updateVertexPopoverPosition();
+    let rafId = 0;
+    const scheduleUpdate = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        updateVertexPopoverPosition();
+      });
     };
-    updatePos();
-    const ro = new ResizeObserver(updatePos);
+    const ro = new ResizeObserver(scheduleUpdate);
     if (containerRef.current) ro.observe(containerRef.current);
     if (vertexEditorRef.current) ro.observe(vertexEditorRef.current);
-    window.addEventListener('resize', updatePos);
-    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('scroll', scheduleUpdate, true);
     return () => {
+      cancelAnimationFrame(rafId);
       ro.disconnect();
-      window.removeEventListener('resize', updatePos);
-      window.removeEventListener('scroll', updatePos, true);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('scroll', scheduleUpdate, true);
     };
   }, [
-    selectedVertex,
+    Boolean(selectedVertex),
+    selectedVertexIndex,
+    activeScenario.id,
+    activeScenario.isLocked,
+    updateVertexPopoverPosition
+  ]);
+
+  // Re-anchor open vertex popover smoothly on chart pan/zoom/drag without re-mounting observers in layout phase
+  useEffect(() => {
+    if (!selectedVertex || selectedVertexIndex === null) return;
+    const rafId = requestAnimationFrame(() => {
+      updateVertexPopoverPosition();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    selectedVertex?.candleIndex,
+    selectedVertex?.price,
     selectedVertexIndex,
     dimensions.width,
     dimensions.height,
-    activeScenario.id,
-    activeScenario.isLocked,
     tvSyncTick,
-    getX,
-    getY,
-    computeClampedPopoverPosition
+    updateVertexPopoverPosition
   ]);
 
   useLayoutEffect(() => {
     if (!editingNoteDraft) {
-      setNoteEditorPos(null);
+      if (noteEditorPosRef.current !== null) {
+        noteEditorPosRef.current = null;
+        setNoteEditorPos(null);
+      }
       return;
     }
-    const updatePos = () => {
-      const targetDrawing = drawings.find(d => d.id === editingNoteDraft.id);
-      const anchorPt = targetDrawing?.points[0];
-      const ax = anchorPt ? getX(anchorPt.candleIndex) : dimensions.width * 0.5;
-      const ay = anchorPt ? getY(anchorPt.price) : dimensions.height * 0.35;
-      const next = computeClampedPopoverPosition(ax, ay, noteEditorRef.current);
-      if (next) {
-        setNoteEditorPos(prev =>
-          prev &&
-          prev.left === next.left &&
-          prev.top === next.top &&
-          prev.maxWidth === next.maxWidth &&
-          prev.maxHeight === next.maxHeight
-            ? prev
-            : next
-        );
-      }
+    updateNotePopoverPosition();
+    let rafId = 0;
+    const scheduleUpdate = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        updateNotePopoverPosition();
+      });
     };
-    updatePos();
-    const ro = new ResizeObserver(updatePos);
+    const ro = new ResizeObserver(scheduleUpdate);
     if (containerRef.current) ro.observe(containerRef.current);
     if (noteEditorRef.current) ro.observe(noteEditorRef.current);
-    window.addEventListener('resize', updatePos);
-    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('scroll', scheduleUpdate, true);
     return () => {
+      cancelAnimationFrame(rafId);
       ro.disconnect();
-      window.removeEventListener('resize', updatePos);
-      window.removeEventListener('scroll', updatePos, true);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('scroll', scheduleUpdate, true);
     };
+  }, [editingNoteDraft?.id, updateNotePopoverPosition]);
+
+  useEffect(() => {
+    if (!editingNoteDraft) return;
+    const rafId = requestAnimationFrame(() => {
+      updateNotePopoverPosition();
+    });
+    return () => cancelAnimationFrame(rafId);
   }, [
-    editingNoteDraft,
+    editingNoteDraft?.id,
     drawings,
     dimensions.width,
     dimensions.height,
     tvSyncTick,
-    getX,
-    getY,
-    computeClampedPopoverPosition
+    updateNotePopoverPosition
   ]);
+
+  const handleTvViewportChange = useCallback(() => {
+    setTvSyncTick(t => t + 1);
+  }, []);
+
+  const handleTvEngineAvailabilityChange = useCallback((available: boolean) => {
+    if (tvEngineAvailableRef.current === available) return;
+    tvEngineAvailableRef.current = available;
+    setTvEngineAvailable(available);
+    setTvSyncTick(t => t + 1);
+  }, []);
+
+  const handleTvCrosshairChange = useCallback(
+    (info: { candleIndex: number | null; price: number | null; x: number | null; y: number | null }) => {
+      setTvCrosshairInfo(info);
+    },
+    []
+  );
 
   return (
     <div
@@ -3155,6 +3375,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    if (appAudit) {
+                      if (appAudit.isOpen && appAudit.prefs.mode !== 'MINIMIZED') {
+                        appAudit.closeAudit();
+                      } else {
+                        evaluateCurrentCount();
+                      }
+                      return;
+                    }
                     if (diagnosticOpen || validatorOpen) {
                       setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
                       setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
@@ -3165,7 +3393,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   }}
                   title="ارزیابی قوانین، تشخیص خودکار اصلاح و ممیزی ۴مرحله‌ای ساختار"
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
-                    diagnosticOpen || validatorOpen
+                    isAuditWindowOpen
                       ? 'bg-cyan-600 text-white border-cyan-500'
                       : activeHardFailsCount > 0
                       ? 'bg-rose-600/20 hover:bg-rose-600/35 border-rose-500/50 text-rose-200'
@@ -3267,6 +3495,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             effectiveShowPRZ={effectiveShowPRZ}
             effectiveShowTMV={effectiveShowTMV}
             effectiveShowFibLayers={effectiveShowFibLayers}
+            effectiveShowFibTimeZones={effectiveShowFibTimeZones}
             effectiveShowTargets={effectiveShowTargets}
             effectiveShowExpectedPath={effectiveShowExpectedPath}
             effectiveShowPatternGuides={effectiveShowPatternGuides}
@@ -3404,7 +3633,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       {/* Docked Guided Draw / Add / Reposition / Pattern Tool HUD (never blocks candles on chart!) */}
       <CustomScenarioDrawHud
         mode={
-          diagnosticOpen || validatorOpen
+          isLocalAuditOpen
             ? 'NONE'
             : repositionVertexIndex !== null
             ? 'REPOSITION_VERTEX'
@@ -3518,9 +3747,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           />
         </div>
       ) : (
-      <div className="flex-1 flex min-h-0 relative overflow-hidden">
-        {/* Left-Edge Categorized TradingView Drawing & Patterns Dock */}
-        <ChartDrawingDock
+      <div
+        ref={chartBodyBoundsRef}
+        className={`flex-1 flex min-h-0 relative overflow-hidden ${
+          isLocalAuditOpen &&
+          (auditWindowPrefs.mode === 'DOCK_BOTTOM' || auditWindowPrefs.mode === 'DOCK_TOP')
+            ? 'flex-col'
+            : 'flex-row'
+        }`}
+      >
+        <div className="order-2 flex-1 flex min-w-0 min-h-0 relative overflow-hidden">
+          {/* Left-Edge Categorized TradingView Drawing & Patterns Dock */}
+          <ChartDrawingDock
           drawingTool={drawingTool}
           onSelectDrawingTool={tool => {
             setDrawingTool(tool);
@@ -3700,12 +3938,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 draggingBottom ||
                 draggingTmvEdge
               }
-              onViewportChange={() => setTvSyncTick(t => t + 1)}
-              onEngineAvailabilityChange={available => {
-                setTvEngineAvailable(available);
-                setTvSyncTick(t => t + 1);
-              }}
-              onCrosshairChange={info => setTvCrosshairInfo(info)}
+              onViewportChange={handleTvViewportChange}
+              onEngineAvailabilityChange={handleTvEngineAvailabilityChange}
+              onCrosshairChange={handleTvCrosshairChange}
             />
           </div>
           <svg
@@ -3809,6 +4044,16 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.03" />
               <stop offset="50%" stopColor="#22d3ee" stopOpacity="0.16" />
               <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.03" />
+            </linearGradient>
+            <linearGradient id="fibTzGoldenGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.04" />
+              <stop offset="50%" stopColor="#2dd4bf" stopOpacity="0.20" />
+              <stop offset="100%" stopColor="#fbbf24" stopOpacity="0.05" />
+            </linearGradient>
+            <linearGradient id="fibTzCyanGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.03" />
+              <stop offset="50%" stopColor="#22d3ee" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.04" />
             </linearGradient>
           </defs>
 
@@ -3937,7 +4182,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     const i = visStart + offset;
                     const x = getX(i);
                     const isUp = candle.close >= candle.open;
-                    const barWidth = Math.max(2, ((width - padding.left - padding.right) / Math.max(1, visSpan)) * 0.62);
+                    const barWidth = Math.max(2, ((width - padding.left - padding.right) / Math.max(1, svgTotalSpan)) * 0.62);
                     const vHeight = (candle.volume / maxVolume) * (volumeHeight - 8);
                     const y = height - padding.bottom - rsiHeight - vHeight;
                     return (
@@ -4006,8 +4251,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     const candleOpacity = chartTheme.priceAction.candleOpacity;
                     const bodyTop = Math.min(openY, closeY);
                     const bodyHeight = Math.max(1.5, Math.abs(openY - closeY));
-                    const barWidth = Math.max(2.5, ((width - padding.left - padding.right) / Math.max(1, visSpan)) * 0.62);
-                    const slotWidth = Math.max(6, (width - padding.left - padding.right) / Math.max(1, visSpan));
+                    const barWidth = Math.max(2.5, ((width - padding.left - padding.right) / Math.max(1, svgTotalSpan)) * 0.62);
+                    const slotWidth = Math.max(6, (width - padding.left - padding.right) / Math.max(1, svgTotalSpan));
                     const isStartCandle = Boolean(absoluteBottom && absoluteBottom.candleIndex === i);
                     const hollowFill = chartStyle === 'HOLLOW' && isUp ? chartTheme.priceAction.backgroundColor : bodyColor;
 
@@ -5503,6 +5748,269 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 strokeWidth="1"
                 pointerEvents="none"
               />
+            );
+          })()}
+
+          {/* Fibonacci Time Zone Cyclical Turning-Point Overlay for Future Wave Legs */}
+          {effectiveShowFibTimeZones && fibTimeZoneReport && (() => {
+            const plotTop = padding.top;
+            const plotBottom = height - bottomReserved;
+            const plotH = Math.max(24, plotBottom - plotTop);
+            const endX = width - padding.right;
+            const anchorX = getX(fibTimeZoneReport.anchorCandleIndex);
+            const lastBarX = getX(Math.max(0, candles.length - 1));
+            const futureRegionW = endX - lastBarX;
+            const baseColW = Math.max(5, Math.min(18, usableWidth / Math.max(12, svgTotalSpan)));
+
+            return (
+              <g data-testid="chart-fib-timezone-overlay" clipPath="url(#chartPlotClip)">
+                {/* Future Time Horizon Backdrop Right of Latest Candle */}
+                {futureRegionW > 8 && lastBarX < endX && (
+                  <g pointerEvents="none">
+                    <rect
+                      x={Math.max(padding.left, lastBarX)}
+                      y={plotTop}
+                      width={Math.max(4, endX - Math.max(padding.left, lastBarX))}
+                      height={plotH}
+                      fill="#0f172a"
+                      fillOpacity="0.36"
+                    />
+                    <line
+                      x1={lastBarX}
+                      y1={plotTop}
+                      x2={lastBarX}
+                      y2={plotBottom}
+                      stroke="#38bdf8"
+                      strokeOpacity="0.45"
+                      strokeWidth="1"
+                      strokeDasharray="2 3"
+                    />
+                    {!isCompactChart && futureRegionW > 72 && (
+                      <text
+                        x={Math.min(endX - 8, lastBarX + 8)}
+                        y={plotTop + 14}
+                        fill="#7dd3fc"
+                        fillOpacity="0.65"
+                        fontSize="8.5"
+                        fontWeight="700"
+                      >
+                        افق چرخش‌های زمانی آتی →
+                      </text>
+                    )}
+                  </g>
+                )}
+
+                {/* Pivot Anchor Baseline */}
+                {anchorX >= padding.left - 4 && anchorX <= endX + 4 && (
+                  <g pointerEvents="none">
+                    <line
+                      x1={anchorX}
+                      y1={plotTop + 16}
+                      x2={anchorX}
+                      y2={plotBottom - 8}
+                      stroke="#94a3b8"
+                      strokeOpacity="0.52"
+                      strokeWidth="1.15"
+                      strokeDasharray="2 3"
+                    />
+                    <rect
+                      x={Math.max(padding.left + 2, Math.min(endX - 66, anchorX - 31))}
+                      y={plotTop + 4}
+                      width="62"
+                      height="16"
+                      rx="4"
+                      fill="#091020"
+                      stroke="#64748b"
+                      strokeWidth="0.9"
+                    />
+                    <text
+                      x={Math.max(padding.left + 33, Math.min(endX - 35, anchorX))}
+                      y={plotTop + 15}
+                      textAnchor="middle"
+                      fill="#cbd5e1"
+                      fontSize="8.5"
+                      fontWeight="700"
+                      fontFamily="JetBrains Mono, monospace"
+                    >
+                      مبنا {fibTimeZoneReport.anchorVertexLabel}
+                    </text>
+                  </g>
+                )}
+
+                {/* Individual Fibonacci Time Zone Turning Corridors */}
+                {fibTimeZoneReport.zones.map((zone, zIdx) => {
+                  const zx = getX(zone.targetCandleIndex);
+                  if (zx < padding.left - 8 || zx > endX + 8) return null;
+                  const isHovered = hoveredFibTzId === zone.id;
+                  const isGolden = zone.zoneKind === 'GOLDEN_CYCLE';
+                  const isSeq = zone.zoneKind === 'FIB_SEQUENCE';
+                  const accent = isGolden ? '#fbbf24' : isSeq ? '#22d3ee' : '#2dd4bf';
+                  const gradFill = isGolden ? 'url(#fibTzGoldenGrad)' : 'url(#fibTzCyanGrad)';
+                  const halfW = baseColW * (zone.isGoldenConfluence ? 1.25 : 0.85);
+                  const tierY = plotTop + 24 + (zIdx % 2) * 18;
+                  const badgeW = isCompactChart ? 40 : 54;
+                  const badgeX = Math.max(padding.left + 2, Math.min(endX - badgeW - 2, zx - badgeW / 2));
+                  const legBadgeW = Math.min(112, Math.max(66, zone.waveLegLabelFa.length * 5.2 + 16));
+                  const legBadgeX = Math.max(padding.left + 2, Math.min(endX - legBadgeW - 2, zx - legBadgeW / 2));
+                  const legBadgeY = plotBottom - 22 - (zIdx % 2) * 17;
+
+                  return (
+                    <g
+                      key={zone.id}
+                      onMouseEnter={() => setHoveredFibTzId(zone.id)}
+                      onMouseLeave={() => setHoveredFibTzId(prev => (prev === zone.id ? null : prev))}
+                      style={{ pointerEvents: 'auto' }}
+                      className="cursor-pointer"
+                      opacity={hoveredFibTzId && !isHovered ? 0.45 : 1}
+                    >
+                      {/* Vertical Harmonic Turning Corridor */}
+                      <rect
+                        x={zx - halfW}
+                        y={plotTop}
+                        width={halfW * 2}
+                        height={plotH}
+                        fill={gradFill}
+                        opacity={isHovered ? 1 : 0.72}
+                      />
+                      <line
+                        x1={zx}
+                        y1={tierY + 14}
+                        x2={zx}
+                        y2={legBadgeY}
+                        stroke={accent}
+                        strokeWidth={isHovered ? '1.9' : zone.isGoldenConfluence ? '1.45' : '1.05'}
+                        strokeDasharray={zone.isGoldenConfluence ? '6 3' : '3 4'}
+                        strokeOpacity={isHovered ? 0.98 : 0.78}
+                      />
+
+                      {/* Ratio Pill at Top */}
+                      <rect
+                        x={badgeX}
+                        y={tierY}
+                        width={badgeW}
+                        height="16"
+                        rx="4"
+                        fill={isGolden ? '#451a03' : '#082f49'}
+                        fillOpacity="0.94"
+                        stroke={accent}
+                        strokeWidth={isHovered ? '1.3' : '0.9'}
+                      />
+                      <text
+                        x={badgeX + badgeW / 2}
+                        y={tierY + 11}
+                        textAnchor="middle"
+                        fill={isGolden ? '#fde68a' : '#a5f3fc'}
+                        fontSize={isCompactChart ? '8' : '9'}
+                        fontWeight="800"
+                        fontFamily="JetBrains Mono, monospace"
+                      >
+                        {zone.ratioLabel}
+                      </text>
+
+                      {/* Target Future Wave Leg Label at Bottom */}
+                      {!isCompactChart && (
+                        <g pointerEvents="none">
+                          <rect
+                            x={legBadgeX}
+                            y={legBadgeY}
+                            width={legBadgeW}
+                            height="16"
+                            rx="4"
+                            fill="#091020"
+                            fillOpacity="0.92"
+                            stroke={accent}
+                            strokeOpacity="0.65"
+                            strokeWidth="0.85"
+                          />
+                          <text
+                            x={legBadgeX + legBadgeW / 2}
+                            y={legBadgeY + 11}
+                            textAnchor="middle"
+                            fill="#e2e8f0"
+                            fontSize="8.2"
+                            fontWeight="700"
+                          >
+                            {zone.waveLegLabelFa}
+                          </text>
+                        </g>
+                      )}
+
+                      {/* Turning-Point Diamond Anchor */}
+                      <polygon
+                        points={`${zx},${plotTop + plotH * 0.5 - 4.5} ${zx + 4.5},${plotTop + plotH * 0.5} ${zx},${plotTop + plotH * 0.5 + 4.5} ${zx - 4.5},${plotTop + plotH * 0.5}`}
+                        fill={accent}
+                        stroke="#020617"
+                        strokeWidth="1"
+                      />
+
+                      {/* Interactive Hover Tooltip */}
+                      {isHovered && (() => {
+                        const tipW = Math.min(238, Math.max(150, usableWidth - 16));
+                        const tipH = 54;
+                        const tipX = Math.max(padding.left + 8, Math.min(endX - tipW - 8, zx - tipW / 2));
+                        const tipY = Math.max(plotTop + 46, Math.min(plotBottom - tipH - 28, plotTop + plotH * 0.25));
+                        const deltaText =
+                          zone.barsFromLastCandle >= 0
+                            ? `+${zone.barsFromLastCandle} کندل آتی`
+                            : `${Math.abs(zone.barsFromLastCandle)} کندل قبل`;
+                        return (
+                          <g pointerEvents="none">
+                            <rect
+                              x={tipX}
+                              y={tipY}
+                              width={tipW}
+                              height={tipH}
+                              rx="7"
+                              fill="#060c1a"
+                              fillOpacity="0.96"
+                              stroke={accent}
+                              strokeWidth="1.2"
+                            />
+                            <text
+                              x={tipX + tipW - 10}
+                              y={tipY + 16}
+                              textAnchor="end"
+                              fill={accent}
+                              fontSize="9.5"
+                              fontWeight="800"
+                            >
+                              {zone.waveLegLabelFa} · {zone.ratioLabel}
+                            </text>
+                            <text
+                              x={tipX + 10}
+                              y={tipY + 16}
+                              fill="#cbd5e1"
+                              fontSize="8.8"
+                              fontFamily="JetBrains Mono, monospace"
+                            >
+                              {zone.confidence}%
+                            </text>
+                            <text
+                              x={tipX + tipW - 10}
+                              y={tipY + 32}
+                              textAnchor="end"
+                              fill="#e2e8f0"
+                              fontSize="8.5"
+                              fontFamily="JetBrains Mono, monospace"
+                            >
+                              {deltaText} · {zone.estimatedDateLabelFa}
+                            </text>
+                            <text
+                              x={tipX + tipW - 10}
+                              y={tipY + 46}
+                              textAnchor="end"
+                              fill="#94a3b8"
+                              fontSize="8"
+                            >
+                              {zone.isCycleSequenceConfluence ? 'هم‌گرایی سری فیبو' : zone.isGoldenConfluence ? 'نسبت طلایی سیکل' : 'تراز هارمونیک'}
+                            </text>
+                          </g>
+                        );
+                      })()}
+                    </g>
+                  );
+                })}
+              </g>
             );
           })()}
 
@@ -7734,162 +8242,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
-        {/* Unified Evaluation & 4-Stage Audit Window (Single-Elevation, Zero Double Header) */}
-        {(diagnosticOpen || validatorOpen) && (
-          <div
-            onClick={e => e.stopPropagation()}
-            className="fixed inset-x-0 bottom-0 top-10 sm:top-3 sm:left-3 sm:bottom-3 md:bottom-12 sm:right-auto sm:inset-auto sm:absolute z-50 sm:z-30 sm:w-[min(490px,calc(100%-1.5rem))] sm:max-w-[calc(100%-1rem)] sm:max-h-[calc(100%-1rem)] flex flex-col justify-end sm:justify-start pointer-events-auto"
-          >
-            <div className="flex flex-col min-h-0 max-h-full rounded-t-2xl sm:rounded-xl overflow-hidden bg-[#080d1a] border border-slate-700/80 shadow-2xl fei-sheet-up sm:animate-none pb-safe sm:pb-0">
-              {/* Mobile Drag Handle */}
-              <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2 shrink-0" />
-
-              {/* Single Unified Header: Scenario Telemetry + Revalidate + Close + Mode Switcher */}
-              <div className="bg-[#070b16] border-b border-slate-800/90 px-3 pt-2.5 pb-2 space-y-2 shrink-0">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: activeScenario.color }}
-                    />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-slate-100 truncate">
-                          {activeScenario.name}
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono tabular-nums font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                            activeHardFailsCount > 0
-                              ? 'bg-rose-500/15 text-rose-300'
-                              : 'bg-emerald-500/15 text-emerald-300'
-                          }`}
-                        >
-                          {activeScenario.validityScore}%
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 truncate">
-                        {PATTERN_LABELS_FA[activeScenario.patternType] || activeScenario.patternType}
-                        {activeHardFailsCount > 0 ? ` · ${activeHardFailsCount} خطای بنیادین` : ' · هم‌تراز قوانین'}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const latestSc = latestScenarioForEvalRef.current;
-                        const latestCandles = latestCandlesForEvalRef.current;
-                        const summary = RulesEngine.validateStructure(
-                          latestSc.patternType,
-                          latestSc.vertices,
-                          latestSc.direction,
-                          parentRole,
-                          parentWaveLabel,
-                          latestCandles
-                        );
-                        setDiagnosticSummaryById(prev => ({ ...prev, [latestSc.id]: summary }));
-                        onValidateActiveScenario?.(latestSc.id, summary);
-                        if (!validatorOpen) {
-                          setDiagnosticOpenById(prev => ({ ...prev, [latestSc.id]: true }));
-                        }
-                      }}
-                      title="ارزیابی مجدد قوانین و امتیاز سناریو"
-                      className="min-h-[32px] sm:min-h-[28px] px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-cyan-300 flex items-center gap-1 text-[10.5px] font-medium transition-colors"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      <span className="hidden sm:inline">بررسی مجدد</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setValidatorHighlightLeg(null);
-                        setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                        setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                      }}
-                      title="بستن پنجره ارزیابی (Esc)"
-                      aria-label="بستن پنجره ارزیابی"
-                      className="min-h-[32px] min-w-[32px] sm:min-h-[28px] sm:min-w-[28px] flex items-center justify-center rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Primary Mode Switcher */}
-                <div className="grid grid-cols-2 gap-1 bg-slate-950/90 border border-slate-800/90 rounded-lg p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => evaluateCurrentCount()}
-                    className={`min-h-[34px] sm:min-h-[28px] py-1 px-2.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
-                      !validatorOpen
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    تشخیص و اصلاح سریع
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                      setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: true }));
-                    }}
-                    className={`min-h-[34px] sm:min-h-[28px] py-1 px-2.5 rounded-md font-semibold transition-colors whitespace-nowrap ${
-                      validatorOpen
-                        ? 'bg-cyan-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    ممیزی ۴ مرحله‌ای الگو
-                  </button>
-                </div>
-              </div>
-
-              {/* Scrollable Embedded Content */}
-              <div className="flex-1 overflow-y-auto overscroll-contain">
-                {validatorOpen ? (
-                  <PatternValidator
-                    scenario={activeScenario}
-                    candles={candles}
-                    parentRole={parentRole}
-                    parentWaveLabel={parentWaveLabel}
-                    onApplyPattern={onPatternChange}
-                    onApplyVertices={onUpdateVertices}
-                    onValidationComplete={summary => onValidateActiveScenario?.(activeScenario.id, summary)}
-                    onHighlightLeg={setValidatorHighlightLeg}
-                    onUnlock={onToggleLock}
-                    onClose={() => {
-                      setValidatorHighlightLeg(null);
-                      setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                    }}
-                    variant="panel"
-                    embedded
-                  />
-                ) : (diagnosticSummary || liveValidationForHud) ? (
-                  <RuleDiagnosticsPanel
-                    scenario={activeScenario}
-                    summary={diagnosticSummary || liveValidationForHud}
-                    candles={candles}
-                    parentRole={parentRole}
-                    parentWaveLabel={parentWaveLabel}
-                    onApplyPattern={onPatternChange}
-                    onApplyVertices={onUpdateVertices}
-                    onRevalidate={evaluateCurrentCount}
-                    onUnlock={onToggleLock}
-                    onHighlightLeg={setValidatorHighlightLeg}
-                    onClose={() => {
-                      setValidatorHighlightLeg(null);
-                      setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                    }}
-                    variant="inline"
-                    embedded
-                  />
-                ) : null}
-              </div>
-            </div>
-          </div>
-        )}
+        {/* (Unified Audit Workspace is rendered as a sibling of the chart canvas for split docking & floating drag) */}
 
         {/* Active Mode Instruction Strip (Dismissible; automatically hidden if Toast, HUD, or Audit Drawer is visible) */}
         {(() => {
@@ -7898,8 +8251,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             interactionMode === 'DRAW_SCRATCH' ||
             interactionMode === 'ADD_VERTEX' ||
             isPatternDrawingTool(drawingTool) ||
-            diagnosticOpen ||
-            validatorOpen ||
+            isLocalAuditOpen ||
             Boolean(violationToast || revertedToastMsg);
           const isActiveEditAction =
             !isHudHandling &&
@@ -8015,6 +8367,80 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           </div>
         )}
 
+        {/* Fibonacci Time Zone Cyclical Horizon Strip */}
+        {!hideZoneControls && effectiveShowFibTimeZones && fibTimeZoneReport && (
+          <div
+            data-testid="fib-timezone-horizon-hud"
+            onClick={e => e.stopPropagation()}
+            className="hidden sm:flex flex-col gap-1.5 absolute top-2.5 right-3 z-20 max-w-[min(470px,calc(100%-5.5rem))] bg-[#081021]/92 backdrop-blur-md border border-teal-500/35 rounded-xl px-2.5 py-2 shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-2 text-[10.5px]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Clock className="w-3.5 h-3.5 text-teal-300 shrink-0" />
+                <span className="font-bold text-teal-100 truncate">
+                  چرخش زمانی فیبو ({fibTimeZoneReport.anchorVertexLabel})
+                </span>
+                <span className="text-[10px] font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                  سیکل پایه {fibTimeZoneReport.baseCycleBars} کندل
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => focusFibTimeHorizon()}
+                  className="px-2 py-0.5 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-teal-200 text-[10px] font-semibold whitespace-nowrap transition-colors"
+                >
+                  افق آینده
+                </button>
+                {fibHorizonMaxIdx !== null && (
+                  <button
+                    type="button"
+                    onClick={handleFitContent}
+                    className="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] whitespace-nowrap transition-colors"
+                  >
+                    نمای کل
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center flex-wrap gap-1">
+              {fibTimeZoneReport.zones.map(zone => {
+                const isGolden = zone.zoneKind === 'GOLDEN_CYCLE';
+                const isActive = hoveredFibTzId === zone.id;
+                return (
+                  <button
+                    key={`hud-${zone.id}`}
+                    type="button"
+                    onMouseEnter={() => setHoveredFibTzId(zone.id)}
+                    onMouseLeave={() => setHoveredFibTzId(prev => (prev === zone.id ? null : prev))}
+                    onClick={() => focusFibTimeHorizon(zone.targetCandleIndex)}
+                    title={zone.reasonFa}
+                    className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-teal-500/25 border-teal-300/70 text-white'
+                        : isGolden
+                        ? 'bg-amber-500/12 border-amber-400/35 text-amber-200 hover:bg-amber-500/20'
+                        : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:border-teal-500/45 hover:text-teal-200'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        isGolden ? 'bg-amber-400' : zone.isCycleSequenceConfluence ? 'bg-cyan-400' : 'bg-teal-400'
+                      }`}
+                    />
+                    <span className="font-mono font-bold tabular-nums">{zone.ratioLabel}</span>
+                    <span className="text-slate-400">·</span>
+                    <span className="truncate max-w-[78px]">{zone.waveLegLabelFa}</span>
+                    <span className="font-mono tabular-nums text-[9.5px] text-teal-300">
+                      {zone.barsFromLastCandle >= 0 ? `+${zone.barsFromLastCandle}` : zone.barsFromLastCandle}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Bottom-Left Fibonacci Extension Basis Readout */}
         {!hideZoneControls && effectiveShowFibLayers && projectionReport?.completedStructure && (
           <div className="hidden lg:flex flex-col items-start gap-1.5 absolute bottom-3 left-3 z-10 pointer-events-none">
@@ -8042,8 +8468,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               onOpenValidator={
                 !hideToolbarLockAndReset
                   ? () => {
-                      setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                      setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: true }));
+                      evaluateCurrentCount();
                       setViolationToast(null);
                     }
                   : undefined
@@ -8056,6 +8481,76 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         </div>
           );
         })()}
+        </div>
+
+        {/* Standalone fallback Evaluation & Audit Workspace (when ChartStudio is mounted outside AppProvider) */}
+        {isLocalAuditOpen && !hideToolbarLockAndReset && (
+          <div
+            className={
+              auditWindowPrefs.mode === 'DOCK_RIGHT' || auditWindowPrefs.mode === 'DOCK_TOP'
+                ? 'order-1 shrink-0 flex min-h-0'
+                : auditWindowPrefs.mode === 'DOCK_LEFT' || auditWindowPrefs.mode === 'DOCK_BOTTOM'
+                ? 'order-3 shrink-0 flex min-h-0'
+                : 'contents'
+            }
+          >
+            <AuditWorkspaceWindow
+              scope="PANEL"
+              storageKey="fei_chart_audit_window_prefs_v1"
+              prefs={auditWindowPrefs}
+              onChangePrefs={setAuditWindowPrefs}
+              boundsRef={chartBodyBoundsRef}
+              scenarioName={activeScenario.name}
+              scenarioColor={activeScenario.color}
+              patternLabel={getPatternLabelShort(activeScenario.patternType)}
+              validityScore={liveValidationForHud.validityScore}
+              hardFailsCount={liveValidationForHud.rules.filter(r => r.type === 'HARD' && !r.passed).length}
+              warningsCount={liveValidationForHud.rules.filter(r => r.type !== 'HARD' && !r.passed).length}
+              isLocked={activeScenario.isLocked}
+              onToggleLock={onToggleLock}
+              onRevalidate={() => {
+                const latestSc = latestScenarioForEvalRef.current;
+                const latestCandles = latestCandlesForEvalRef.current;
+                const summary = RulesEngine.validateStructure(
+                  latestSc.patternType,
+                  latestSc.vertices,
+                  latestSc.direction,
+                  parentRole,
+                  parentWaveLabel,
+                  latestCandles
+                );
+                onValidateActiveScenario?.(latestSc.id, summary);
+              }}
+              onClose={() => {
+                setValidatorHighlightLeg(null);
+                setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+                setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+              }}
+            >
+              {({ isWideLayout }) => (
+                <PatternValidator
+                  scenario={activeScenario}
+                  candles={candles}
+                  parentRole={parentRole}
+                  parentWaveLabel={parentWaveLabel}
+                  onApplyPattern={onPatternChange}
+                  onApplyVertices={onUpdateVertices}
+                  onValidationComplete={summary => onValidateActiveScenario?.(activeScenario.id, summary)}
+                  onHighlightLeg={setValidatorHighlightLeg}
+                  onUnlock={onToggleLock}
+                  onClose={() => {
+                    setValidatorHighlightLeg(null);
+                    setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+                    setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+                  }}
+                  variant="panel"
+                  embedded
+                  isWideLayout={isWideLayout}
+                />
+              )}
+            </AuditWorkspaceWindow>
+          </div>
+        )}
       </div>
       )}
     </div>

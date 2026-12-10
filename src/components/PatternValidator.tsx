@@ -1,10 +1,11 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * PatternValidator: Intuitive 4-Stage Elliott Wave Pattern Auditor & Corrective Action Studio.
- * Preserves 100% of strict checks, 15-pattern comparison matrix, Step-0 & absolute bottom audit,
- * specialized pattern inspectors (Motive/Diagonal/Zigzag/Flat/Triangle/Complex), Session 19 wave traits,
- * and simulated before/after fix application with clean single-elevation UI.
+ * PatternValidator: Unified Action-First Elliott Wave Audit & Repair Studio.
+ * Eliminates confusing dual-validator & nested-tab friction by pairing live root-cause checks,
+ * chart-leg hover highlights, explicit manual repair steps, simulated one-click auto-fixes,
+ * 4-stage pipeline telemetry, Step-0 / Absolute Bottom checks, 15-pattern best-fit advisor,
+ * specialized pattern inspectors, and Session 19 wave characteristics in one coherent UI.
  */
 
 import React, { useMemo, useState, useEffect } from 'react';
@@ -26,8 +27,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   XCircle,
-  ArrowLeft,
-  ArrowRight,
   Wand2,
   RefreshCw,
   GitCompare,
@@ -40,7 +39,9 @@ import {
   Zap,
   Compass,
   Wrench,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Eye,
+  ArrowLeft
 } from 'lucide-react';
 
 export interface StrictCheckItem {
@@ -69,6 +70,8 @@ export interface CorrectiveActionPlan {
   resolvedErrorCount: number;
 }
 
+export type AuditWorkspaceTab = 'ACTION_CENTER' | 'RULES_AUDIT' | 'PATTERNS_AND_TRAITS';
+
 interface PatternValidatorProps {
   scenario: WaveScenario;
   candles: Candle[];
@@ -82,23 +85,27 @@ interface PatternValidatorProps {
   onClose?: () => void;
   variant?: 'panel' | 'overlay';
   embedded?: boolean;
+  isWideLayout?: boolean;
+  initialTab?: AuditWorkspaceTab;
 }
 
-type Step1SubView = 'RULES' | 'ALL_PATTERNS' | 'SPECIALIZED' | 'TRAITS';
-
-const STEP_LABELS = [
-  { step: 1 as const, title: 'اسکن و تایم‌لاین', hint: 'وضعیت قوانین' },
-  { step: 2 as const, title: 'خطا و راهنمای دستی', hint: 'ریشه‌یابی دقیق' },
-  { step: 3 as const, title: 'اصلاح هوشمند', hint: 'خودکار / دستی' },
-  { step: 4 as const, title: 'تایید نهایی', hint: 'اعمال روی چارت' }
-];
+type RuleStatusFilter = 'ALL' | 'FAILED' | 'WARNINGS' | 'PASSED';
+type RuleCategoryFilter = 'ALL' | StrictCheckItem['category'];
 
 const CATEGORY_LABELS_FA: Record<StrictCheckItem['category'], string> = {
-  STRUCTURE: 'ساختار',
-  CARDINAL: 'قانون اصلی',
+  STRUCTURE: 'ساختار و ترتیب',
+  CARDINAL: 'قانون اصلی الیوت',
   FRACTAL: 'فراکتال',
-  FIBONACCI: 'فیبوناچی'
+  FIBONACCI: 'نسبت فیبوناچی'
 };
+
+function getLegBadgeText(vertices: WaveVertex[], legIdx?: number): string | null {
+  if (legIdx === undefined || legIdx < 0) return null;
+  const fromV = vertices[legIdx];
+  const toV = vertices[legIdx + 1];
+  if (!fromV || !toV) return `گام #${legIdx + 1}`;
+  return `موج ${fromV.label}→${toV.label}`;
+}
 
 function buildManualFixSuggestionFa(
   check: StrictCheckItem,
@@ -112,7 +119,7 @@ function buildManualFixSuggestionFa(
     case 'STRICT_CHRONOLOGY': {
       for (let i = 1; i < v.length; i++) {
         if (v[i].candleIndex <= v[i - 1].candleIndex) {
-          return `در چارت یا اسلایدر پیوت‌ها، نقطه ${v[i].label} را حداقل به کندل #${v[i - 1].candleIndex + 2} به سمت راست منتقل کنید تا هم‌پوشانی زمانی با ${v[i - 1].label} برطرف شود.`;
+          return `در چارت یا ویرایشگر پیوت‌ها، نقطه ${v[i].label} را دست‌کم به کندل #${v[i - 1].candleIndex + 2} به سمت راست ببرید تا تداخل زمانی با ${v[i - 1].label} برطرف شود.`;
         }
       }
       return 'شماره کندل هر پیوت را اکیداً بزرگ‌تر از پیوت قبلی تنظیم کنید.';
@@ -123,9 +130,9 @@ function buildManualFixSuggestionFa(
       const toV = v[legIdx + 1];
       if (fromV && toV) {
         const expectUp = isBull ? (legIdx + 1) % 2 === 1 : (legIdx + 1) % 2 === 0;
-        return `نقطه ${toV.label} را در چارت یا اسلایدر قیمت ${
+        return `نقطه ${toV.label} را در چارت ${
           expectUp ? `بالاتر از ${fromV.price.toLocaleString()}` : `پایین‌تر از ${fromV.price.toLocaleString()}`
-        } (${fromV.label}) قرار دهید تا تناوب سقف و کف اصلاح شود.`;
+        } (${fromV.label}) قرار دهید تا تناوب سقف و کف برقرار شود.`;
       }
       return 'نقاط صعودی و نزولی پیوت‌ها را به‌صورت یک‌درمیان سقف/کف تنظیم کنید.';
     }
@@ -133,9 +140,9 @@ function buildManualFixSuggestionFa(
       const anchor = v[0];
       const w2 = v[2];
       if (anchor && w2) {
-        return `موج ${w2.label} از مبدأ ${anchor.label} (${anchor.price.toLocaleString()}) عبور کرده است. با اسلایدر یا کشیدن روی چارت، قیمت ${w2.label} را ${
+        return `موج ${w2.label} از مبدأ ${anchor.label} (${anchor.price.toLocaleString()}) عبور کرده است. نقطه ${w2.label} را ${
           isBull ? `بالاتر از ${anchor.price.toLocaleString()}` : `پایین‌تر از ${anchor.price.toLocaleString()}`
-        } ببرید (اصلاح ایده‌آل ۳۸.۲٪ تا ۷۸.۶٪).`;
+        } ببرید (محدوده ایده‌آل ۳۸.۲٪ تا ۷۸.۶٪).`;
       }
       return 'انتهای موج ۲ را قبل از نقطه شروع موج ۱ قرار دهید تا بازگشت زیر ۱۰۰٪ شود.';
     }
@@ -144,7 +151,7 @@ function buildManualFixSuggestionFa(
         const l1 = Math.abs(v[1].price - v[0].price);
         const l5 = Math.abs(v[5].price - v[4].price);
         const minTarget = Math.max(l1, l5);
-        return `طول موج ۳ (${Math.abs(v[3].price - v[2].price).toLocaleString()}) از موج ۱ و ۵ کوتاه‌تر شده است. با جابجایی ${v[3].label} طول موج ۳ را دست‌کم به ${Math.round(minTarget * 1.05).toLocaleString()} برسانید یا اگر موج ۵ بسیار کشیده است ساختار را به پایان‌دهنده بازبینی کنید.`;
+        return `طول موج ۳ (${Math.abs(v[3].price - v[2].price).toLocaleString()}) از امواج ۱ و ۵ کوتاه‌تر است. با کشیدن ${v[3].label} طول موج ۳ را دست‌کم به ${Math.round(minTarget * 1.05).toLocaleString()} برسانید یا الگو را بازبینی کنید.`;
       }
       return 'انتهای موج ۳ را گسترش دهید تا کوتاه‌ترین موج میان ۱، ۳ و ۵ نباشد.';
     }
@@ -154,7 +161,7 @@ function buildManualFixSuggestionFa(
       if (w1End && w4End) {
         return `نقطه ${w4End.label} وارد محدوده ${w1End.label} (${w1End.price.toLocaleString()}) شده است. یا ${w4End.label} را ${
           isBull ? `بالاتر از ${w1End.price.toLocaleString()}` : `پایین‌تر از ${w1End.price.toLocaleString()}`
-        } تنظیم کنید، یا در صورت قطری/ترمینال بودن ساختار، الگو را به «قطری پیشتاز/پایانی» یا «ترمینال» تغییر دهید.`;
+        } قرار دهید، یا الگو را به «قطری پیشتاز/پایانی» تبدیل کنید.`;
       }
       return 'انتهای موج ۴ را از قلمرو موج ۱ خارج کنید یا به الگوی قطری تغییر دهید.';
     }
@@ -187,7 +194,7 @@ function buildManualFixSuggestionFa(
       if (v.length >= 3) {
         const aLen = Math.abs(v[1].price - v[0].price);
         const max618 = isBull ? v[1].price + aLen * 0.618 : v[1].price - aLen * 0.618;
-        return `در زیگزاگ، اصلاح B باید زیر ۶۱.۸٪ موج A بماند؛ نقطه ${v[2].label} را روی اسلایدر محدودتر از ${Math.round(max618).toLocaleString()} بگذارید یا نوع الگو را به فلت تغییر دهید.`;
+        return `در زیگزاگ، اصلاح B باید زیر ۶۱.۸٪ موج A بماند؛ نقطه ${v[2].label} را محدودتر از ${Math.round(max618).toLocaleString()} قرار دهید یا الگو را به فلت تغییر دهید.`;
       }
       return 'عمق موج B را به کمتر از ۶۱.۸٪ موج A محدود کنید یا ساختار را به فلت تغییر دهید.';
     }
@@ -196,7 +203,7 @@ function buildManualFixSuggestionFa(
       if (v.length >= 3) {
         const aLen = Math.abs(v[1].price - v[0].price);
         const min618 = isBull ? v[1].price + aLen * 0.618 : v[1].price - aLen * 0.618;
-        return `در فلت ۳-۳-۵، موج B باید دست‌کم ۶۱.۸٪ موج A (حدود ${Math.round(min618).toLocaleString()}) را برگردد؛ نقطه ${v[2].label} را جابجا کنید یا الگو را به زیگزاگ تغییر دهید.`;
+        return `در فلت ۳-۳-۵، موج B باید دست‌کم ۶۱.۸٪ موج A (حدود ${Math.round(min618).toLocaleString()}) را برگردد؛ نقطه ${v[2].label} را جابه‌جا کنید یا به زیگزاگ تغییر دهید.`;
       }
       return 'بازگشت موج B را بالای ۶۱.۸٪ موج A تنظیم کنید یا از الگوی زیگزاگ استفاده نمایید.';
     }
@@ -206,13 +213,13 @@ function buildManualFixSuggestionFa(
         : '۵ موج A-E مثلث را روی کندل‌های متوالی و با همگرایی یا واگرایی خطوط روند A-C و B-D تنظیم کنید.';
     }
     case 'STRICT_COMPLETENESS': {
-      return 'در حالت «افزودن نقطه» نقاط باقی‌مانده الگو را روی کندل‌های جدید چارت ثبت کنید یا تیک وضعیت «در حال توسعه» را حفظ نمایید.';
+      return 'در حالت «افزودن نقطه» نقاط باقی‌مانده الگو را روی کندل‌های جدید چارت ثبت کنید یا وضعیت سناریو را در حال توسعه نگه دارید.';
     }
     case 'MIN_3_CANDLES': {
-      return 'فاصله کندلی پیوت‌های متوالی را روی چارت یا با دکمه‌های +/- شماره کندل به دست‌کم ۲ تا ۳ کندل افزایش دهید.';
+      return 'فاصله کندلی پیوت‌های متوالی را روی چارت یا در پنل ویرایشگر به دست‌کم ۲ تا ۳ کندل افزایش دهید.';
     }
     default: {
-      return 'با استفاده از اسلایدر قیمت پیوت‌ها یا جابجایی مستقیم نقاط روی چارت، نسبت هندسی موج مربوطه را اصلاح کرده و «بررسی» را بزنید.';
+      return 'با جابه‌جایی نقاط پیوت روی چارت یا تنظیم اسلایدر قیمت در سایدبار، نسبت هندسی موج مربوطه را اصلاح کنید.';
     }
   }
 }
@@ -229,13 +236,16 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   onUnlock,
   onClose,
   variant = 'panel',
-  embedded = false
+  embedded = false,
+  isWideLayout = false,
+  initialTab = 'ACTION_CENTER'
 }) => {
-  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
-  const [selectedActionId, setSelectedActionId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<AuditWorkspaceTab>(initialTab);
+  const [previewActionId, setPreviewActionId] = useState<string | null>(null);
   const [auditTick, setAuditTick] = useState<number>(0);
   const [appliedFlash, setAppliedFlash] = useState<string | null>(null);
-  const [step1View, setStep1View] = useState<Step1SubView>('RULES');
+  const [ruleStatusFilter, setRuleStatusFilter] = useState<RuleStatusFilter>('ALL');
+  const [ruleCategoryFilter, setRuleCategoryFilter] = useState<RuleCategoryFilter>('ALL');
 
   const auditResult = useMemo(() => {
     void auditTick;
@@ -588,39 +598,108 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
   }, [scenario, candles, parentRole, parentWaveLabel, auditTick]);
 
   useEffect(() => {
-    if (auditResult.correctiveActions.length > 0) {
-      setSelectedActionId(prev =>
-        auditResult.correctiveActions.some(a => a.id === prev)
-          ? prev
-          : auditResult.correctiveActions[0].id
-      );
-    } else {
-      setSelectedActionId('');
-    }
-  }, [auditResult.correctiveActions, scenario.id]);
-
-  useEffect(() => {
-    setActiveStep(1);
     setAppliedFlash(null);
+    setPreviewActionId(null);
     onHighlightLeg?.(null);
   }, [scenario.id]);
 
   const hasIssues = auditResult.strictErrors.length > 0 || auditResult.strictWarnings.length > 0;
-  const selectedAction =
-    auditResult.correctiveActions.find(a => a.id === selectedActionId) ||
-    auditResult.correctiveActions[0] ||
-    null;
-  const validPatternsCount = auditResult.allPatternEvaluations.filter(
-    e => e.status !== 'INVALID'
-  ).length;
+  const activeIssues = useMemo(
+    () => [...auditResult.strictErrors, ...auditResult.strictWarnings],
+    [auditResult.strictErrors, auditResult.strictWarnings]
+  );
+
+  const validPatternEvals = useMemo(
+    () => auditResult.allPatternEvaluations.filter(e => e.status !== 'INVALID'),
+    [auditResult.allPatternEvaluations]
+  );
+
+  const betterAlternativePatterns = useMemo(
+    () =>
+      auditResult.allPatternEvaluations
+        .filter(e => !e.isCurrent && e.status !== 'INVALID')
+        .sort((a, b) => b.validityScore - a.validityScore)
+        .slice(0, 3),
+    [auditResult.allPatternEvaluations]
+  );
+
+  // 4-Stage Pipeline Health Breakdown
+  const stageStats = useMemo(() => {
+    const s1 = auditResult.checks.filter(c => c.category === 'STRUCTURE');
+    const s2 = auditResult.checks.filter(c => c.category === 'CARDINAL');
+    const s3 = auditResult.checks.filter(c => c.category === 'FRACTAL' || c.category === 'FIBONACCI');
+
+    const summarize = (list: StrictCheckItem[]) => {
+      const errs = list.filter(c => !c.passed && c.severity === 'ERROR').length;
+      const warns = list.filter(c => !c.passed && c.severity === 'WARNING').length;
+      return { total: list.length, errs, warns };
+    };
+
+    const st1 = summarize(s1);
+    const st2 = summarize(s2);
+    const st3 = summarize(s3);
+    if (!auditResult.inputValidation.valid) {
+      st3.errs += 1;
+    }
+
+    return [
+      {
+        stage: 1 as const,
+        title: 'ساختار و ترتیب',
+        badge: st1.errs > 0 ? `${st1.errs} خطا` : st1.warns > 0 ? `${st1.warns} هشدار` : 'سالم',
+        state: st1.errs > 0 ? 'ERROR' : st1.warns > 0 ? 'WARN' : 'OK',
+        onClick: () => {
+          setRuleCategoryFilter('STRUCTURE');
+          setRuleStatusFilter(st1.errs > 0 ? 'FAILED' : 'ALL');
+          setActiveTab(st1.errs + st1.warns > 0 ? 'ACTION_CENTER' : 'RULES_AUDIT');
+        }
+      },
+      {
+        stage: 2 as const,
+        title: 'قوانین اصلی',
+        badge: st2.errs > 0 ? `${st2.errs} خطا` : st2.warns > 0 ? `${st2.warns} هشدار` : 'تایید',
+        state: st2.errs > 0 ? 'ERROR' : st2.warns > 0 ? 'WARN' : 'OK',
+        onClick: () => {
+          setRuleCategoryFilter('CARDINAL');
+          setRuleStatusFilter(st2.errs > 0 ? 'FAILED' : 'ALL');
+          setActiveTab(st2.errs > 0 ? 'ACTION_CENTER' : 'RULES_AUDIT');
+        }
+      },
+      {
+        stage: 3 as const,
+        title: 'فیبو و فراکتال',
+        badge: st3.errs > 0 ? `${st3.errs} خطا` : st3.warns > 0 ? `${st3.warns} هشدار` : 'مناسب',
+        state: st3.errs > 0 ? 'ERROR' : st3.warns > 0 ? 'WARN' : 'OK',
+        onClick: () => {
+          setRuleCategoryFilter('ALL');
+          setRuleStatusFilter('ALL');
+          setActiveTab('RULES_AUDIT');
+        }
+      },
+      {
+        stage: 4 as const,
+        title: 'تطبیق ۱۵ الگو',
+        badge: `${validPatternEvals.length} الگو معتبر`,
+        state: validPatternEvals.length > 0 ? 'OK' : 'WARN',
+        onClick: () => setActiveTab('PATTERNS_AND_TRAITS')
+      }
+    ] as const;
+  }, [auditResult, validPatternEvals.length]);
+
+  const filteredChecks = useMemo(() => {
+    return auditResult.checks.filter(chk => {
+      if (ruleCategoryFilter !== 'ALL' && chk.category !== ruleCategoryFilter) return false;
+      if (ruleStatusFilter === 'FAILED' && (chk.passed || chk.severity !== 'ERROR')) return false;
+      if (ruleStatusFilter === 'WARNINGS' && (chk.passed || chk.severity !== 'WARNING')) return false;
+      if (ruleStatusFilter === 'PASSED' && !chk.passed) return false;
+      return true;
+    });
+  }, [auditResult.checks, ruleCategoryFilter, ruleStatusFilter]);
 
   const handleRunStrictScan = () => {
     setAuditTick(t => t + 1);
     setAppliedFlash(null);
     onValidationComplete?.(auditResult.summary);
-    if (auditResult.strictErrors.length > 0) {
-      setActiveStep(2);
-    }
   };
 
   const handleApplyPatternChoice = (pattern: PatternFamily) => {
@@ -642,7 +721,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     );
     onValidationComplete?.(updated);
     onHighlightLeg?.(null);
-    setAppliedFlash(getPatternLabelShort(pattern));
+    setAppliedFlash(`الگو به ${getPatternLabelShort(pattern)} تغییر یافت`);
     setAuditTick(t => t + 1);
   };
 
@@ -670,13 +749,9 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     );
     onValidationComplete?.(updatedSummary);
     onHighlightLeg?.(null);
+    setPreviewActionId(null);
     setAppliedFlash(action.titleFa);
     setAuditTick(t => t + 1);
-    setActiveStep(1);
-  };
-
-  const handleApplySelectedAction = () => {
-    handleApplyAction(selectedAction);
   };
 
   const containerCls = embedded
@@ -685,204 +760,221 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     ? 'bg-[#080f1e]/95 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[86%]'
     : 'bg-[#090f1d] border border-slate-800/90 rounded-xl overflow-hidden flex flex-col';
 
+  const topAutoFix = auditResult.correctiveActions[0] || null;
+  const topFixGain = topAutoFix ? topAutoFix.projectedScore - auditResult.summary.validityScore : 0;
+
   return (
     <div className={containerCls} onMouseLeave={() => onHighlightLeg?.(null)}>
-      {/* Clean Single-Elevation Auditor Header (hidden when embedded in ChartStudio Audit Window) */}
+      {/* Standalone Header (hidden when AuditWorkspaceWindow already renders the outer window bar) */}
       {!embedded && (
-      <div className="px-3 py-2.5 bg-slate-950/90 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          {auditResult.strictErrors.length > 0 ? (
-            <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
-          ) : auditResult.strictWarnings.length > 0 ? (
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-          ) : (
-            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-          )}
-          <div className="min-w-0">
-            <h3 className="text-xs font-bold text-white truncate">
-              ممیزی ۴ مرحله‌ای و اصلاح هوشمند الگو
-            </h3>
-            <div className="text-[10.5px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
-              <span>{scenario.name}</span>
-              <span className="text-slate-700" aria-hidden="true">·</span>
-              <span className="text-slate-300">
-                {PATTERN_LABELS_FA[scenario.patternType].split('(')[0].trim()}
-              </span>
-              <span className="text-slate-700" aria-hidden="true">·</span>
-              <span
-                className={`font-mono tabular-nums font-bold ${
-                  auditResult.strictErrors.length > 0
-                    ? 'text-rose-300'
-                    : auditResult.strictWarnings.length > 0
-                    ? 'text-amber-300'
-                    : 'text-emerald-300'
-                }`}
-              >
-                {auditResult.passedChecks}/{auditResult.totalChecks} موفق
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleRunStrictScan}
-            title="اجرای مجدد اسکن قوانین"
-            className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-200 font-semibold transition-colors"
-          >
-            <RefreshCw className="w-3 h-3 text-cyan-400 shrink-0" />
-            <span>بررسی</span>
-          </button>
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              title="بستن ممیزی الگو"
-              className="min-h-[30px] min-w-[30px] flex items-center justify-center p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-      )}
-
-      {/* Visual Connected 4-Stage Interactive Audit Progress Stepper */}
-      <div
-        data-testid="audit-visual-timeline-stepper"
-        className="px-3 py-2.5 bg-slate-950 border-b border-slate-800/80 space-y-2"
-      >
-        <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
-          <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span>پیشرفت ۴ مرحله‌ای ممیزی الیوت</span>
-          </span>
-          <span className="font-mono tabular-nums text-cyan-300 font-bold">
-            {auditResult.passedChecks}/{auditResult.totalChecks} قانون موفق · اعتبار {auditResult.summary.validityScore}٪
-          </span>
-        </div>
-
-        <div className="grid grid-cols-4 gap-1 relative">
-          {STEP_LABELS.map((item, idx) => {
-            const isCurrent = activeStep === item.step;
-            const stageFailed =
-              (item.step === 1 && auditResult.strictErrors.length > 0) ||
-              (item.step === 2 && auditResult.strictErrors.length > 0);
-            const stageWarn =
-              !stageFailed &&
-              ((item.step === 1 && auditResult.strictWarnings.length > 0) ||
-                (item.step === 2 && auditResult.strictWarnings.length > 0));
-            const stageHealthy =
-              (item.step === 1 && !stageFailed && !stageWarn) ||
-              (item.step === 2 && !stageFailed && !stageWarn) ||
-              (item.step === 3 && auditResult.correctiveActions.length === 0 && !hasIssues) ||
-              (item.step === 4 && Boolean(appliedFlash || !hasIssues));
-
-            const statusBadge =
-              item.step === 1
-                ? `${auditResult.summary.validityScore}٪`
-                : item.step === 2
-                ? auditResult.strictErrors.length > 0
-                  ? `${auditResult.strictErrors.length} خطا`
-                  : auditResult.strictWarnings.length > 0
-                  ? `${auditResult.strictWarnings.length} هشدار`
-                  : 'سالم'
-                : item.step === 3
-                ? `${auditResult.correctiveActions.length} راهکار`
-                : appliedFlash
-                ? 'اعمال شد'
-                : 'آماده';
-
-            const nodeColor = isCurrent
-              ? 'bg-indigo-600 border-indigo-400 text-white'
-              : stageFailed
-              ? 'bg-rose-500/20 border-rose-500/70 text-rose-300'
-              : stageWarn
-              ? 'bg-amber-500/20 border-amber-500/70 text-amber-300'
-              : stageHealthy || item.step < activeStep
-              ? 'bg-emerald-500/20 border-emerald-500/70 text-emerald-300'
-              : 'bg-slate-900 border-slate-700 text-slate-400';
-
-            const connectorDone = item.step < activeStep || stageHealthy;
-
-            return (
-              <div key={item.step} className="relative flex flex-col items-center text-center min-w-0">
-                {/* Horizontal Timeline Connector Track (between steps) */}
-                {idx < STEP_LABELS.length - 1 && (
-                  <div
-                    aria-hidden="true"
-                    className={`hidden sm:block absolute top-3.5 left-[-50%] w-full h-0.5 z-0 ${
-                      connectorDone ? 'bg-emerald-500/50' : 'bg-slate-800'
-                    }`}
-                  />
-                )}
-
-                <button
-                  type="button"
-                  data-testid={`audit-step-node-${item.step}`}
-                  onClick={() => setActiveStep(item.step)}
-                  className={`relative z-10 w-full flex flex-col items-center gap-1 p-1 rounded-lg transition-colors ${
-                    isCurrent ? 'bg-indigo-950/45 ring-1 ring-indigo-500/60' : 'hover:bg-slate-900/60'
+        <div className="px-3 py-2.5 bg-slate-950/90 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {auditResult.strictErrors.length > 0 ? (
+              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+            ) : auditResult.strictWarnings.length > 0 ? (
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            ) : (
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            )}
+            <div className="min-w-0">
+              <h3 className="text-xs font-bold text-white truncate">
+                مرکز ارزیابی و اصلاح هوشمند الگو
+              </h3>
+              <div className="text-[10.5px] text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
+                <span className="truncate">{scenario.name}</span>
+                <span className="text-slate-700" aria-hidden="true">·</span>
+                <span className="text-slate-300 shrink-0">
+                  {PATTERN_LABELS_FA[scenario.patternType].split('(')[0].trim()}
+                </span>
+                <span className="text-slate-700" aria-hidden="true">·</span>
+                <span
+                  className={`font-mono tabular-nums font-bold shrink-0 ${
+                    auditResult.strictErrors.length > 0
+                      ? 'text-rose-300'
+                      : auditResult.strictWarnings.length > 0
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
                   }`}
                 >
-                  <span
-                    className={`w-7 h-7 rounded-full border-2 flex items-center justify-center text-[11px] font-mono font-bold transition-colors ${nodeColor}`}
-                  >
-                    {stageFailed && !isCurrent ? (
-                      <XCircle className="w-3.5 h-3.5" />
-                    ) : stageWarn && !isCurrent ? (
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                    ) : stageHealthy && !isCurrent ? (
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                    ) : (
-                      item.step
-                    )}
-                  </span>
-
-                  <span
-                    className={`text-[10px] font-bold leading-tight truncate max-w-full ${
-                      isCurrent ? 'text-white' : 'text-slate-300'
-                    }`}
-                  >
-                    {item.title}
-                  </span>
-
-                  <span
-                    className={`text-[9px] font-mono tabular-nums font-semibold ${
-                      isCurrent
-                        ? 'text-cyan-300'
-                        : stageFailed
-                        ? 'text-rose-300'
-                        : stageWarn
-                        ? 'text-amber-300'
-                        : stageHealthy
-                        ? 'text-emerald-400'
-                        : 'text-slate-500'
-                    }`}
-                  >
-                    {statusBadge}
-                  </span>
-                </button>
+                  {auditResult.passedChecks}/{auditResult.totalChecks} تایید
+                </span>
               </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleRunStrictScan}
+              title="اجرای مجدد اسکن قوانین"
+              className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] text-slate-200 font-semibold whitespace-nowrap transition-colors"
+            >
+              <RefreshCw className="w-3 h-3 text-cyan-400 shrink-0" />
+              <span>اسکن مجدد</span>
+            </button>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="بستن ممیزی الگو"
+                className="min-h-[30px] min-w-[30px] flex items-center justify-center p-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Compact 4-Stage Pipeline Health Strip + Top-Level Single-Tier Tabs */}
+      <div
+        data-testid="audit-visual-timeline-stepper"
+        className="px-3 py-2 bg-[#070b15] border-b border-slate-800/85 space-y-2 shrink-0"
+      >
+        {/* Health Bar & Verdict */}
+        <div className="flex items-center justify-between gap-2 text-[10.5px]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {auditResult.strictErrors.length > 0 ? (
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+            ) : auditResult.strictWarnings.length > 0 ? (
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            )}
+            <span className="font-bold text-slate-100 truncate">
+              {auditResult.strictErrors.length > 0
+                ? `${auditResult.strictErrors.length} خطای الزامی مانع تایید الگو است`
+                : auditResult.strictWarnings.length > 0
+                ? `ساختار معتبر · ${auditResult.strictWarnings.length} نکته هندسی برای بهبود`
+                : 'ساختار کاملاً معتبر و هم‌تراز قوانین الیوت'}
+            </span>
+          </div>
+
+          <span className="font-mono tabular-nums text-[10.5px] font-bold text-cyan-300 shrink-0">
+            {auditResult.passedChecks}/{auditResult.totalChecks} · {auditResult.summary.validityScore}٪
+          </span>
+        </div>
+
+        {/* 4 Interactive Audit Pipeline Stages */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {stageStats.map(st => {
+            const isErr = st.state === 'ERROR';
+            const isWarn = st.state === 'WARN';
+            return (
+              <button
+                key={st.stage}
+                type="button"
+                data-testid={`audit-step-node-${st.stage}`}
+                onClick={st.onClick}
+                className={`px-2 py-1.5 rounded-lg border text-right flex items-center justify-between gap-1.5 transition-colors ${
+                  isErr
+                    ? 'bg-rose-950/20 hover:bg-rose-950/35 border-rose-500/40'
+                    : isWarn
+                    ? 'bg-amber-950/15 hover:bg-amber-950/30 border-amber-500/35'
+                    : 'bg-slate-900/75 hover:bg-slate-900 border-slate-800'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {isErr ? (
+                    <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  ) : isWarn ? (
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  )}
+                  <span className="text-[10.5px] font-semibold text-slate-200 truncate">
+                    {st.stage}. {st.title}
+                  </span>
+                </div>
+                <span
+                  className={`font-mono tabular-nums text-[9.5px] font-bold shrink-0 ${
+                    isErr ? 'text-rose-300' : isWarn ? 'text-amber-300' : 'text-emerald-400'
+                  }`}
+                >
+                  {st.badge}
+                </span>
+              </button>
             );
           })}
         </div>
+
+        {/* Single-Level Workspace Navigation Tabs */}
+        <div
+          role="tablist"
+          aria-label="بخش‌های ارزیابی و ممیزی"
+          className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'ACTION_CENTER'}
+            data-testid="audit-tab-action-center"
+            onClick={() => setActiveTab('ACTION_CENTER')}
+            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+              activeTab === 'ACTION_CENTER'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Wand2 className="w-3.5 h-3.5 shrink-0" />
+            <span>تشخیص و رفع خطا</span>
+            {activeIssues.length > 0 && (
+              <span className="font-mono tabular-nums text-[10px] opacity-90">
+                ({activeIssues.length})
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'RULES_AUDIT'}
+            data-testid="audit-tab-rules-audit"
+            onClick={() => setActiveTab('RULES_AUDIT')}
+            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+              activeTab === 'RULES_AUDIT'
+                ? 'bg-cyan-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span>همه قوانین ({auditResult.totalChecks})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'PATTERNS_AND_TRAITS'}
+            data-testid="audit-tab-patterns-traits"
+            onClick={() => setActiveTab('PATTERNS_AND_TRAITS')}
+            className={`min-h-[30px] px-2 rounded-md font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors ${
+              activeTab === 'PATTERNS_AND_TRAITS'
+                ? 'bg-emerald-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <GitCompare className="w-3.5 h-3.5 shrink-0" />
+            <span>۱۵ الگو و بازرس</span>
+          </button>
+        </div>
       </div>
 
-      {/* Step Body */}
-      <div className="p-3 overflow-y-auto space-y-2.5">
+      {/* Main Scrollable Content Area */}
+      <div className="p-3 overflow-y-auto space-y-3 flex-1 min-h-0">
+        {/* Lock Guard Callout (Actionable 1-click unlock) */}
         {scenario.isLocked && (
-          <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/45 text-amber-100 text-[11px] flex items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-xl bg-amber-950/30 border border-amber-500/40 text-amber-100 text-[11px] flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 min-w-0">
               <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="truncate">این سناریو قفل است و امکان اعمال اصلاح خودکار ندارد.</span>
+              <span className="truncate">
+                سناریو قفل است؛ برای اعمال اصلاحات خودکار یا تغییر الگو ابتدا قفل را باز کنید.
+              </span>
             </span>
             {onUnlock && (
               <button
                 type="button"
                 onClick={onUnlock}
-                className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10.5px] font-bold whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[28px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10.5px] font-bold whitespace-nowrap shrink-0 transition-colors"
               >
                 باز کردن قفل
               </button>
@@ -890,653 +982,795 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
           </div>
         )}
 
+        {/* Applied Fix Confirmation Banner */}
         {appliedFlash && (
-          <div className="p-2.5 rounded-xl bg-emerald-950/35 border border-emerald-500/45 text-emerald-200 text-[11px] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>اصلاح «{appliedFlash}» اعمال شد و سناریو مجدداً بررسی گردید.</span>
+          <div className="px-3 py-2 rounded-xl bg-emerald-950/35 border border-emerald-500/45 text-emerald-100 text-[11px] flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="truncate">انجام شد: «{appliedFlash}» — امتیاز جدید ثبت گردید.</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setAppliedFlash(null)}
+              className="text-emerald-300 hover:text-white shrink-0"
+              aria-label="بستن اعلان"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        {/* STAGE 1: Structured Scan & Organized Sub-Inspectors */}
-        {activeStep === 1 && (
-          <div className="space-y-2.5">
-            {/* Compact Verdict + Instant Fix Callout */}
-            <div className="rounded-xl bg-slate-950/90 border border-slate-800/80 p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Activity className="w-4 h-4 text-cyan-400 shrink-0" />
-                  <span className="text-xs font-bold text-white truncate">
-                    {auditResult.strictErrors.length > 0
-                      ? `${auditResult.strictErrors.length} خطای سخت‌گیرانه شناسایی شد`
-                      : auditResult.strictWarnings.length > 0
-                      ? `معتبر (${auditResult.strictWarnings.length} هشدار هندسی/زمانی)`
-                      : 'تمامی قوانین الیوتی با موفقیت تایید شدند'}
-                  </span>
-                </div>
-                <span
-                  className={`font-mono font-black text-base tabular-nums shrink-0 ${
-                    auditResult.strictErrors.length > 0
-                      ? 'text-rose-400'
-                      : auditResult.strictWarnings.length > 0
-                      ? 'text-amber-300'
-                      : 'text-emerald-400'
-                  }`}
-                >
-                  {auditResult.summary.validityScore}٪
-                </span>
-              </div>
-
-              <div
-                className="h-1.5 rounded bg-slate-900 overflow-hidden"
-                role="progressbar"
-                aria-valuenow={auditResult.summary.validityScore}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="نمره اعتبار سناریوی فعال"
-              >
-                <div
-                  className={`h-full rounded transition-all duration-500 ease-out motion-reduce:transition-none ${
-                    auditResult.strictErrors.length > 0
-                      ? 'bg-rose-500'
-                      : auditResult.strictWarnings.length > 0
-                      ? 'bg-amber-400'
-                      : 'bg-emerald-500'
-                  }`}
-                  style={{ width: `${Math.max(4, Math.min(100, auditResult.summary.validityScore))}%` }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums text-slate-400">
-                <span>
-                  قوانین موفق: {auditResult.passedChecks}/{auditResult.totalChecks}
-                </span>
-                <span>اطمینان: {auditResult.summary.confidenceScore}٪</span>
-              </div>
-
-              {hasIssues && auditResult.correctiveActions.length > 0 && (() => {
-                const topAction = auditResult.correctiveActions[0];
-                const gain = topAction.projectedScore - auditResult.summary.validityScore;
-                return (
-                  <div className="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="text-[11px] font-bold text-emerald-200 flex items-center gap-1.5">
-                        <Wand2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span className="truncate">بهترین اصلاح: {topAction.titleFa}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-300 font-mono tabular-nums">
-                        اعتبار: {auditResult.summary.validityScore}٪ ← {topAction.projectedScore}٪{' '}
-                        {gain > 0 ? `(+${gain}٪)` : ''} · {topAction.impactBadgeFa}
-                      </div>
+        {/* TAB 1: ACTION CENTER (Problem -> Direct Fix + Manual Chart Guide + Best-Fit Alternatives) */}
+        {activeTab === 'ACTION_CENTER' && (
+          <div className={`grid gap-3 ${isWideLayout ? 'grid-cols-1 lg:grid-cols-12 items-start' : 'grid-cols-1'}`}>
+            {/* Left/Primary Column: Active Issues with Inline Manual Hints & Auto-Fix */}
+            <div className={`${isWideLayout ? 'lg:col-span-7' : ''} space-y-2.5`}>
+              {/* Top Quick Summary Card */}
+              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span>خلاصه وضعیت فعلی سناریو</span>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setActiveStep(3)}
-                        className="min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
-                      >
-                        مقایسه ({auditResult.correctiveActions.length})
-                      </button>
-                      <button
-                        type="button"
-                        disabled={scenario.isLocked}
-                        onClick={() => handleApplyAction(topAction)}
-                        className="min-h-[30px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-[10.5px] font-bold whitespace-nowrap transition-colors"
-                      >
-                        اعمال سریع
-                      </button>
+                    <div className="text-[10.5px] text-slate-400 flex items-center gap-1.5 font-mono tabular-nums">
+                      <span>اعتبار: {auditResult.summary.validityScore}٪</span>
+                      <span className="text-slate-700" aria-hidden="true">·</span>
+                      <span>اطمینان: {auditResult.summary.confidenceScore}٪</span>
+                      <span className="text-slate-700" aria-hidden="true">·</span>
+                      <span>
+                        {auditResult.strictErrors.length} خطا · {auditResult.strictWarnings.length} هشدار
+                      </span>
                     </div>
                   </div>
-                );
-              })()}
-            </div>
 
-            {auditResult.summary.nonIdealPatternFlag?.isNonIdeal && (
-              <div
-                className={`p-2.5 rounded-xl border text-[11px] space-y-1.5 ${
-                  auditResult.summary.nonIdealPatternFlag.category === 'ANTI_DIAGONAL'
-                    ? 'bg-fuchsia-950/25 border-fuchsia-500/40 text-fuchsia-100'
-                    : 'bg-amber-950/25 border-amber-500/40 text-amber-100'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                    <span>{auditResult.summary.nonIdealPatternFlag.labelFa}</span>
-                  </span>
-                  <span className="font-mono text-[10px] text-slate-300">
-                    {auditResult.summary.nonIdealPatternFlag.category}
-                    {auditResult.summary.nonIdealPatternFlag.isDetected33333Diagonal
-                      ? ' · 3-3-3-3-3'
-                      : ''}
-                  </span>
-                </div>
-                <p className="text-[10.5px] opacity-90 leading-relaxed">
-                  {auditResult.summary.nonIdealPatternFlag.reasonFa}
-                </p>
-                {auditResult.summary.nonIdealPatternFlag.suggestedPattern &&
-                  auditResult.summary.nonIdealPatternFlag.suggestedPattern !==
-                    scenario.patternType &&
-                  onApplyPattern && (
-                    <div className="pt-1 flex justify-end">
-                      <button
-                        type="button"
-                        disabled={scenario.isLocked}
-                        onClick={() => {
-                          const target =
-                            auditResult.summary.nonIdealPatternFlag!.suggestedPattern!;
-                          handleApplyPatternChoice(target);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-[10.5px] font-bold transition-colors"
-                      >
-                        تغییر الگو به{' '}
-                        {PATTERN_LABELS_FA[
-                          auditResult.summary.nonIdealPatternFlag.suggestedPattern
-                        ]
-                          .split('(')[0]
-                          .trim()}
-                      </button>
-                    </div>
-                  )}
-              </div>
-            )}
-
-            {/* Organized Sub-Inspector Tabs for Step 1 */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800/80 text-[10.5px]">
-              <button
-                type="button"
-                onClick={() => setStep1View('RULES')}
-                className={`min-h-[30px] px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
-                  step1View === 'RULES'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                قوانین و الگوها
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep1View('ALL_PATTERNS')}
-                className={`min-h-[30px] px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
-                  step1View === 'ALL_PATTERNS'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                مقایسه ۱۵ الگو ({validPatternsCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep1View('SPECIALIZED')}
-                className={`min-h-[30px] px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
-                  step1View === 'SPECIALIZED'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                تخصصی و گام ۰
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep1View('TRAITS')}
-                className={`min-h-[30px] px-2 rounded-md font-semibold whitespace-nowrap transition-colors ${
-                  step1View === 'TRAITS'
-                    ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                شخصیت امواج
-              </button>
-            </div>
-
-            {step1View === 'RULES' && (
-              <div className="space-y-2.5">
-                {/* Key Pattern Quick Compatibility Matrix */}
-                <div className="rounded-xl bg-slate-950/90 border border-slate-800/80 overflow-hidden">
-                  <div className="px-2.5 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-200">
-                      تطبیق سریع الگوهای اصلی و قطری
-                    </span>
+                  {topAutoFix && (
                     <button
                       type="button"
-                      onClick={() => setStep1View('ALL_PATTERNS')}
-                      className="text-[10.5px] font-semibold text-cyan-300 hover:text-cyan-200 whitespace-nowrap"
+                      disabled={scenario.isLocked}
+                      onClick={() => handleApplyAction(topAutoFix)}
+                      className="min-h-[32px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                     >
-                      جدول کامل ۱۵ الگو
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        اصلاح فوری ({topAutoFix.projectedScore}٪
+                        {topFixGain > 0 ? ` +${topFixGain}` : ''})
+                      </span>
                     </button>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-x-reverse divide-y divide-slate-800/70">
-                    {auditResult.allPatternEvaluations
-                      .filter(e =>
-                        [
-                          'IDEAL_CYCLE',
-                          'TERMINAL',
-                          'ANTI_TERMINAL',
-                          'LEADING_DIAGONAL',
-                          'ANTI_LEADING_DIAGONAL',
-                          'ENDING_DIAGONAL',
-                          'ANTI_DIAGONAL',
-                          'ANTI_CYCLE'
-                        ].includes(e.patternType)
-                      )
-                      .map(ev => (
-                        <button
-                          key={ev.patternType}
-                          type="button"
-                          disabled={scenario.isLocked || !onApplyPattern}
-                          onClick={() => handleApplyPatternChoice(ev.patternType)}
-                          className={`px-2 py-2 text-right transition-colors flex flex-col gap-0.5 ${
-                            ev.isCurrent ? 'bg-indigo-950/45' : 'hover:bg-slate-900/70'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1 w-full">
-                            <span className="text-[10.5px] font-bold text-slate-100 truncate">
-                              {ev.shortLabelFa}
-                            </span>
-                            <span
-                              className={`font-mono tabular-nums text-[10px] font-bold shrink-0 ${
-                                ev.status === 'VALID'
-                                  ? 'text-emerald-400'
-                                  : ev.status === 'WARNING'
-                                  ? 'text-amber-300'
-                                  : 'text-rose-400'
-                              }`}
-                            >
-                              {ev.validityScore}٪
-                            </span>
-                          </div>
-                          <span
-                            className={`text-[9.5px] flex items-center gap-1 ${
-                              ev.status === 'VALID'
-                                ? 'text-emerald-300'
-                                : ev.status === 'WARNING'
-                                ? 'text-amber-300'
-                                : 'text-rose-400'
-                            }`}
-                          >
-                            {ev.status === 'VALID' ? (
-                              <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
-                            ) : ev.status === 'WARNING' ? (
-                              <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
-                            ) : (
-                              <XCircle className="w-2.5 h-2.5 shrink-0" />
-                            )}
-                            <span className="truncate">
-                              {ev.isCurrent ? 'فعال' : ev.statusLabelFa}
-                            </span>
-                          </span>
-                        </button>
-                      ))}
-                  </div>
+                  )}
                 </div>
 
-                {/* Visual Interactive Vertical Rule-Status Timeline */}
                 <div
-                  data-testid="audit-rules-timeline"
-                  className="rounded-xl bg-slate-950/90 border border-slate-800/80 p-2.5 space-y-2"
+                  className="h-1.5 rounded bg-slate-900 overflow-hidden"
+                  role="progressbar"
+                  aria-valuenow={auditResult.summary.validityScore}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
                 >
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800/80 text-[10.5px]">
-                    <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      <span>تایم‌لاین وضعیت قوانین و راهنمای اصلاح</span>
+                  <div
+                    className={`h-full rounded transition-all duration-300 motion-reduce:transition-none ${
+                      auditResult.strictErrors.length > 0
+                        ? 'bg-rose-500'
+                        : auditResult.strictWarnings.length > 0
+                        ? 'bg-amber-400'
+                        : 'bg-emerald-500'
+                    }`}
+                    style={{ width: `${Math.max(4, Math.min(100, auditResult.summary.validityScore))}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Non-Ideal Pattern Callout */}
+              {auditResult.summary.nonIdealPatternFlag?.isNonIdeal && (
+                <div
+                  data-testid="non-ideal-pattern-spotlight"
+                  className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/40 text-amber-100 text-[11px] space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-bold flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>{auditResult.summary.nonIdealPatternFlag.labelFa}</span>
                     </span>
-                    <span className="font-mono tabular-nums text-slate-400">
-                      {auditResult.passedChecks}/{auditResult.totalChecks} تایید
+                    <span className="font-mono text-[10px] text-slate-300">
+                      {auditResult.summary.nonIdealPatternFlag.category}
+                      {auditResult.summary.nonIdealPatternFlag.isDetected33333Diagonal
+                        ? ' · 3-3-3-3-3'
+                        : ''}
                     </span>
                   </div>
-
-                  <div className="relative pr-4 space-y-2 before:content-[''] before:absolute before:top-2 before:bottom-2 before:right-[7px] before:w-px before:bg-slate-800">
-                    {auditResult.checks.map((chk, cIdx) => {
-                      const matchedFix = !chk.passed
-                        ? auditResult.correctiveActions.find(a => a.ruleId === chk.id)
-                        : undefined;
-                      const manualFixHint = !chk.passed
-                        ? buildManualFixSuggestionFa(chk, scenario, parentRole)
-                        : null;
-
-                      return (
-                        <div
-                          key={`${chk.id}-${cIdx}`}
-                          onMouseEnter={() => {
-                            if (chk.involvedLegIndex !== undefined) {
-                              onHighlightLeg?.(chk.involvedLegIndex);
-                            }
-                          }}
-                          onMouseLeave={() => onHighlightLeg?.(null)}
-                          className={`relative rounded-lg border p-2 transition-colors ${
-                            chk.passed
-                              ? 'bg-[#090f1d] border-slate-800/75'
-                              : chk.severity === 'ERROR'
-                              ? 'bg-rose-950/20 border-rose-500/40'
-                              : 'bg-amber-950/15 border-amber-500/35'
-                          }`}
+                  <p className="text-[10.5px] text-slate-200 leading-relaxed">
+                    {auditResult.summary.nonIdealPatternFlag.reasonFa}
+                  </p>
+                  {auditResult.summary.nonIdealPatternFlag.suggestedPattern &&
+                    auditResult.summary.nonIdealPatternFlag.suggestedPattern !== scenario.patternType &&
+                    onApplyPattern && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={scenario.isLocked}
+                          onClick={() =>
+                            handleApplyPatternChoice(
+                              auditResult.summary.nonIdealPatternFlag!.suggestedPattern!
+                            )
+                          }
+                          className="min-h-[28px] px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-white text-[10.5px] font-bold whitespace-nowrap transition-colors"
                         >
-                          {/* Timeline Node Bullet */}
-                          <span
-                            aria-hidden="true"
-                            className={`absolute -right-[16px] top-3 w-3 h-3 rounded-full border-2 flex items-center justify-center bg-slate-950 ${
-                              chk.passed
-                                ? 'border-emerald-400'
-                                : chk.severity === 'ERROR'
-                                ? 'border-rose-400'
-                                : 'border-amber-400'
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                chk.passed
-                                  ? 'bg-emerald-400'
-                                  : chk.severity === 'ERROR'
-                                  ? 'bg-rose-400'
-                                  : 'bg-amber-400'
-                              }`}
-                            />
-                          </span>
+                          تبدیل به{' '}
+                          {PATTERN_LABELS_FA[
+                            auditResult.summary.nonIdealPatternFlag.suggestedPattern
+                          ]
+                            .split('(')[0]
+                            .trim()}
+                        </button>
+                      </div>
+                    )}
+                </div>
+              )}
 
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              {chk.passed ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              ) : chk.severity === 'ERROR' ? (
-                                <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                              ) : (
-                                <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              )}
-                              <span
-                                className={`text-[11px] font-bold truncate ${
-                                  chk.passed
-                                    ? 'text-slate-200'
-                                    : chk.severity === 'ERROR'
-                                    ? 'text-rose-200'
-                                    : 'text-amber-200'
+              {/* Active Problem Cards (Errors first, then Warnings) */}
+              {activeIssues.length === 0 ? (
+                <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/35 space-y-2">
+                  <div className="flex items-center gap-2 text-emerald-200 text-xs font-bold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>هیچ خطا یا هشدار فعالی یافت نشد</span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    تمامی {auditResult.totalChecks} بررسی ساختار، قوانین کاردینال، فیبوناچی و کف مطلق با موفقیت تایید شدند. می‌توانید در تب «۱۵ الگو و بازرس» تحلیل تخصصی و مقایسه سایر الگوها را ببینید.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+                    <span>موارد نیازمند توجه (با رفتن روی هر کارت، موج مربوطه روی چارت روشن می‌شود):</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRuleCategoryFilter('ALL');
+                        setRuleStatusFilter('ALL');
+                        setActiveTab('RULES_AUDIT');
+                      }}
+                      className="text-cyan-300 hover:text-cyan-200 font-semibold whitespace-nowrap shrink-0"
+                    >
+                      جدول کامل قوانین
+                    </button>
+                  </div>
+
+                  {activeIssues.map((issue, idx) => {
+                    const isErr = issue.severity === 'ERROR';
+                    const legText = getLegBadgeText(scenario.vertices, issue.involvedLegIndex);
+                    const matchedFix = auditResult.correctiveActions.find(
+                      a => a.ruleId === issue.id
+                    );
+                    const manualHint = buildManualFixSuggestionFa(issue, scenario, parentRole);
+                    const gain = matchedFix
+                      ? matchedFix.projectedScore - auditResult.summary.validityScore
+                      : 0;
+
+                    return (
+                      <div
+                        key={`${issue.id}-${idx}`}
+                        onMouseEnter={() => {
+                          if (issue.involvedLegIndex !== undefined) {
+                            onHighlightLeg?.(issue.involvedLegIndex);
+                          }
+                        }}
+                        onMouseLeave={() => onHighlightLeg?.(null)}
+                        className={`rounded-xl border p-3 space-y-2 transition-colors ${
+                          isErr
+                            ? 'bg-rose-950/15 hover:bg-rose-950/25 border-rose-500/40'
+                            : 'bg-amber-950/12 hover:bg-amber-950/20 border-amber-500/35'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            {isErr ? (
+                              <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            ) : (
+                              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                            )}
+                            <div className="min-w-0 space-y-0.5">
+                              <h4
+                                className={`text-xs font-bold leading-snug ${
+                                  isErr ? 'text-rose-200' : 'text-amber-200'
                                 }`}
                               >
-                                {chk.titleFa}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0 text-[9.5px] font-mono">
-                              <span className="text-slate-500">{CATEGORY_LABELS_FA[chk.category]}</span>
-                              <span
-                                className={`font-bold ${
-                                  chk.passed
-                                    ? 'text-emerald-400'
-                                    : chk.severity === 'ERROR'
-                                    ? 'text-rose-300'
-                                    : 'text-amber-300'
-                                }`}
-                              >
-                                {chk.passed ? 'تایید' : chk.severity === 'ERROR' ? 'ناموفق' : 'هشدار'}
-                              </span>
-                            </div>
-                          </div>
-
-                          {!chk.passed && manualFixHint && (
-                            <div className="mt-1.5 pt-1.5 border-t border-slate-800/75 space-y-1">
-                              <div className="text-[10px] text-slate-300 leading-relaxed">
-                                {chk.detailFa}
-                              </div>
-                              <div className="rounded-md bg-slate-950/90 border border-cyan-500/25 px-2 py-1.5 flex items-start gap-1.5 text-[10px] text-cyan-200 leading-relaxed">
-                                <Wrench className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />
-                                <span>
-                                  <strong className="text-white">اصلاح دستی: </strong>
-                                  {manualFixHint}
+                                {issue.titleFa}
+                              </h4>
+                              <div className="text-[10px] text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                <span className={isErr ? 'text-rose-300 font-semibold' : 'text-amber-300 font-semibold'}>
+                                  {isErr ? 'خطای الزامی' : 'هشدار هندسی'}
                                 </span>
-                              </div>
-                              <div className="flex items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveStep(2)}
-                                  className="text-[10px] font-semibold text-slate-300 hover:text-white"
-                                >
-                                  جزئیات کامل
-                                </button>
-                                {matchedFix && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setSelectedActionId(matchedFix.id);
-                                      setActiveStep(3);
-                                    }}
-                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 hover:text-emerald-200"
-                                  >
-                                    <Wand2 className="w-3 h-3 shrink-0" />
-                                    <span>اصلاح هوشمند ({matchedFix.projectedScore}٪)</span>
-                                  </button>
+                                <span className="text-slate-700" aria-hidden="true">·</span>
+                                <span>{CATEGORY_LABELS_FA[issue.category]}</span>
+                                {legText && (
+                                  <>
+                                    <span className="text-slate-700" aria-hidden="true">·</span>
+                                    <span className="font-mono text-cyan-300">{legText}</span>
+                                  </>
                                 )}
                               </div>
                             </div>
+                          </div>
+
+                          {matchedFix && (
+                            <button
+                              type="button"
+                              disabled={scenario.isLocked}
+                              onClick={() => handleApplyAction(matchedFix)}
+                              className="min-h-[28px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                            >
+                              <Wand2 className="w-3 h-3 shrink-0" />
+                              <span>
+                                اصلاح ({matchedFix.projectedScore}٪
+                                {gain > 0 ? ` +${gain}` : ''})
+                              </span>
+                            </button>
                           )}
+                        </div>
+
+                        <p className="text-[11px] text-slate-300 leading-relaxed">
+                          {issue.detailFa}
+                        </p>
+
+                        <div className="rounded-lg bg-[#070c18] border border-cyan-500/25 px-2.5 py-2 flex items-start gap-2 text-[10.5px] text-cyan-100 leading-relaxed">
+                          <Wrench className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="font-bold text-cyan-300">راهنمای اصلاح دستی: </span>
+                            <span>{manualHint}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Right/Secondary Column: All Ranked Auto-Fixes & Best-Fit Pattern Alternatives */}
+            <div className={`${isWideLayout ? 'lg:col-span-5' : ''} space-y-2.5`}>
+              {/* Corrective Action Plans */}
+              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>پیشنهادهای اصلاح خودکار</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-[10.5px] text-cyan-300">
+                    {auditResult.correctiveActions.length} راهکار
+                  </span>
+                </div>
+
+                {auditResult.correctiveActions.length === 0 ? (
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {hasIssues
+                      ? 'برای این موارد راهکار خودکار یکپارچه وجود ندارد؛ مطابق راهنمای دستی بالای هر خطا، نقاط را روی چارت یا اسلایدر قیمت جابه‌جا کنید.'
+                      : 'الگوی فعلی نیازی به اصلاح خودکار ندارد.'}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {auditResult.correctiveActions.map(action => {
+                      const delta = action.projectedScore - auditResult.summary.validityScore;
+                      const isPreviewOpen = previewActionId === action.id;
+                      return (
+                        <div
+                          key={action.id}
+                          className="rounded-xl bg-[#070c18] border border-slate-800/90 p-2.5 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                {action.kind === 'MORPH_PATTERN' ? (
+                                  <GitCompare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                                ) : (
+                                  <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                )}
+                                <h5 className="text-[11.5px] font-bold text-white leading-snug">
+                                  {action.titleFa}
+                                </h5>
+                              </div>
+                              <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                                {action.descriptionFa}
+                              </p>
+                            </div>
+
+                            <div className="text-left font-mono tabular-nums shrink-0">
+                              <div
+                                className={`text-xs font-black ${
+                                  action.projectedValid ? 'text-emerald-400' : 'text-amber-300'
+                                }`}
+                              >
+                                {action.projectedScore}٪
+                              </div>
+                              {delta > 0 && (
+                                <div className="text-[9.5px] text-emerald-300">+{delta}٪</div>
+                              )}
+                            </div>
+                          </div>
+
+                          {isPreviewOpen && (
+                            <div className="rounded-lg bg-slate-950 border border-indigo-500/35 p-2 space-y-1.5 text-[10.5px]">
+                              <div className="grid grid-cols-2 rounded-md bg-[#090f1d] border border-slate-800 divide-x divide-x-reverse divide-slate-800 text-center font-mono tabular-nums">
+                                <div className="p-1.5">
+                                  <div className="font-sans text-[9.5px] text-slate-400">امتیاز فعلی</div>
+                                  <div className="font-bold text-rose-300">
+                                    {auditResult.summary.validityScore}٪
+                                  </div>
+                                </div>
+                                <div className="p-1.5">
+                                  <div className="font-sans text-[9.5px] text-slate-400">پس از اصلاح</div>
+                                  <div className="font-bold text-emerald-400">
+                                    {action.projectedScore}٪
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="font-mono text-cyan-300">{action.previewDiffFa}</div>
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]">
+                            <span className="font-mono text-amber-300 truncate">
+                              {action.impactBadgeFa}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewActionId(prev => (prev === action.id ? null : action.id))
+                                }
+                                className="min-h-[26px] px-2 py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>{isPreviewOpen ? 'بستن' : 'پیش‌نمایش'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={scenario.isLocked}
+                                onClick={() => handleApplyAction(action)}
+                                className="min-h-[26px] px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>اعمال</span>
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       );
                     })}
                   </div>
+                )}
+              </div>
+
+              {/* Quick Valid Alternative Pattern Candidates */}
+              {betterAlternativePatterns.length > 0 && onApplyPattern && (
+                <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <GitCompare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span>بهترین الگوهای جایگزین روی نقاط فعلی</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('PATTERNS_AND_TRAITS')}
+                      className="text-[10px] font-semibold text-cyan-300 hover:text-cyan-200 whitespace-nowrap"
+                    >
+                      ماتریس ۱۵ الگو
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {betterAlternativePatterns.map(ev => (
+                      <div
+                        key={ev.patternType}
+                        className="px-2.5 py-2 rounded-lg bg-[#070c18] border border-slate-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold text-slate-100 truncate">
+                            {ev.shortLabelFa}
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+                            {ev.statusLabelFa} · اعتبار {ev.validityScore}٪
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={scenario.isLocked}
+                          onClick={() => handleApplyPatternChoice(ev.patternType)}
+                          className="min-h-[28px] px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          <span>تبدیل</span>
+                          <ArrowLeft className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: COMPLETE RULES AUDIT & STEP-0 / BOTTOM HEALTH */}
+        {activeTab === 'RULES_AUDIT' && (
+          <div className="space-y-3">
+            {/* Step-0 Pre-flight & Absolute Bottom Summary Grid */}
+            <div className={`grid gap-2.5 ${isWideLayout ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-2.5 space-y-1 text-[10.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                    <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span>گام ۰: بررسی داده ورودی چارت</span>
+                  </span>
+                  <span
+                    className={`font-mono font-bold ${
+                      auditResult.inputValidation.valid ? 'text-emerald-400' : 'text-rose-300'
+                    }`}
+                  >
+                    {auditResult.inputValidation.valid ? 'داده سالم' : 'نقص داده'}
+                  </span>
+                </div>
+                <div className="text-slate-400 font-mono tabular-nums">
+                  {auditResult.inputValidation.candleCount} کندل · دوجی {auditResult.inputValidation.dojiPct}٪ · شروع پیشنهادی:{' '}
+                  <span className="text-cyan-300 font-bold">
+                    {auditResult.inputValidation.recommendedStartTf}
+                  </span>
                 </div>
               </div>
-            )}
 
-            {step1View === 'ALL_PATTERNS' && (
-              <div className="space-y-2.5">
-                <AllPatternsEvaluationMatrix
-                  evaluations={auditResult.allPatternEvaluations}
-                  currentPattern={scenario.patternType}
-                  isLocked={scenario.isLocked}
-                  onApplyPattern={onApplyPattern ? handleApplyPatternChoice : undefined}
-                  compact
-                />
-                {auditResult.summary.unifiedDetection && (
-                  <UnifiedPatternDetectionSummary
-                    report={auditResult.summary.unifiedDetection}
-                    isLocked={scenario.isLocked}
-                    variant="compact"
-                    onApplyPattern={onApplyPattern ? handleApplyPatternChoice : undefined}
-                  />
+              <div className="rounded-xl bg-[#0b1222] border border-slate-800 p-2.5 space-y-1 text-[10.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-200 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span>کف مطلق و کف‌های معتبر</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-cyan-300 font-bold">
+                    {auditResult.absoluteBottom.absoluteBottomPrice.toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-slate-400 leading-relaxed">
+                  {auditResult.absoluteBottom.reasonFa}
+                </p>
+              </div>
+            </div>
+
+            {/* Alerts from Engine (Extension / Mislabeling / Wave5 Terminal) */}
+            {(auditResult.summary.detectedExtension ||
+              (auditResult.summary.mislabelingStatus && auditResult.summary.mislabelingStatus !== 'CLEAN') ||
+              auditResult.summary.wave5TerminalWarning) && (
+              <div className="rounded-xl bg-[#0b1222] border border-slate-800 divide-y divide-slate-800/80 text-[10.5px]">
+                {auditResult.summary.detectedExtension && (
+                  <div className="p-2.5 flex items-center justify-between gap-2 text-indigo-200">
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>کشیدگی فعال: {auditResult.summary.detectedExtension}</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-amber-300">Extension</span>
+                  </div>
+                )}
+                {auditResult.summary.mislabelingStatus &&
+                  auditResult.summary.mislabelingStatus !== 'CLEAN' && (
+                    <div className="p-2.5 space-y-0.5 text-amber-200">
+                      <div className="font-bold">
+                        {auditResult.summary.mislabelingStatus === 'MISLABELING'
+                          ? 'هشدار برچسب‌گذاری نادرست'
+                          : auditResult.summary.mislabelingStatus === 'VALID_ALTERNATIVE'
+                          ? 'الگوی جایگزین معتبر شناسایی شد'
+                          : 'ساختار نامعتبر'}
+                      </div>
+                      {auditResult.summary.mislabelingReasonFa && (
+                        <p className="text-slate-300 leading-relaxed">
+                          {auditResult.summary.mislabelingReasonFa}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                {auditResult.summary.wave5TerminalWarning && (
+                  <div className="p-2.5 text-rose-200 flex items-center gap-2">
+                    <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <span>
+                      هشدار موج ۵ کشیده/ترمینال (CB-Wave ≥ 100٪ W4): ریسک چرخش ناگهانی بالا است.
+                    </span>
+                  </div>
                 )}
               </div>
             )}
 
-            {step1View === 'SPECIALIZED' && (
-              <div className="space-y-2.5 text-[10.5px]">
-                {/* Step 0 Pre-flight + Absolute Bottom */}
-                <div className="rounded-xl bg-slate-950/90 border border-slate-800/80 divide-y divide-slate-800/75">
-                  <div className="p-2.5 flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-slate-200 font-semibold">
-                      <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      <span>
-                        گام ۰: {auditResult.inputValidation.candleCount} کندل · دوجی{' '}
-                        {auditResult.inputValidation.dojiPct}٪ · پیشنهاد{' '}
-                        <span className="font-mono text-cyan-300">
-                          {auditResult.inputValidation.recommendedStartTf}
-                        </span>
-                      </span>
-                    </span>
-                    <span
-                      className={`font-mono text-[10px] font-bold shrink-0 ${
-                        auditResult.inputValidation.valid ? 'text-emerald-400' : 'text-rose-300'
+            {/* Status & Category Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0b1222] border border-slate-800 rounded-xl p-2">
+              <div className="flex items-center gap-1 flex-wrap text-[10.5px]">
+                {([
+                  ['ALL', `همه (${auditResult.checks.length})`],
+                  ['FAILED', `خطاها (${auditResult.strictErrors.length})`],
+                  ['WARNINGS', `هشدارها (${auditResult.strictWarnings.length})`],
+                  ['PASSED', `تاییدشده (${auditResult.passedChecks})`]
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setRuleStatusFilter(key)}
+                    className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
+                      ruleStatusFilter === key
+                        ? 'bg-cyan-600 text-white'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={ruleCategoryFilter}
+                onChange={e => setRuleCategoryFilter(e.target.value as RuleCategoryFilter)}
+                aria-label="فیلتر دسته قوانین"
+                className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[10.5px] text-slate-200 outline-none focus:border-cyan-500"
+              >
+                <option value="ALL">همه دسته‌ها</option>
+                <option value="STRUCTURE">ساختار و ترتیب</option>
+                <option value="CARDINAL">قوانین کاردینال</option>
+                <option value="FRACTAL">فراکتال</option>
+                <option value="FIBONACCI">نسبت فیبوناچی</option>
+              </select>
+            </div>
+
+            {/* Rules Timeline Table */}
+            <div
+              data-testid="audit-rules-timeline"
+              className="rounded-xl bg-[#0b1222] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden"
+            >
+              {filteredChecks.length === 0 ? (
+                <div className="p-4 text-center text-xs text-slate-400">
+                  موردی با فیلتر انتخاب‌شده یافت نشد.
+                </div>
+              ) : (
+                filteredChecks.map((chk, cIdx) => {
+                  const matchedFix = !chk.passed
+                    ? auditResult.correctiveActions.find(a => a.ruleId === chk.id)
+                    : undefined;
+                  const manualHint = !chk.passed
+                    ? buildManualFixSuggestionFa(chk, scenario, parentRole)
+                    : null;
+                  const legText = getLegBadgeText(scenario.vertices, chk.involvedLegIndex);
+
+                  return (
+                    <div
+                      key={`${chk.id}-${cIdx}`}
+                      onMouseEnter={() => {
+                        if (chk.involvedLegIndex !== undefined) {
+                          onHighlightLeg?.(chk.involvedLegIndex);
+                        }
+                      }}
+                      onMouseLeave={() => onHighlightLeg?.(null)}
+                      className={`p-2.5 space-y-1.5 transition-colors ${
+                        chk.passed
+                          ? 'hover:bg-slate-900/50'
+                          : chk.severity === 'ERROR'
+                          ? 'bg-rose-950/15 hover:bg-rose-950/25'
+                          : 'bg-amber-950/12 hover:bg-amber-950/20'
                       }`}
                     >
-                      {auditResult.inputValidation.valid ? 'داده سالم' : 'نقص داده'}
-                    </span>
-                  </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {chk.passed ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          ) : chk.severity === 'ERROR' ? (
+                            <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          ) : (
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          )}
+                          <span
+                            className={`text-[11px] font-bold truncate ${
+                              chk.passed
+                                ? 'text-slate-100'
+                                : chk.severity === 'ERROR'
+                                ? 'text-rose-200'
+                                : 'text-amber-200'
+                            }`}
+                          >
+                            {chk.titleFa}
+                          </span>
+                        </div>
 
-                  <div className="p-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-200 flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                        <span>کف مطلق و کف‌های معتبر</span>
-                      </span>
-                      <span className="font-mono tabular-nums text-cyan-300 font-bold">
-                        {auditResult.absoluteBottom.absoluteBottomPrice.toLocaleString()}
+                        <div className="flex items-center gap-1.5 shrink-0 text-[10px] font-mono">
+                          {legText && <span className="text-cyan-300">{legText}</span>}
+                          <span className="text-slate-500">{CATEGORY_LABELS_FA[chk.category]}</span>
+                          <span
+                            className={`font-bold ${
+                              chk.passed
+                                ? 'text-emerald-400'
+                                : chk.severity === 'ERROR'
+                                ? 'text-rose-300'
+                                : 'text-amber-300'
+                            }`}
+                          >
+                            {chk.passed ? 'تایید' : chk.severity === 'ERROR' ? 'ناموفق' : 'هشدار'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="text-[10.5px] text-slate-400 leading-relaxed pr-5">
+                        {chk.detailFa}
+                      </p>
+
+                      {!chk.passed && manualHint && (
+                        <div className="mr-5 rounded-lg bg-[#070c18] border border-slate-800 px-2.5 py-1.5 flex items-center justify-between gap-2 flex-wrap">
+                          <div className="text-[10px] text-cyan-200 leading-relaxed flex items-start gap-1.5 flex-1 min-w-[200px]">
+                            <Wrench className="w-3 h-3 text-cyan-400 shrink-0 mt-0.5" />
+                            <span>{manualHint}</span>
+                          </div>
+                          {matchedFix && (
+                            <button
+                              type="button"
+                              disabled={scenario.isLocked}
+                              onClick={() => handleApplyAction(matchedFix)}
+                              className="min-h-[26px] px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                            >
+                              <Wand2 className="w-3 h-3 shrink-0" />
+                              <span>اعمال اصلاح ({matchedFix.projectedScore}٪)</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: 15-PATTERN MATRIX, SPECIALIZED INSPECTOR & WAVE TRAITS */}
+        {activeTab === 'PATTERNS_AND_TRAITS' && (
+          <div className={`grid gap-3 ${isWideLayout ? 'grid-cols-1 lg:grid-cols-12 items-start' : 'grid-cols-1'}`}>
+            {/* 15-Pattern Comparison Matrix & Unified Detection */}
+            <div className={`${isWideLayout ? 'lg:col-span-7' : ''} space-y-2.5`}>
+              {auditResult.summary.unifiedDetection && (
+                <UnifiedPatternDetectionSummary
+                  report={auditResult.summary.unifiedDetection}
+                  isLocked={scenario.isLocked}
+                  variant="compact"
+                  onApplyPattern={onApplyPattern ? handleApplyPatternChoice : undefined}
+                />
+              )}
+
+              <AllPatternsEvaluationMatrix
+                evaluations={auditResult.allPatternEvaluations}
+                currentPattern={scenario.patternType}
+                isLocked={scenario.isLocked}
+                onApplyPattern={onApplyPattern ? handleApplyPatternChoice : undefined}
+                compact
+              />
+            </div>
+
+            {/* Active Specialized Pattern Inspector & Session 19 Wave Traits */}
+            <div className={`${isWideLayout ? 'lg:col-span-5' : ''} space-y-2.5 text-[10.5px]`}>
+              {/* Active Pattern Specialized Engine Analysis */}
+              <div className="p-3 rounded-xl bg-[#0b1222] border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-2">
+                  <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>بازرس تخصصی الگوی فعال</span>
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-300 font-bold">
+                    اطمینان{' '}
+                    {auditResult.specializedReport.data.confidence <= 1
+                      ? Math.round(auditResult.specializedReport.data.confidence * 100)
+                      : Math.round(auditResult.specializedReport.data.confidence)}
+                    ٪
+                  </span>
+                </div>
+
+                {auditResult.specializedReport.kind === 'MOTIVE' && (
+                  <div className="space-y-1.5 text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-white">
+                      <span>{auditResult.specializedReport.data.patternLabelFa}</span>
+                      <span className="font-mono text-cyan-300 tabular-nums">
+                        W2: {auditResult.specializedReport.data.w2Pct}٪ · W4:{' '}
+                        {auditResult.specializedReport.data.w4Pct}٪
                       </span>
                     </div>
-                    <p className="text-[10px] text-slate-400 leading-relaxed">
-                      {auditResult.absoluteBottom.reasonFa}
+                    <p className="text-slate-400 leading-relaxed">
+                      {auditResult.specializedReport.data.overlapTextFa} ·{' '}
+                      {auditResult.specializedReport.data.w5VsW3Fa}
                     </p>
                   </div>
+                )}
 
-                  {auditResult.summary.detectedExtension && (
-                    <div className="p-2.5 flex items-center justify-between gap-2 text-indigo-200">
-                      <span className="flex items-center gap-1.5 font-semibold">
-                        <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                        <span>کشیدگی فعال: {auditResult.summary.detectedExtension}</span>
+                {auditResult.specializedReport.kind === 'DIAGONAL' && (
+                  <div className="space-y-1.5 text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-white">
+                      <span>{auditResult.specializedReport.data.variantLabelFa}</span>
+                      <span className="font-mono text-amber-300">
+                        موج {auditResult.specializedReport.data.waveLocation}
+                        {auditResult.specializedReport.data.isCommonLocation ? '' : ' (نادر)'} ·{' '}
+                        {auditResult.specializedReport.data.wave2Covered100
+                          ? 'پوشش ۱۰۰٪ موج ۲'
+                          : 'عدم پوشش ۱۰۰٪ موج ۲'}
                       </span>
-                      <span className="font-mono text-[10px] text-amber-300">کشیده</span>
                     </div>
-                  )}
-
-                  {auditResult.summary.mislabelingStatus &&
-                    auditResult.summary.mislabelingStatus !== 'CLEAN' && (
-                      <div className="p-2.5 space-y-0.5 text-amber-200">
-                        <div className="font-bold">
-                          {auditResult.summary.mislabelingStatus === 'MISLABELING'
-                            ? 'هشدار برچسب‌گذاری نادرست'
-                            : auditResult.summary.mislabelingStatus === 'VALID_ALTERNATIVE'
-                            ? 'الگوی جایگزین معتبر شناسایی شد'
-                            : 'ساختار نامعتبر'}
-                        </div>
-                        {auditResult.summary.mislabelingReasonFa && (
-                          <p className="text-[10px] text-slate-300 leading-relaxed">
-                            {auditResult.summary.mislabelingReasonFa}
-                          </p>
-                        )}
-                      </div>
+                    <p className="text-slate-400 leading-relaxed">
+                      {auditResult.specializedReport.data.correctionTargetRangeFa} ·{' '}
+                      {auditResult.specializedReport.data.correctionDepthFa}
+                    </p>
+                    {auditResult.specializedReport.data.warnings.length > 0 && (
+                      <p className="text-amber-300 leading-relaxed">
+                        {auditResult.specializedReport.data.warnings[0]}
+                      </p>
                     )}
+                  </div>
+                )}
 
-                  {auditResult.summary.wave5TerminalWarning && (
-                    <div className="p-2.5 text-rose-200 flex items-center gap-2">
-                      <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                {auditResult.specializedReport.kind === 'ZIGZAG' && (
+                  <div className="space-y-1.5 text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-white">
                       <span>
-                        هشدار موج ۵ کشیده/ترمینال (CB-Wave ≥ 100٪ W4): ریسک چرخش ناگهانی بالا است.
+                        {auditResult.specializedReport.data.subTypeLabelFa} (
+                        {auditResult.specializedReport.data.structureLabel})
+                      </span>
+                      <span className="font-mono text-cyan-300 tabular-nums">
+                        B/A: {auditResult.specializedReport.data.bOverARatioPct}٪ · C/A:{' '}
+                        {auditResult.specializedReport.data.cOverARatioPct}٪
                       </span>
                     </div>
-                  )}
-                </div>
-
-                {/* Active Pattern Specialized Engine Analysis */}
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-2">
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 pb-1.5">
-                    <span className="font-bold text-cyan-300 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                      <span>تحلیل تخصصی الگوی فعال</span>
-                    </span>
-                    <span className="font-mono tabular-nums text-slate-400">
-                      اطمینان{' '}
-                      {auditResult.specializedReport.data.confidence <= 1
-                        ? Math.round(auditResult.specializedReport.data.confidence * 100)
-                        : Math.round(auditResult.specializedReport.data.confidence)}
-                      ٪
-                    </span>
+                    <p className="text-slate-400 leading-relaxed">
+                      {auditResult.specializedReport.data.waveCClassFa} · هدف پساالگویی (
+                      {auditResult.specializedReport.data.postPatternBasisFa}):{' '}
+                      {auditResult.specializedReport.data.postPatternTargetPrice.toLocaleString()}
+                      {auditResult.specializedReport.data.isAbCd
+                        ? ` · AB=CD (تلورانس ${auditResult.specializedReport.data.abCdTolerancePct}٪)`
+                        : ''}
+                    </p>
+                    {auditResult.specializedReport.data.warnings.length > 0 && (
+                      <p className="text-amber-300 leading-relaxed">
+                        {auditResult.specializedReport.data.warnings[0]}
+                      </p>
+                    )}
                   </div>
+                )}
 
-                  {auditResult.specializedReport.kind === 'MOTIVE' && (
-                    <div className="space-y-1 text-slate-300">
-                      <div className="flex items-center justify-between font-semibold text-white">
-                        <span>{auditResult.specializedReport.data.patternLabelFa}</span>
-                        <span className="font-mono text-cyan-300 tabular-nums">
-                          W2: {auditResult.specializedReport.data.w2Pct}٪ · W4:{' '}
-                          {auditResult.specializedReport.data.w4Pct}٪
-                        </span>
-                      </div>
-                      <p className="text-slate-400 leading-relaxed">
-                        {auditResult.specializedReport.data.overlapTextFa} ·{' '}
-                        {auditResult.specializedReport.data.w5VsW3Fa}
-                      </p>
+                {auditResult.specializedReport.kind === 'FLAT' && (
+                  <FlatPatternPanel scenario={scenario} candles={candles} />
+                )}
+
+                {auditResult.specializedReport.kind === 'TRIANGLE' && (
+                  <TrianglePatternInspector
+                    scenario={scenario}
+                    candles={candles}
+                    parentRole={parentRole}
+                    parentWaveLabel={parentWaveLabel}
+                    onApplyPattern={onApplyPattern ? handleApplyPatternChoice : undefined}
+                    compact
+                  />
+                )}
+
+                {auditResult.specializedReport.kind === 'COMPLEX' && (
+                  <div className="space-y-1.5 text-slate-300">
+                    <div className="flex items-center justify-between font-semibold text-white">
+                      <span>{auditResult.specializedReport.data.priorityLabelFa}</span>
+                      <span className="font-mono text-cyan-300">
+                        {auditResult.specializedReport.data.patternSignature} · X:{' '}
+                        {auditResult.specializedReport.data.xWaveCandleCount} کندل
+                      </span>
                     </div>
-                  )}
-
-                  {auditResult.specializedReport.kind === 'DIAGONAL' && (
-                    <div className="space-y-1 text-slate-300">
-                      <div className="flex items-center justify-between font-semibold text-white">
-                        <span>{auditResult.specializedReport.data.variantLabelFa}</span>
-                        <span className="font-mono text-amber-300">
-                          موج {auditResult.specializedReport.data.waveLocation}
-                          {auditResult.specializedReport.data.isCommonLocation ? '' : ' (نادر)'} ·{' '}
-                          {auditResult.specializedReport.data.wave2Covered100
-                            ? 'پوشش ۱۰۰٪ موج ۲'
-                            : 'عدم پوشش ۱۰۰٪ موج ۲'}
-                        </span>
-                      </div>
-                      <p className="text-slate-400 leading-relaxed">
-                        {auditResult.specializedReport.data.correctionTargetRangeFa} ·{' '}
-                        {auditResult.specializedReport.data.correctionDepthFa}
-                      </p>
-                      {auditResult.specializedReport.data.warnings.length > 0 && (
-                        <p className="text-[10.5px] text-amber-300 leading-relaxed">
-                          {auditResult.specializedReport.data.warnings[0]}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {auditResult.specializedReport.kind === 'ZIGZAG' && (
-                    <div className="space-y-1 text-slate-300">
-                      <div className="flex items-center justify-between font-semibold text-white">
-                        <span>
-                          {auditResult.specializedReport.data.subTypeLabelFa} (
-                          {auditResult.specializedReport.data.structureLabel})
-                        </span>
-                        <span className="font-mono text-cyan-300 tabular-nums">
-                          B/A: {auditResult.specializedReport.data.bOverARatioPct}٪ · C/A:{' '}
-                          {auditResult.specializedReport.data.cOverARatioPct}٪
-                        </span>
-                      </div>
-                      <p className="text-slate-400 leading-relaxed">
-                        {auditResult.specializedReport.data.waveCClassFa} · هدف پساالگویی (
-                        {auditResult.specializedReport.data.postPatternBasisFa}):{' '}
-                        {auditResult.specializedReport.data.postPatternTargetPrice.toLocaleString()}
-                        {auditResult.specializedReport.data.isAbCd
-                          ? ` · AB=CD (تلورانس ${auditResult.specializedReport.data.abCdTolerancePct}٪)`
-                          : ''}
-                      </p>
-                      {auditResult.specializedReport.data.warnings.length > 0 && (
-                        <p className="text-[10.5px] text-amber-300 leading-relaxed">
-                          {auditResult.specializedReport.data.warnings[0]}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {auditResult.specializedReport.kind === 'FLAT' && (
-                    <FlatPatternPanel scenario={scenario} candles={candles} />
-                  )}
-
-                  {auditResult.specializedReport.kind === 'TRIANGLE' && (
-                    <TrianglePatternInspector
-                      scenario={scenario}
-                      candles={candles}
-                      parentRole={parentRole}
-                      parentWaveLabel={parentWaveLabel}
-                      onApplyPattern={onApplyPattern ? handleApplyPatternChoice : undefined}
-                      compact
-                    />
-                  )}
-
-                  {auditResult.specializedReport.kind === 'COMPLEX' && (
-                    <div className="space-y-1 text-slate-300">
-                      <div className="flex items-center justify-between font-semibold text-white">
-                        <span>{auditResult.specializedReport.data.priorityLabelFa}</span>
-                        <span className="font-mono text-cyan-300">
-                          {auditResult.specializedReport.data.patternSignature} · X:{' '}
-                          {auditResult.specializedReport.data.xWaveCandleCount} کندل
-                        </span>
-                      </div>
-                      <p className="text-slate-400 leading-relaxed">
-                        {auditResult.specializedReport.data.recommendFa}
-                      </p>
-                    </div>
-                  )}
-                </div>
+                    <p className="text-slate-400 leading-relaxed">
+                      {auditResult.specializedReport.data.recommendFa}
+                    </p>
+                  </div>
+                )}
               </div>
-            )}
 
-            {step1View === 'TRAITS' && (
-              <div className="space-y-2 text-[10.5px]">
+              {/* Session 19 Wave Traits & Capital/Signal Checklist */}
+              <div className="p-3 rounded-xl bg-[#0b1222] border border-slate-800 space-y-2">
+                <div className="text-xs font-bold text-slate-100 border-b border-slate-800/80 pb-1.5">
+                  شخصیت امواج و مدیریت ریسک
+                </div>
+
                 {auditResult.waveCharacteristics.waveAIdentificationWarningFa && (
-                  <div className="p-2 rounded-lg bg-amber-950/30 border border-amber-500/35 text-amber-200 leading-relaxed">
+                  <div className="p-2 rounded-lg bg-amber-950/25 border border-amber-500/35 text-amber-200 leading-relaxed">
                     {auditResult.waveCharacteristics.waveAIdentificationWarningFa}
                   </div>
                 )}
 
-                <div className="rounded-xl bg-slate-950/90 border border-slate-800/80 divide-y divide-slate-800/75">
+                <div className="rounded-lg bg-[#070c18] border border-slate-800/80 divide-y divide-slate-800/75">
                   {auditResult.waveCharacteristics.items.map((w, idx) => (
                     <div key={idx} className="p-2 flex items-start justify-between gap-2">
                       <div className="space-y-0.5 min-w-0">
@@ -1563,7 +1797,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                   ))}
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-1 text-slate-300">
+                <div className="p-2.5 rounded-lg bg-[#070c18] border border-slate-800/80 space-y-1 text-slate-300">
                   {auditResult.waveCharacteristics.capitalManagementChecklistFa.map((line, i) => (
                     <div key={i} className={i === 0 ? 'font-bold text-emerald-300' : 'leading-relaxed'}>
                       {line}
@@ -1572,7 +1806,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                 </div>
 
                 {auditResult.waveCharacteristics.signalGenerationChecklistFa && (
-                  <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-1 text-slate-300">
+                  <div className="p-2.5 rounded-lg bg-[#070c18] border border-slate-800/80 space-y-1 text-slate-300">
                     {auditResult.waveCharacteristics.signalGenerationChecklistFa.map((line, i) => (
                       <div key={i} className={i === 0 ? 'font-bold text-cyan-300' : 'leading-relaxed'}>
                         {line}
@@ -1583,7 +1817,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
                 {(auditResult.waveCharacteristics.riskManagementSummaryFa ||
                   auditResult.waveCharacteristics.priceActionRoleFa) && (
-                  <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800/80 space-y-1 text-slate-300 leading-relaxed">
+                  <div className="p-2.5 rounded-lg bg-[#070c18] border border-slate-800/80 space-y-1 text-slate-300 leading-relaxed">
                     {auditResult.waveCharacteristics.riskManagementSummaryFa && (
                       <div className="text-amber-200">
                         {auditResult.waveCharacteristics.riskManagementSummaryFa}
@@ -1595,346 +1829,8 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                   </div>
                 )}
               </div>
-            )}
-          </div>
-        )}
-
-        {/* STAGE 2: Visual Failure Root-Cause Timeline & Explicit Manual Fixes */}
-        {activeStep === 2 && (
-          <div className="space-y-2.5">
-            {auditResult.strictErrors.length === 0 && auditResult.strictWarnings.length === 0 ? (
-              <div className="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/40 text-emerald-100 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>
-                  هیچ خطا یا هشداری یافت نشد؛ تمامی قوانین سخت‌گیرانه و هندسی تایید شده‌اند.
-                </span>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                  <span>برای برجسته‌شدن یال مربوطه روی چارت، نشانگر را روی گام ببرید:</span>
-                  <span className="font-mono tabular-nums text-rose-300 shrink-0">
-                    {auditResult.strictErrors.length} خطا · {auditResult.strictWarnings.length} هشدار
-                  </span>
-                </div>
-
-                <div className="relative pr-4 space-y-2 before:content-[''] before:absolute before:top-3 before:bottom-3 before:right-[7px] before:w-px before:bg-slate-800">
-                  {[...auditResult.strictErrors, ...auditResult.strictWarnings].map((issue, idx) => {
-                    const matchedFix =
-                      auditResult.correctiveActions.find(a => a.ruleId === issue.id) ||
-                      auditResult.correctiveActions[0];
-                    const manualFixText = buildManualFixSuggestionFa(issue, scenario, parentRole);
-                    return (
-                      <div
-                        key={`${issue.id}-${idx}`}
-                        onMouseEnter={() => {
-                          if (issue.involvedLegIndex !== undefined) {
-                            onHighlightLeg?.(issue.involvedLegIndex);
-                          }
-                        }}
-                        onMouseLeave={() => onHighlightLeg?.(null)}
-                        className={`relative rounded-xl border p-2.5 space-y-2 transition-colors ${
-                          issue.severity === 'ERROR'
-                            ? 'bg-rose-950/20 border-rose-500/45'
-                            : 'bg-amber-950/15 border-amber-500/35'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`absolute -right-[16px] top-3.5 w-3 h-3 rounded-full border-2 bg-slate-950 ${
-                            issue.severity === 'ERROR' ? 'border-rose-400' : 'border-amber-400'
-                          }`}
-                        />
-
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-xs font-bold min-w-0">
-                            {issue.severity === 'ERROR' ? (
-                              <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                            ) : (
-                              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                            )}
-                            <span
-                              className={
-                                issue.severity === 'ERROR' ? 'text-rose-200' : 'text-amber-200'
-                              }
-                            >
-                              {issue.titleFa}
-                            </span>
-                          </div>
-                          <span
-                            className={`font-mono text-[9.5px] font-bold shrink-0 ${
-                              issue.severity === 'ERROR' ? 'text-rose-300' : 'text-amber-300'
-                            }`}
-                          >
-                            {issue.severity === 'ERROR' ? 'خطای الزامی' : 'هشدار'}
-                          </span>
-                        </div>
-
-                        <p className="text-[11px] text-slate-300 leading-relaxed">
-                          {issue.detailFa}
-                        </p>
-
-                        <div className="rounded-lg bg-slate-950/90 border border-cyan-500/30 p-2 flex items-start gap-1.5 text-[10.5px] text-cyan-100 leading-relaxed">
-                          <Wrench className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-                          <div>
-                            <span className="font-bold text-cyan-300">راهکار اصلاح دستی: </span>
-                            <span>{manualFixText}</span>
-                          </div>
-                        </div>
-
-                        {matchedFix && (
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedActionId(matchedFix.id);
-                                setActiveStep(3);
-                              }}
-                              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-300 hover:text-emerald-200 transition-colors"
-                            >
-                              <Wand2 className="w-3 h-3 shrink-0" />
-                              <span>اصلاح خودکار در مرحله ۳ ({matchedFix.projectedScore}٪)</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* STAGE 3: Ranked Corrective Solutions */}
-        {activeStep === 3 && (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-slate-300 font-semibold">
-                انتخاب راهکار اصلاحی (همراه با تخمین اعتبار جدید):
-              </span>
-              <span className="font-mono text-amber-300 tabular-nums">
-                {auditResult.correctiveActions.length} راهکار
-              </span>
             </div>
-
-            {hasIssues && (
-              <div className="rounded-xl bg-slate-950/90 border border-cyan-500/30 p-2.5 space-y-1.5">
-                <div className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Wrench className="w-3.5 h-3.5 shrink-0" />
-                  <span>چک‌لیست اصلاح دستی روی چارت یا اسلایدر قیمت</span>
-                </div>
-                <div className="space-y-1">
-                  {[...auditResult.strictErrors, ...auditResult.strictWarnings]
-                    .slice(0, 4)
-                    .map((issue, mIdx) => (
-                      <div
-                        key={`man-${issue.id}-${mIdx}`}
-                        className="text-[10.5px] text-slate-300 leading-relaxed flex items-start gap-1.5"
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
-                            issue.severity === 'ERROR' ? 'bg-rose-400' : 'bg-amber-400'
-                          }`}
-                        />
-                        <span>
-                          <strong className="text-white">{issue.titleFa}: </strong>
-                          {buildManualFixSuggestionFa(issue, scenario, parentRole)}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            )}
-
-            {auditResult.correctiveActions.length === 0 ? (
-              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
-                راهکار خودکار برای این خطا وجود ندارد؛ از چک‌لیست دستی بالا یا تب «ویرایش» برای جابجایی نقاط پیوت روی کندل‌های چارت استفاده کنید.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {auditResult.correctiveActions.map(action => {
-                  const isChosen = selectedAction?.id === action.id;
-                  const delta = action.projectedScore - auditResult.summary.validityScore;
-                  return (
-                    <div
-                      key={action.id}
-                      onClick={() => setSelectedActionId(action.id)}
-                      className={`p-3 rounded-xl border cursor-pointer transition-colors space-y-2 ${
-                        isChosen
-                          ? 'bg-indigo-950/35 border-indigo-400/65'
-                          : 'bg-slate-950/90 border-slate-800/85 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-2 min-w-0">
-                          <span
-                            className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 mt-0.5 ${
-                              isChosen
-                                ? 'bg-indigo-500 border-indigo-400 text-white'
-                                : 'border-slate-700 bg-slate-900'
-                            }`}
-                          >
-                            {isChosen && <Check className="w-3 h-3 stroke-[3]" />}
-                          </span>
-                          <div className="space-y-0.5 min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              {action.kind === 'MORPH_PATTERN' ? (
-                                <GitCompare className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                              ) : (
-                                <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              )}
-                              <h4 className="text-xs font-bold text-white">{action.titleFa}</h4>
-                            </div>
-                            <p className="text-[11px] text-slate-300 leading-relaxed">
-                              {action.descriptionFa}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="text-left font-mono tabular-nums shrink-0">
-                          <span
-                            className={`text-xs font-black ${
-                              action.projectedValid ? 'text-emerald-400' : 'text-amber-300'
-                            }`}
-                          >
-                            {action.projectedScore}٪
-                          </span>
-                          {delta > 0 && (
-                            <div className="text-[9.5px] text-emerald-300">+{delta}٪ بهبود</div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10.5px] flex-wrap">
-                        <span className="font-mono tabular-nums text-cyan-300">
-                          {action.previewDiffFa}
-                        </span>
-                        <div className="flex items-center gap-2 mr-auto">
-                          <span className="text-amber-300 font-semibold">
-                            {action.impactBadgeFa}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={scenario.isLocked}
-                            onClick={e => {
-                              e.stopPropagation();
-                              setSelectedActionId(action.id);
-                              handleApplyAction(action);
-                            }}
-                            className="min-h-[28px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[10.5px] font-bold whitespace-nowrap transition-colors"
-                          >
-                            اعمال فوری
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
-        )}
-
-        {/* STAGE 4: Before/After Preview & Final Confirmation */}
-        {activeStep === 4 && (
-          <div className="space-y-2.5">
-            {selectedAction ? (
-              <div className="rounded-xl bg-slate-950/90 border border-indigo-500/40 p-3 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <Wand2 className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>پیش‌نمایش نهایی اصلاح انتخابی</span>
-                  </span>
-                </div>
-
-                {/* Before vs After Hairline Grid */}
-                <div className="grid grid-cols-2 rounded-lg bg-[#090f1d] border border-slate-800 divide-x divide-x-reverse divide-slate-800 text-center font-mono tabular-nums">
-                  <div className="p-2">
-                    <div className="font-sans text-[10px] text-slate-400">وضعیت فعلی</div>
-                    <div className="text-sm font-bold text-rose-300">
-                      {auditResult.summary.validityScore}٪
-                    </div>
-                  </div>
-                  <div className="p-2">
-                    <div className="font-sans text-[10px] text-slate-400">پس از اصلاح</div>
-                    <div className="text-sm font-bold text-emerald-400">
-                      {selectedAction.projectedScore}٪
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-[#090f1d] border border-slate-800 space-y-1 text-[11px]">
-                  <div className="font-bold text-cyan-300">{selectedAction.titleFa}</div>
-                  <div className="text-slate-300">{selectedAction.descriptionFa}</div>
-                  <div className="font-mono text-amber-300 pt-1">{selectedAction.previewDiffFa}</div>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={scenario.isLocked}
-                  onClick={handleApplySelectedAction}
-                  className="w-full min-h-[38px] py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>اعمال اصلاح روی چارت و بررسی مجدد</span>
-                </button>
-              </div>
-            ) : !hasIssues ? (
-              <div className="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/40 text-emerald-100 text-xs flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>این سناریو هم‌اکنون معتبر است و نیازی به تغییر اجباری ندارد.</span>
-              </div>
-            ) : (
-              <div className="p-3 rounded-xl bg-slate-950/90 border border-slate-800 text-xs text-slate-400">
-                ابتدا در مرحله ۳ یک اقدام اصلاحی را انتخاب کنید.
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Stepper Footer Navigation */}
-      <div className="px-3 py-2 bg-slate-950/95 border-t border-slate-800/80 flex items-center justify-between gap-2 shrink-0">
-        <button
-          type="button"
-          disabled={activeStep === 1}
-          onClick={() => setActiveStep(prev => Math.max(1, prev - 1) as 1 | 2 | 3 | 4)}
-          className="min-h-[32px] flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-35 border border-slate-800 text-slate-300 text-[11px] font-semibold"
-        >
-          <ArrowRight className="w-3.5 h-3.5" />
-          <span>مرحله قبل</span>
-        </button>
-
-        <span className="text-[10.5px] font-mono text-slate-500 tabular-nums">
-          مرحله {activeStep} از ۴
-        </span>
-
-        {activeStep < 4 ? (
-          <button
-            type="button"
-            onClick={() => setActiveStep(prev => Math.min(4, prev + 1) as 1 | 2 | 3 | 4)}
-            className="min-h-[32px] flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold"
-          >
-            <span>
-              {activeStep === 1
-                ? 'بررسی خطاها'
-                : activeStep === 2
-                ? 'مشاهده راهکارها'
-                : 'پیش‌نمایش و اعمال'}
-            </span>
-            <ArrowLeft className="w-3.5 h-3.5" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled={!selectedAction || scenario.isLocked}
-            onClick={handleApplySelectedAction}
-            className="min-h-[32px] flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-[11px] font-bold"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>اعمال نهایی</span>
-          </button>
         )}
       </div>
     </div>

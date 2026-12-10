@@ -865,7 +865,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                 onClick={() => onSelectScenario(sc.id)}
                 onMouseEnter={() => onHoverScenario?.(sc.id)}
                 onMouseLeave={() => onHoverScenario?.(null)}
-                className={`p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
+                style={{ '--fei-enter-delay': `${Math.min(scIdx, 10) * 32}ms` } as React.CSSProperties}
+                className={`fei-scenario-enter p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                   isActive
                     ? 'bg-[#101a32] border-cyan-500/60'
                     : sc.isPinned
@@ -936,21 +937,34 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         </div>
                       )}
 
-                      {/* Unboxed Metadata Line */}
+                      {/* Unboxed Metadata + Glowing Validity Score Indicator */}
                       <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 flex-wrap">
                         <span className="text-slate-300 font-medium">{patternShort}</span>
                         <span aria-hidden="true" className="text-slate-600">·</span>
                         <span>{sc.currentWave}</span>
                         <span aria-hidden="true" className="text-slate-600">·</span>
-                        <span
-                          className={`font-mono font-bold tabular-nums ${
-                            scHardFails === 0 && sc.vertices.length >= 2
-                              ? 'text-emerald-400'
-                              : 'text-rose-400'
-                          }`}
-                        >
-                          اعتبار {sc.validityScore}%
-                        </span>
+                        {(() => {
+                          const isHealthy = scHardFails === 0 && sc.vertices.length >= 2;
+                          const badgeCls = !isHealthy
+                            ? 'fei-validity-badge fei-validity-badge-invalid'
+                            : sc.validityScore >= 75
+                            ? 'fei-validity-badge fei-validity-badge-valid'
+                            : 'fei-validity-badge fei-validity-badge-warn';
+                          const BadgeIcon = !isHealthy
+                            ? ShieldAlert
+                            : sc.validityScore >= 75
+                            ? ShieldCheck
+                            : AlertTriangle;
+                          return (
+                            <span
+                              data-testid={`studio-validity-badge-${sc.id}`}
+                              className={`${badgeCls} text-[10px]`}
+                            >
+                              <BadgeIcon className="w-3 h-3 shrink-0" />
+                              <span>اعتبار {sc.validityScore}%</span>
+                            </span>
+                          );
+                        })()}
                         <span aria-hidden="true" className="text-slate-600">·</span>
                         <span className="font-mono tabular-nums">{sc.vertices.length} نقطه</span>
                         <span aria-hidden="true" className="text-slate-600">·</span>
@@ -1303,6 +1317,11 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                             key: 'fibLayers',
                             label: 'فیبو',
                             activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                          },
+                          {
+                            key: 'fibTimeZones',
+                            label: 'زمان فیبو',
+                            activeCls: 'bg-teal-500/15 border-teal-500/45 text-teal-200'
                           },
                           {
                             key: 'targets',

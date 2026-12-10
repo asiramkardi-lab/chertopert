@@ -291,6 +291,7 @@ export function normalizeOverlayFlags(raw?: Partial<ScenarioChartOverlayFlags> |
     prz: Boolean(raw.prz),
     tmv: Boolean(raw.tmv),
     fibLayers: Boolean(raw.fibLayers),
+    fibTimeZones: Boolean(raw.fibTimeZones),
     targets: Boolean(raw.targets),
     expectedPath: Boolean(raw.expectedPath),
     patternGuides: Boolean(raw.patternGuides),
