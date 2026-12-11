@@ -65,6 +65,8 @@ import {
 import { WizardStep1Timeframes, Step1Phase } from './WizardStep1Timeframes';
 import { WizardStep2Scenarios } from './WizardStep2Scenarios';
 import { WizardStep3DrillDown } from './WizardStep3DrillDown';
+import { useOptionalAuditWorkspace, useRegisterAppAuditBinding } from './AuditWorkspaceContext';
+import { AuditBranchDescriptor } from './RealtimeScenarioAuditDeck';
 import { ElliottTreeLegBranch, ElliottTreeScenarioNode } from '../engine/fractalTreeBuilder';
 import { TargetProjectionBranchItem } from './TargetProjectionPanel';
 import {
@@ -87,7 +89,8 @@ import {
   Columns2,
   SlidersHorizontal,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  ShieldCheck
 } from 'lucide-react';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
@@ -160,9 +163,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     () => initialDraft?.isInspectingLowerWindow || false
   );
   const [wizardMobileView, setWizardMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('PANEL');
-  const [openAuditNonce, setOpenAuditNonce] = useState<number>(0);
-  const [step2ActiveTab, setStep2ActiveTab] = useState<'DASHBOARD' | 'LIST' | 'CONFIRMATION' | 'EDIT_VERTICES'>('LIST');
-  const [step3ActiveTab, setStep3ActiveTab] = useState<'DASHBOARD' | 'SCENARIOS' | 'LEGS' | 'TARGETS' | 'EDIT' | 'RULES'>('SCENARIOS');
   const wizardDock = useDockablePanelState('fei-wizard-dock-v1', 'LEFT');
 
   const highestTfCandles = useMemo(() => {
@@ -2322,6 +2322,84 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const activeMobilePanelLabel =
     step === 1 ? (step1Phase === 'TIMEFRAMES' ? 'تایم‌فریم' : 'کف مطلق') : `گام ${step + 1}`;
 
+  const auditCtx = useOptionalAuditWorkspace();
+
+  useEffect(() => {
+    if (step < 2) {
+      auditCtx?.clearLiveBindingByPrefix('wizard::');
+    }
+  }, [step, auditCtx]);
+
+  const wizardAuditTreeBranches: AuditBranchDescriptor[] | undefined = useMemo(() => {
+    if (step !== 3 || allTreeBranchItems.length === 0) return undefined;
+    return allTreeBranchItems.map(item => ({
+      scenario: item.scenario,
+      timeframe: item.timeframe,
+      parentRole: item.parentRole,
+      parentWaveLabel: item.parentWaveLabel,
+      branchLabel: item.branchPathLabel,
+      candlesOverride: item.candlesForBranch
+    }));
+  }, [step, allTreeBranchItems]);
+
+  const wizardAuditScenariosPool = useMemo(() => {
+    if (step === 3 && currentDrill) return activeSubScenarios;
+    return macroScenarios;
+  }, [step, currentDrill, activeSubScenarios, macroScenarios]);
+
+  const auditBindingPayload = useMemo(
+    () =>
+      step >= 2
+        ? {
+            bindingKey: `wizard::${asset.id}::step${step}::${currentDrill ? currentDrill.nodeId : 'MACRO'}::${activeScenarioForChart.id}`,
+            scenario: activeScenarioForChart,
+            scenarios: wizardAuditScenariosPool,
+            candles: activeChartCandles,
+            candlesByTf: dataByTf,
+            marketType: asset.marketType,
+            timeframe: activeScenarioForChart.timeframe,
+            treeBranches: wizardAuditTreeBranches,
+            parentRole: (step === 3 && currentDrill ? currentDrill.role : 'ROOT') as any,
+            parentWaveLabel: step === 3 && currentDrill ? currentDrill.waveLabel : '',
+            onSelectScenario: (scenarioId: string) => {
+              if (step === 3 && currentDrill) {
+                setActiveSubIdByKey(prev => ({ ...prev, [currentDrillKey]: scenarioId }));
+              } else {
+                setActiveMacroId(scenarioId);
+                if (step === 3) {
+                  const matchedNode = fractalTreeNodes.find(n => n.scenarioId === scenarioId);
+                  if (matchedNode) setActiveRootNodeId(matchedNode.id);
+                }
+              }
+              setInteractionMode('EDIT');
+            },
+            onApplyPattern: (pattern: PatternFamily, targetScenarioId?: string) =>
+              handlePatternChange(pattern, targetScenarioId),
+            onApplyVertices: (verts: WaveVertex[], targetScenarioId?: string) =>
+              handleUpdateVertices(verts, targetScenarioId),
+            onValidationComplete: (summary: ValidationSummary, targetScenarioId?: string) =>
+              handleValidateWizardScenario(targetScenarioId || activeScenarioForChart.id, summary),
+            onHighlightLeg: setHighlightedLegIndex,
+            onUnlock: () => handleToggleWizardLock(activeScenarioForChart.id)
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      step,
+      asset.id,
+      asset.marketType,
+      currentDrill,
+      currentDrillKey,
+      activeScenarioForChart,
+      wizardAuditScenariosPool,
+      wizardAuditTreeBranches,
+      activeChartCandles,
+      dataByTf,
+      fractalTreeNodes
+    ]
+  );
+  useRegisterAppAuditBinding(step >= 2, auditBindingPayload);
+
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 md:overflow-hidden">
       {/* Sleek 4-Milestone Sequential Journey Ribbon */}
@@ -2388,6 +2466,25 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               <span>
                 کف مطلق: <strong className="text-amber-700 dark:text-amber-300">{absoluteBottom.price.toLocaleString()}</strong>
               </span>
+            </>
+          )}
+          {step >= 2 && auditCtx && (
+            <>
+              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
+              <button
+                type="button"
+                data-testid="wizard-open-audit-btn"
+                onClick={() => auditCtx.toggleAudit()}
+                title="باز یا بسته کردن باکس مجزای ممیزی (قابل داک، جابه‌جایی و تمام‌صفحه)"
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10.5px] font-sans font-semibold transition-colors whitespace-nowrap ${
+                  auditCtx.isOpen
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                    : 'bg-slate-100 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/60 border-slate-300 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500/40 text-slate-700 hover:text-emerald-800 dark:text-slate-300 dark:hover:text-emerald-200'
+                }`}
+              >
+                <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${auditCtx.isOpen ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                <span>باکس ممیزی</span>
+              </button>
             </>
           )}
           <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
@@ -2529,20 +2626,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   }
                 : undefined
             }
-            onOpenSidebarAudit={
-              step >= 2
-                ? () => {
-                    wizardDock.setIsCollapsed(false);
-                    setWizardMobileView('PANEL');
-                    setOpenAuditNonce(n => n + 1);
-                  }
-                : undefined
-            }
-            isSidebarAuditOpen={
-              !wizardDock.isCollapsed &&
-              ((step === 2 && step2ActiveTab === 'CONFIRMATION') ||
-                (step === 3 && step3ActiveTab === 'RULES'))
-            }
           />
         </section>
 
@@ -2557,8 +2640,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           onToggleFullscreen={wizardDock.toggleFullscreen}
           isCollapsed={wizardDock.isCollapsed}
           onToggleCollapse={() => wizardDock.setIsCollapsed(prev => !prev)}
-          panelTheme={wizardDock.panelTheme}
-          onChangePanelTheme={wizardDock.setPanelTheme}
           onApplyPreset={wizardDock.applyPresetLayout}
           collapsedRailItems={wizardMilestones.map(ms => ({
             id: ms.id,
@@ -2698,8 +2779,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               overlayFlagsByScenarioId={activeScopeOverlayFlagsByScenarioId}
               onToggleScenarioOverlay={handleToggleScenarioOverlay}
               onResetScenarioOverlays={handleResetScenarioOverlays}
-              openAuditNonce={openAuditNonce}
-              onActiveTabChange={setStep2ActiveTab}
             />
           )}
 
@@ -2817,8 +2896,6 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               overlayFlagsByScenarioId={activeScopeOverlayFlagsByScenarioId}
               onToggleScenarioOverlay={handleToggleScenarioOverlay}
               onResetScenarioOverlays={handleResetScenarioOverlays}
-              openAuditNonce={openAuditNonce}
-              onActiveTabChange={setStep3ActiveTab}
             />
           )}
         </DockableWorkspacePanel>

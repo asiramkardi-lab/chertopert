@@ -21,42 +21,6 @@ html.dark {
   --dock-panel-border: rgba(49, 46, 129, 0.65);
 }
 
-[data-panel-theme="GLASSMORPHISM"] {
-  --dock-panel-surface: rgba(255, 255, 255, 0.72);
-  --dock-panel-chrome: rgba(248, 250, 252, 0.78);
-  --dock-panel-border: rgba(14, 165, 233, 0.25);
-}
-
-html.dark [data-panel-theme="GLASSMORPHISM"] {
-  --dock-panel-surface: rgba(15, 23, 42, 0.38);
-  --dock-panel-chrome: rgba(15, 23, 42, 0.5);
-  --dock-panel-border: rgba(103, 232, 249, 0.22);
-}
-
-[data-panel-theme="DARK_OBSIDIAN"] {
-  --dock-panel-surface: #fafaf9;
-  --dock-panel-chrome: #f5f5f4;
-  --dock-panel-border: #d6d3d1;
-}
-
-html.dark [data-panel-theme="DARK_OBSIDIAN"] {
-  --dock-panel-surface: #050507;
-  --dock-panel-chrome: #09090d;
-  --dock-panel-border: rgba(63, 63, 70, 0.88);
-}
-
-[data-panel-theme="MIDNIGHT_BLUE"] {
-  --dock-panel-surface: #eef2ff;
-  --dock-panel-chrome: #e0e7ff;
-  --dock-panel-border: #c7d2fe;
-}
-
-html.dark [data-panel-theme="MIDNIGHT_BLUE"] {
-  --dock-panel-surface: #0b1326;
-  --dock-panel-chrome: #080e1f;
-  --dock-panel-border: rgba(49, 46, 129, 0.65);
-}
-
 @keyframes feiWaveTrace {
   0% {
     stroke-dashoffset: var(--wave-path-len, 1000);

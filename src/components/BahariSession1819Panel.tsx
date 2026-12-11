@@ -168,36 +168,36 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
     <section
       data-testid="bahari-session-18-19-panel"
       onClick={e => e.stopPropagation()}
-      className="rounded-xl bg-[#0a1223] border border-slate-800 overflow-hidden space-y-0"
+      className="rounded-xl bg-white dark:bg-[#0a1223] border border-slate-200 dark:border-slate-800 overflow-hidden space-y-0 shadow-sm dark:shadow-none"
     >
       {/* Panel Header & Section Switcher */}
-      <div className="p-3 bg-slate-950/70 border-b border-slate-800 space-y-2.5">
+      <div className="p-3 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-            <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+            <Zap className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>کشیدگی امواج، TMV سه‌نقطه‌ای و پلن معاملاتی (جلسات ۱۸ و ۱۹)</span>
           </div>
           <span
             className={`text-[10.5px] font-bold ${
               wave5Ext.dangerBell
-                ? 'text-rose-300'
+                ? 'text-rose-700 dark:text-rose-300'
                 : extValidation.extendedWave
-                ? 'text-amber-300'
-                : 'text-emerald-300'
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {extWaveLabelFa}
           </span>
         </div>
 
-        <div className="flex items-center overflow-x-auto scrollbar-none sm:grid sm:grid-cols-3 gap-1 bg-slate-900/90 border border-slate-800 rounded-lg p-1 text-[10.5px]">
+        <div className="flex items-center overflow-x-auto scrollbar-none sm:grid sm:grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg p-1 text-[10.5px]">
           <button
             type="button"
             onClick={() => setActiveSection('EXTENSIONS')}
             className={`py-1.5 px-2.5 sm:px-2 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'EXTENSIONS'
                 ? 'bg-amber-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             کشیدگی و TMV (۱۸)
@@ -208,7 +208,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             className={`py-1.5 px-2.5 sm:px-2 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'PROFILES'
                 ? 'bg-cyan-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             شخصیت ۸ موج ({waveTraits.items.length})
@@ -219,7 +219,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             className={`py-1.5 px-2.5 sm:px-2 rounded-md font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeSection === 'RISK_PLAN'
                 ? 'bg-emerald-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             سیگنال و ریسک (۱۹)
@@ -236,25 +236,25 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             <div
               className={`p-2.5 rounded-lg border space-y-1 ${
                 extValidation.isWave1Extended
-                  ? 'bg-amber-950/25 border-amber-500/45'
-                  : 'bg-slate-950/60 border-slate-800'
+                  ? 'bg-amber-50 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/45'
+                  : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800'
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="font-bold text-slate-100">کشیدگی موج ۱</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100">کشیدگی موج ۱</span>
                 <span
                   className={`font-mono text-[10px] font-bold ${
-                    extValidation.isWave1Extended ? 'text-amber-300' : 'text-slate-400'
+                    extValidation.isWave1Extended ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {extValidation.isWave1Extended ? 'فعال' : 'عادی'}
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 پوشش قبلی: {extValidation.priorMoveCoveragePct}٪ · موج ۲:{' '}
                 {extValidation.wave2RetracePct !== null ? `${extValidation.wave2RetracePct}٪` : '—'}
               </div>
-              <div className="text-[10px] text-slate-300 leading-relaxed">
+              <div className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed">
                 شرط: پوشش ۱۰۰٪ موج قبل و اصلاح موج ۲ کمتر از ۳۸.۲٪
               </div>
             </div>
@@ -263,21 +263,21 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             <div
               className={`p-2.5 rounded-lg border space-y-1 ${
                 wave3Ext.isWave3Extended
-                  ? 'bg-emerald-950/25 border-emerald-500/45'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-500/45'
                   : wave3Ext.status === 'BORDERLINE'
-                  ? 'bg-amber-950/25 border-amber-500/40'
-                  : 'bg-slate-950/60 border-slate-800'
+                  ? 'bg-amber-50 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/40'
+                  : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800'
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="font-bold text-slate-100">کشیدگی موج ۳</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100">کشیدگی موج ۳</span>
                 <span
                   className={`font-mono text-[10px] font-bold ${
                     wave3Ext.isWave3Extended
-                      ? 'text-emerald-300'
+                      ? 'text-emerald-700 dark:text-emerald-300'
                       : wave3Ext.status === 'BORDERLINE'
-                      ? 'text-amber-300'
-                      : 'text-slate-400'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {wave3Ext.isWave3Extended
@@ -287,11 +287,11 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                     : 'عادی'}
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 موج ۳/۱: {wave3Ext.wave3PctOf1 !== null ? `${wave3Ext.wave3PctOf1}٪` : '—'} · موج ۴:{' '}
                 {wave3Ext.wave4RetracePct !== null ? `${wave3Ext.wave4RetracePct}٪` : '—'}
               </div>
-              <div className="text-[10px] text-slate-300 leading-relaxed">
+              <div className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed">
                 شرط: موج ۳ &gt; ۱۶۱.۸٪ موج ۱ و اصلاح موج ۴ &lt; ۳۸.۲٪ موج ۳
               </div>
             </div>
@@ -300,21 +300,21 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             <div
               className={`p-2.5 rounded-lg border space-y-1 ${
                 wave5Ext.dangerBell
-                  ? 'bg-rose-950/35 border-rose-500/55'
+                  ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-300 dark:border-rose-500/55'
                   : wave5Ext.isWave5Extended
-                  ? 'bg-amber-950/25 border-amber-500/45'
-                  : 'bg-slate-950/60 border-slate-800'
+                  ? 'bg-amber-50 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/45'
+                  : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800'
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="font-bold text-slate-100">کشیدگی موج ۵</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100">کشیدگی موج ۵</span>
                 <span
                   className={`font-mono text-[10px] font-bold ${
                     wave5Ext.dangerBell
-                      ? 'text-rose-300'
+                      ? 'text-rose-700 dark:text-rose-300'
                       : wave5Ext.isWave5Extended
-                      ? 'text-amber-300'
-                      : 'text-slate-400'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {wave5Ext.dangerBell
@@ -324,10 +324,10 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                     : 'عادی'}
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono tabular-nums">
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 موج ۵/۳: {wave5Ext.wave5PctOf3 !== null ? `${wave5Ext.wave5PctOf3}٪` : '—'}
               </div>
-              <div className="text-[10px] text-slate-300 leading-relaxed">
+              <div className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed">
                 عبور از ۲۰۰٪ موج ۳ نشانه فرسایش روند و نیاز به سیو سود پله‌ای است.
               </div>
             </div>
@@ -335,10 +335,10 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
 
           {/* Consequences & Engine Reasoning */}
           {(extValidation.consequencesFa.length > 0 || wave3Ext.reasonFa) && (
-            <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1 text-[10.5px]">
-              <div className="font-bold text-cyan-300">{extValidation.reasonFa}</div>
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-1 text-[10.5px]">
+              <div className="font-bold text-cyan-700 dark:text-cyan-300">{extValidation.reasonFa}</div>
               {extValidation.consequencesFa.slice(0, 3).map((item, idx) => (
-                <div key={idx} className="text-slate-300 leading-relaxed">
+                <div key={idx} className="text-slate-700 dark:text-slate-300 leading-relaxed">
                   • {item}
                 </div>
               ))}
@@ -346,9 +346,9 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
           )}
 
           {/* Interactive 3-Point TMV Calculator (X - Y - Z) */}
-          <div className="p-3 rounded-xl bg-slate-950/85 border border-sky-500/30 space-y-2.5">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/85 border border-sky-300 dark:border-sky-500/30 space-y-2.5">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1.5 font-bold text-sky-300">
+              <div className="flex items-center gap-1.5 font-bold text-sky-700 dark:text-sky-300">
                 <Compass className="w-3.5 h-3.5 shrink-0" />
                 <span>محاسبه‌گر سه‌نقطه‌ای اهداف حرکت (TMV)</span>
               </div>
@@ -358,8 +358,8 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                   onClick={() => setManualTmvMode(v => !v)}
                   className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
                     manualTmvMode
-                      ? 'bg-sky-600/30 border-sky-400/60 text-sky-100'
-                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'
+                      ? 'bg-sky-50 dark:bg-sky-600/30 border-sky-400 dark:border-sky-400/60 text-sky-900 dark:text-sky-100'
+                      : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {manualTmvMode ? 'ویرایش دستی فعال' : 'همگام با نقاط چارت'}
@@ -369,7 +369,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                     type="button"
                     onClick={() => setManualTmvMode(false)}
                     title="بازگشت به نقاط خودکار چارت"
-                    className="p-1 rounded bg-slate-900 border border-slate-700 text-slate-300 hover:text-white"
+                    className="p-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   >
                     <RotateCcw className="w-3 h-3" />
                   </button>
@@ -380,7 +380,7 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             {/* Editable X, Y, Z & Direction Controls */}
             <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
               <label className="space-y-1 block">
-                <span className="text-slate-400 block">نقطه X (شروع موج ۱)</span>
+                <span className="text-slate-500 dark:text-slate-400 block">نقطه X (شروع موج ۱)</span>
                 <input
                   type="number"
                   value={tmvX}
@@ -390,12 +390,12 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                     setManualTmvMode(true);
                     setTmvX(val);
                   }}
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-500"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               </label>
 
               <label className="space-y-1 block">
-                <span className="text-slate-400 block">نقطه Y (پایان موج ۱)</span>
+                <span className="text-slate-500 dark:text-slate-400 block">نقطه Y (پایان موج ۱)</span>
                 <input
                   type="number"
                   value={tmvY}
@@ -405,12 +405,12 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                     setManualTmvMode(true);
                     setTmvY(val);
                   }}
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-500"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               </label>
 
               <label className="space-y-1 block">
-                <span className="text-slate-400 block">نقطه Z (پایان موج ۲)</span>
+                <span className="text-slate-500 dark:text-slate-400 block">نقطه Z (پایان موج ۲)</span>
                 <input
                   type="number"
                   value={tmvZ}
@@ -420,12 +420,12 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                     setManualTmvMode(true);
                     setTmvZ(val);
                   }}
-                  className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono tabular-nums text-white focus:outline-none focus:border-sky-500"
+                  className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               </label>
 
               <div className="space-y-1">
-                <span className="text-slate-400 block">جهت روند</span>
+                <span className="text-slate-500 dark:text-slate-400 block">جهت روند</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -434,8 +434,8 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                   }}
                   className={`w-full py-1 px-2 rounded border text-xs font-bold flex items-center justify-center gap-1 ${
                     tmvDir === 'BULLISH'
-                      ? 'bg-emerald-950/40 border-emerald-500/45 text-emerald-300'
-                      : 'bg-rose-950/40 border-rose-500/45 text-rose-300'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-500/45 text-rose-700 dark:text-rose-300'
                   }`}
                 >
                   {tmvDir === 'BULLISH' ? (
@@ -455,35 +455,35 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
 
             {/* Calculated TMV Trio Readout */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 font-mono tabular-nums text-[10px]">
-              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-                <div className="font-sans text-slate-400">اولیه (TMV&apos;)</div>
-                <div className="text-xs font-bold text-white mt-0.5">
+              <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div className="font-sans text-slate-500 dark:text-slate-400">اولیه (TMV&apos;)</div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                   {effectiveTmvResult.tmvPrime !== null ? effectiveTmvResult.tmvPrime.toLocaleString() : '—'}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-                <div className="font-sans text-slate-400">کوتاه (۶۱.۸٪)</div>
-                <div className="text-xs font-bold text-cyan-300 mt-0.5">
+              <div className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div className="font-sans text-slate-500 dark:text-slate-400">کوتاه (۶۱.۸٪)</div>
+                <div className="text-xs font-bold text-cyan-700 dark:text-cyan-300 mt-0.5">
                   {tmvShort618 !== null ? tmvShort618.toLocaleString() : '—'}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-emerald-950/30 border border-emerald-500/40">
-                <div className="font-sans text-emerald-300 font-semibold">ایده‌آل (۱۰۰٪)</div>
-                <div className="text-xs font-bold text-white mt-0.5">
+              <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-500/40">
+                <div className="font-sans text-emerald-700 dark:text-emerald-300 font-semibold">ایده‌آل (۱۰۰٪)</div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                   {effectiveTmvResult.tmvIdeal !== null ? effectiveTmvResult.tmvIdeal.toLocaleString() : '—'}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-amber-950/25 border border-amber-500/40">
-                <div className="font-sans text-amber-300 font-semibold">کشیده (۱۶۱.۸٪)</div>
-                <div className="text-xs font-bold text-white mt-0.5">
+              <div className="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/25 border border-amber-300 dark:border-amber-500/40">
+                <div className="font-sans text-amber-700 dark:text-amber-300 font-semibold">کشیده (۱۶۱.۸٪)</div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                   {effectiveTmvResult.tmvAlternate !== null
                     ? effectiveTmvResult.tmvAlternate.toLocaleString()
                     : '—'}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-purple-950/25 border border-purple-500/35 col-span-2 sm:col-span-1">
-                <div className="font-sans text-purple-300">اکسترم (۲۶۱.۸٪)</div>
-                <div className="text-xs font-bold text-white mt-0.5">
+              <div className="p-2 rounded-lg bg-purple-50 dark:bg-purple-950/25 border border-purple-300 dark:border-purple-500/35 col-span-2 sm:col-span-1">
+                <div className="font-sans text-purple-700 dark:text-purple-300">اکسترم (۲۶۱.۸٪)</div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white mt-0.5">
                   {effectiveTmvResult.tmvAlternate2618 !== null
                     ? effectiveTmvResult.tmvAlternate2618.toLocaleString()
                     : '—'}
@@ -491,10 +491,10 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
               </div>
             </div>
 
-            <div className="text-[10px] text-slate-400 leading-relaxed flex items-start gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+            <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed flex items-start gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
               <span>
-                <strong className="text-slate-200">قاعده کلیدی TMV در برابر PRZ:</strong> سطح TMV هدف حداقلی حرکت موج است (انتظار می‌رود قیمت به آن برسد)، در حالی که PRZ محدوده احتمالی توقف و بازگشت قیمت محسوب می‌شود.
+                <strong className="text-slate-900 dark:text-slate-200">قاعده کلیدی TMV در برابر PRZ:</strong> سطح TMV هدف حداقلی حرکت موج است (انتظار می‌رود قیمت به آن برسد)، در حالی که PRZ محدوده احتمالی توقف و بازگشت قیمت محسوب می‌شود.
               </span>
             </div>
           </div>
@@ -508,14 +508,14 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
           onMouseLeave={() => onHoverLeg?.(null)}
         >
           {waveTraits.waveAIdentificationWarningFa && (
-            <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/35 text-amber-200 text-[10.5px] leading-relaxed flex items-start gap-2">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+            <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-500/35 text-amber-900 dark:text-amber-200 text-[10.5px] leading-relaxed flex items-start gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <span>{waveTraits.waveAIdentificationWarningFa}</span>
             </div>
           )}
 
           {waveTraits.items.length === 0 ? (
-            <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 text-slate-400 text-center">
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-center">
               برای تحلیل شخصیت موج‌ها حداقل ۲ نقطه پیوت لازم است.
             </div>
           ) : (
@@ -527,50 +527,50 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                   onMouseLeave={() => onHoverLeg?.(null)}
                   className={`p-2.5 rounded-lg border transition-colors space-y-1 ${
                     w.valid
-                      ? 'bg-slate-950/75 border-slate-800 hover:border-cyan-500/50'
-                      : 'bg-rose-950/25 border-rose-500/45'
+                      ? 'bg-slate-50 dark:bg-slate-950/75 border-slate-200 dark:border-slate-800 hover:border-cyan-400 dark:hover:border-cyan-500/50'
+                      : 'bg-rose-50 dark:bg-rose-950/25 border-rose-300 dark:border-rose-500/45'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-mono font-bold text-cyan-300 text-xs">{w.label}</span>
+                      <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 text-xs">{w.label}</span>
                       <span
                         className={`text-[10px] font-semibold ${
-                          w.role === 'MOTIVE' ? 'text-emerald-300' : 'text-amber-300'
+                          w.role === 'MOTIVE' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                         }`}
                       >
                         {w.role === 'MOTIVE' ? 'اصلی' : 'اصلاحی'}
                       </span>
                       {w.lengthPctOfRef !== null && (
-                        <span className="font-mono tabular-nums text-[10px] text-slate-400">
+                        <span className="font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400">
                           ({w.lengthPctOfRef}٪)
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[9.5px] font-mono tabular-nums shrink-0">
-                      <span className="text-slate-400">{w.candleSpan} کندل</span>
+                      <span className="text-slate-500 dark:text-slate-400">{w.candleSpan} کندل</span>
                       <span
                         className={`font-sans font-semibold ${
                           w.volumeProfile === 'HIGH'
-                            ? 'text-emerald-300'
+                            ? 'text-emerald-700 dark:text-emerald-300'
                             : w.volumeProfile === 'LOW'
-                            ? 'text-amber-300'
-                            : 'text-slate-300'
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-slate-700 dark:text-slate-300'
                         }`}
                       >
                         · حجم {w.volumeProfile === 'HIGH' ? 'بالا' : w.volumeProfile === 'LOW' ? 'کم' : 'متعادل'}
                       </span>
                     </div>
                   </div>
-                  <p className="text-[10px] text-slate-300 leading-relaxed">{w.traitFa}</p>
+                  <p className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed">{w.traitFa}</p>
                 </div>
               ))}
             </div>
           )}
 
           {waveTraits.warnings.length > 0 && (
-            <div className="p-2 rounded-lg bg-rose-950/25 border border-rose-500/35 space-y-1 text-[10px] text-rose-200">
+            <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/25 border border-rose-300 dark:border-rose-500/35 space-y-1 text-[10px] text-rose-800 dark:text-rose-200">
               {waveTraits.warnings.map((warn, i) => (
                 <div key={i}>• {warn}</div>
               ))}
@@ -586,15 +586,15 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
           <div
             className={`p-2.5 rounded-lg border flex items-start justify-between gap-2 flex-wrap ${
               riskReadiness.riskLevel === 'CONTROLLED' && capitalReadiness.complete
-                ? 'bg-emerald-950/25 border-emerald-500/40 text-emerald-100'
-                : 'bg-rose-950/30 border-rose-500/45 text-rose-100'
+                ? 'bg-emerald-50 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-100'
+                : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-500/45 text-rose-900 dark:text-rose-100'
             }`}
           >
             <div className="flex items-start gap-2 min-w-0">
               {riskReadiness.riskLevel === 'CONTROLLED' ? (
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               ) : (
-                <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               )}
               <div className="space-y-0.5">
                 <div className="font-bold">
@@ -611,9 +611,9 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
 
           {/* Interactive Checkboxes for Risk & Capital Management */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div className="p-2.5 rounded-lg bg-slate-950/75 border border-slate-800 space-y-2">
-              <div className="font-bold text-slate-200 flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="font-bold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>مدیریت سرمایه و ریسک معامله</span>
               </div>
               <div className="space-y-1.5 text-[10.5px]">
@@ -646,13 +646,13 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                 ].map((item, idx) => (
                   <label
                     key={idx}
-                    className="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white"
+                    className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   >
                     <input
                       type="checkbox"
                       checked={item.checked}
                       onChange={item.toggle}
-                      className="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500"
+                      className="rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-emerald-500 focus:ring-emerald-500"
                     />
                     <span>{item.label}</span>
                   </label>
@@ -661,9 +661,9 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
             </div>
 
             {/* 3D Signal Confirmation & Price Action Role */}
-            <div className="p-2.5 rounded-lg bg-slate-950/75 border border-slate-800 space-y-2">
-              <div className="font-bold text-slate-200 flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-cyan-400" />
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="font-bold text-slate-900 dark:text-slate-200 flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                 <span>سیگنال سه‌بعدی و جایگاه پرایس اکشن</span>
               </div>
               <div className="space-y-1.5 text-[10.5px]">
@@ -686,23 +686,23 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                 ].map((item, idx) => (
                   <label
                     key={idx}
-                    className="flex items-center gap-2 cursor-pointer text-slate-300 hover:text-white"
+                    className="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   >
                     <input
                       type="checkbox"
                       checked={item.checked}
                       onChange={item.toggle}
-                      className="rounded border-slate-700 bg-slate-900 text-cyan-500 focus:ring-cyan-500"
+                      className="rounded border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-cyan-500 focus:ring-cyan-500"
                     />
                     <span>{item.label}</span>
                   </label>
                 ))}
               </div>
 
-              <div className="pt-1.5 border-t border-slate-800/80 space-y-1 text-[10px]">
+              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 space-y-1 text-[10px]">
                 <div
                   className={`flex items-center gap-1.5 font-semibold ${
-                    signalReadiness.complete ? 'text-emerald-300' : 'text-amber-300'
+                    signalReadiness.complete ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
                   }`}
                 >
                   {signalReadiness.complete ? (
@@ -715,10 +715,10 @@ export const BahariSession1819Panel: React.FC<BahariSession1819PanelProps> = ({
                 <div
                   className={`leading-relaxed ${
                     priceActionEval.status === 'INCOMPLETE_STANDALONE'
-                      ? 'text-rose-300 font-semibold'
+                      ? 'text-rose-700 dark:text-rose-300 font-semibold'
                       : priceActionEval.status === 'COMPLETE'
-                      ? 'text-cyan-300'
-                      : 'text-slate-300'
+                      ? 'text-cyan-700 dark:text-cyan-300'
+                      : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   • {priceActionEval.reasonFa}

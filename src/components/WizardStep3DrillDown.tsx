@@ -24,11 +24,9 @@ import { DEGREE_CONFIGS } from '../engine/fractalEngine';
 import { getLowerTimeframe } from '../data/sampleMarketData';
 import { ChartInteractionMode } from './ChartStudio';
 import { RuleDiagnosticsPanel } from './RuleDiagnosticsPanel';
-import { PatternValidator } from './PatternValidator';
 import { TargetProjectionPanel, TargetProjectionBranchItem } from './TargetProjectionPanel';
 import { AnglePenetrationWidget } from './AnglePenetrationWidget';
 import { BahariSession1819Panel } from './BahariSession1819Panel';
-import { TopDownPipelineAudit } from './TopDownPipelineAudit';
 import {
   buildCompleteElliottTree,
   ElliottTreeLegBranch,
@@ -37,9 +35,6 @@ import {
 import { InteractiveElliottTree } from './InteractiveElliottTree';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
 import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
-import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
-import { CollapsibleSection } from './CollapsibleSection';
-import { RealtimeScenarioAuditDeck, AuditBranchDescriptor } from './RealtimeScenarioAuditDeck';
 import { ScenarioVertexListEditor } from './ScenarioVertexListEditor';
 import {
   GitBranch,
@@ -57,7 +52,6 @@ import {
   PenTool,
   Plus,
   Trash2,
-  Sparkles,
   CornerDownLeft,
   ShieldCheck,
   ClipboardCheck,
@@ -70,8 +64,7 @@ import {
   Copy,
   Pencil,
   Lock,
-  Unlock,
-  RefreshCw
+  Unlock
 } from 'lucide-react';
 
 const WIZARD3_LAYER_ITEMS: Array<{ key: keyof ScenarioChartOverlayFlags; label: string }> = [
@@ -145,8 +138,6 @@ interface WizardStep3DrillDownProps {
   overlayFlagsByScenarioId?: Record<string, ScenarioChartOverlayFlags>;
   onToggleScenarioOverlay?: (layer: keyof ScenarioChartOverlayFlags, scenarioId?: string) => void;
   onResetScenarioOverlays?: (scenarioId?: string) => void;
-  openAuditNonce?: number;
-  onActiveTabChange?: (tab: 'DASHBOARD' | 'SCENARIOS' | 'LEGS' | 'TARGETS' | 'EDIT' | 'RULES') => void;
 }
 
 export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
@@ -201,21 +192,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   scenarioOverlayFlags = DEFAULT_SCENARIO_OVERLAY_FLAGS,
   overlayFlagsByScenarioId = {},
   onToggleScenarioOverlay,
-  onResetScenarioOverlays,
-  openAuditNonce = 0,
-  onActiveTabChange
+  onResetScenarioOverlays
 }) => {
-  const [subTab, setSubTab] = useState<'DASHBOARD' | 'SCENARIOS' | 'LEGS' | 'TARGETS' | 'EDIT' | 'RULES'>('SCENARIOS');
-  const [isAuditSectionOpen, setIsAuditSectionOpen] = useState<boolean>(true);
-  useEffect(() => {
-    if (openAuditNonce > 0) {
-      setSubTab('RULES');
-      setIsAuditSectionOpen(true);
-    }
-  }, [openAuditNonce]);
-  useEffect(() => {
-    onActiveTabChange?.(subTab);
-  }, [subTab, onActiveTabChange]);
+  const [subTab, setSubTab] = useState<'DASHBOARD' | 'SCENARIOS' | 'LEGS' | 'TARGETS' | 'EDIT'>('SCENARIOS');
   const [targetsViewMode, setTargetsViewMode] = useState<'ANGLE_RADAR' | 'PRZ_TMV' | 'SESSION_18_19'>('ANGLE_RADAR');
   const [validationReportsById, setValidationReportsById] = useState<Record<string, ValidationSummary>>({});
   const [expandedNodeIds, setExpandedNodeIds] = useState<Record<string, boolean>>({});
@@ -235,58 +214,6 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
     () => (currentDrill ? activeSubScenarios : rootScenarios),
     [currentDrill, activeSubScenarios, rootScenarios]
   );
-  const auditTreeBranches = useMemo<AuditBranchDescriptor[]>(() => {
-    const branches: AuditBranchDescriptor[] = [];
-    const seenIds = new Set<string>();
-    const currentPoolIds = new Set(levelScenariosPool.map(s => s.id));
-
-    if (allTreeBranchItems.length > 0) {
-      for (const item of allTreeBranchItems) {
-        if (currentPoolIds.has(item.scenario.id) || seenIds.has(item.scenario.id)) continue;
-        seenIds.add(item.scenario.id);
-        branches.push({
-          scenario: item.scenario,
-          timeframe: item.timeframe,
-          parentRole: item.parentRole,
-          parentWaveLabel: item.parentWaveLabel,
-          branchLabel: item.branchPathLabel,
-          candlesOverride: item.candlesForBranch
-        });
-      }
-      return branches;
-    }
-
-    for (const rootSc of rootScenarios) {
-      if (rootSc.isDiscarded || currentPoolIds.has(rootSc.id) || seenIds.has(rootSc.id)) continue;
-      seenIds.add(rootSc.id);
-      branches.push({
-        scenario: rootSc,
-        timeframe: rootSc.timeframe,
-        parentRole: 'ROOT',
-        parentWaveLabel: '',
-        branchLabel: `سطح کلان (${rootSc.timeframe})`,
-        candlesOverride: candlesByTf?.[rootSc.timeframe] || candles
-      });
-    }
-
-    for (const list of Object.values(subScenariosByKey)) {
-      for (const subSc of list) {
-        if (subSc.isDiscarded || currentPoolIds.has(subSc.id) || seenIds.has(subSc.id)) continue;
-        seenIds.add(subSc.id);
-        branches.push({
-          scenario: subSc,
-          timeframe: subSc.timeframe,
-          parentRole: subSc.parentLegLabel ? inferWaveRole(subSc.parentLegLabel) : 'CORRECTIVE',
-          parentWaveLabel: subSc.parentLegLabel || '',
-          branchLabel: subSc.parentLegLabel
-            ? `شاخه ${subSc.parentLegLabel} (${subSc.timeframe})`
-            : `زیرشاخه (${subSc.timeframe})`,
-          candlesOverride: candlesByTf?.[subSc.timeframe] || candles
-        });
-      }
-    }
-    return branches;
-  }, [allTreeBranchItems, levelScenariosPool, rootScenarios, subScenariosByKey, candlesByTf, candles]);
 
   const subAvailablePatterns = useMemo(
     () => filterPatternsForRole(currentDrill?.role || 'ROOT'),
@@ -527,8 +454,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
             }}
             className={`p-2.5 rounded-xl border transition-colors cursor-pointer space-y-1.5 ${
               isSelected
-                ? 'bg-[#101a32] border-cyan-500/60'
-                : 'bg-slate-900/65 border-slate-800 hover:border-indigo-500/50'
+                ? 'bg-cyan-50/80 dark:bg-[#101a32] border-cyan-500/70 dark:border-cyan-500/60'
+                : 'bg-white dark:bg-slate-900/65 border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50'
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -540,20 +467,20 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                       e.stopPropagation();
                       toggleNodeExpanded(node.id);
                     }}
-                    className="p-0.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white shrink-0"
+                    className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white shrink-0"
                     title={isExpanded ? 'بستن گام‌های متناظر' : 'باز کردن گام‌های متناظر'}
                   >
                     {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
                   </button>
                 )}
                 <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: node.color }} />
-                <span className="text-xs font-bold text-white truncate">{node.scenarioName}</span>
+                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{node.scenarioName}</span>
                 {scValidatedValid !== null && (
                   <span
                     className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${
                       scValidatedValid
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                        : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                        ? 'bg-emerald-100 dark:bg-emerald-500/15 border-emerald-400 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-rose-100 dark:bg-rose-500/15 border-rose-400 dark:border-rose-500/40 text-rose-800 dark:text-rose-300'
                     }`}
                   >
                     {scValidatedValid ? 'معتبر ✓' : 'خطا ✕'}
@@ -565,8 +492,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     title={nodeFlatCheck.flag.reasonFa}
                     className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border font-mono tabular-nums whitespace-nowrap ${
                       nodeFlatCheck.isRunningExcluded
-                        ? 'bg-rose-500/15 border-rose-500/45 text-rose-200'
-                        : 'bg-amber-500/15 border-amber-500/45 text-amber-200'
+                        ? 'bg-rose-100 dark:bg-rose-500/15 border-rose-400 dark:border-rose-500/45 text-rose-800 dark:text-rose-200'
+                        : 'bg-amber-100 dark:bg-amber-500/15 border-amber-400 dark:border-amber-500/45 text-amber-800 dark:text-amber-200'
                     }`}
                   >
                     احتمال فلت ({nodeFlatCheck.flag.subtypeLabelEn} · {nodeFlatCheck.flag.bRetracePct}%)
@@ -577,7 +504,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   <span
                     data-testid="wizard-tree-terminal-warning"
                     title={nodeTerminalCheck.flag.warningReasonFa}
-                    className="px-1.5 py-0.2 rounded text-[9.5px] font-bold border bg-rose-500/20 border-rose-500/50 text-rose-200 whitespace-nowrap"
+                    className="px-1.5 py-0.2 rounded text-[9.5px] font-bold border bg-rose-100 dark:bg-rose-500/20 border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200 whitespace-nowrap"
                   >
                     هشدار انتهای بازار
                   </span>
@@ -592,27 +519,27 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     title="تأیید و ارزیابی مجزای این سناریو"
                     className={`flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold transition-colors ${
                       scValidatedValid === true
-                        ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-200 hover:bg-emerald-600/40'
+                        ? 'bg-emerald-100 dark:bg-emerald-600/25 border-emerald-400 dark:border-emerald-500/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-200 dark:hover:bg-emerald-600/40'
                         : scValidatedValid === false
-                        ? 'bg-rose-600/20 border-rose-500/50 text-rose-200 hover:bg-rose-600/35'
-                        : 'bg-emerald-600/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30'
+                        ? 'bg-rose-100 dark:bg-rose-600/20 border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200 hover:bg-rose-200 dark:hover:bg-rose-600/35'
+                        : 'bg-emerald-50 dark:bg-emerald-600/15 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-600/30'
                     }`}
                   >
                     <ShieldCheck className="w-3 h-3" />
                     <span>تأیید</span>
                   </button>
                 )}
-                <span className="text-[11px] font-mono text-cyan-400 shrink-0">{node.timeframe}</span>
+                <span className="text-[11px] font-mono text-cyan-700 dark:text-cyan-400 shrink-0">{node.timeframe}</span>
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[10.5px] text-slate-400 gap-2">
+            <div className="flex items-center justify-between text-[10.5px] text-slate-600 dark:text-slate-400 gap-2">
               <span className="truncate">
                 {node.waveLabel} · {PATTERN_LABELS_FA[node.patternType].split('(')[0].trim()}
               </span>
               <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums">
                 <span className="text-slate-500">{node.children.length} زیرشاخه</span>
-                <span className={node.isValid ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                <span className={node.isValid ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-rose-600 dark:text-rose-400 font-bold'}>
                   {node.validityScore}%
                 </span>
               </div>
@@ -620,9 +547,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
             {nodeTerminalCheck.isFlatAtMarketEnd && nodeTerminalCheck.flag && (
               <div
                 data-testid="wizard-tree-terminal-warning-banner"
-                className="flex items-start gap-1.5 px-2 py-1 rounded-lg bg-rose-950/35 border border-rose-500/40 text-[10px] text-rose-200 leading-relaxed"
+                className="flex items-start gap-1.5 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/35 border border-rose-300 dark:border-rose-500/40 text-[10px] text-rose-800 dark:text-rose-200 leading-relaxed"
               >
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                 <span>{nodeTerminalCheck.flag.warningLabelFa}</span>
               </div>
             )}
@@ -678,7 +605,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
           {/* 1-to-1 Wave Legs & Corresponding Sub-Branches inside Tree */}
           {isExpanded && nodeLegs.length > 0 && (
-            <div className="mr-3 pr-2.5 border-r border-slate-800 space-y-1.5">
+            <div className="mr-3 pr-2.5 border-r border-slate-200 dark:border-slate-800 space-y-1.5">
               {nodeLegs.map(leg => {
                 const isUp = leg.vEnd.price >= leg.vStart.price;
                 const parentScopeId = node.drillKey || node.id;
@@ -694,28 +621,28 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                       onMouseLeave={() => {
                         if (canHighlightOnChart) onHoverLeg?.(null);
                       }}
-                      className="px-2.5 py-2 rounded-lg bg-slate-950/75 border border-slate-800/80 hover:border-slate-700 flex items-center justify-between gap-2 transition-colors"
+                      className="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 flex items-center justify-between gap-2 transition-colors"
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-1.5 text-[11px] flex-wrap">
                           {isUp ? (
-                            <TrendingUp className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <TrendingUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           ) : (
-                            <TrendingDown className="w-3 h-3 text-rose-400 shrink-0" />
+                            <TrendingDown className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                           )}
-                          <span className="font-mono font-bold text-slate-200">{leg.legLabel}</span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-slate-200">{leg.legLabel}</span>
                           <span
                             className={`px-1.5 py-0.2 rounded text-[9.5px] font-semibold ${
                               leg.role === 'MOTIVE'
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-amber-500/15 text-amber-300'
+                                ? 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
                             }`}
                           >
                             {leg.role === 'MOTIVE' ? 'اصلی ۵ موجی' : 'اصلاحی ۳ موجی'}
                           </span>
                           <span
                             className={`font-mono tabular-nums text-[10px] ${
-                              leg.pct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                              leg.pct >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                             }`}
                           >
                             {leg.pct > 0 ? `+${leg.pct}%` : `${leg.pct}%`}
@@ -733,8 +660,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           onClick={() => onDrillIntoLeg(parentScopeId, nodeScenario, leg.legIdx, parentStackPath)}
                           className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold shrink-0 transition-colors border ${
                             leg.childBranches.length > 0
-                              ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/45 text-cyan-200'
-                              : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
+                              ? 'bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-500/15 dark:hover:bg-cyan-500/25 border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200'
+                              : 'bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-600/20 dark:hover:bg-indigo-600/35 border-indigo-300 dark:border-indigo-500/45 text-indigo-800 dark:text-indigo-200'
                           }`}
                         >
                           <Layers className="w-3 h-3" />
@@ -745,7 +672,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           </span>
                         </button>
                       ) : (
-                        <span className="text-[10px] font-mono text-slate-600 shrink-0">کف تایم</span>
+                        <span className="text-[10px] font-mono text-slate-500 dark:text-slate-600 shrink-0">کف تایم</span>
                       )}
                     </div>
 
@@ -799,10 +726,6 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
     };
   });
 
-  const failedHardRules = activeLevelScenario.rulesResults.filter(r => r.type === 'HARD' && !r.passed);
-  const solvableAlt = failedHardRules.find(
-    r => r.canBeSolvedByAlternate && r.canBeSolvedByAlternate !== activeLevelScenario.patternType
-  )?.canBeSolvedByAlternate;
   const primaryPrz = activeProjection?.przZones.find(z => z.isPrimary) || activeProjection?.przZones[0];
 
   const renderValidationBanner = () => {
@@ -858,7 +781,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
   return (
     <div className="flex flex-col h-full min-w-0 overflow-hidden bg-transparent">
       {/* Slim Header + Single-Row Scrollable Tab Strip (Reclaims ~170px of scroll space!) */}
-      <div className="px-3 pt-2 pb-1.5 border-b border-[color:var(--dock-panel-border,rgba(203,213,225,0.9))] dark:border-[color:var(--dock-panel-border,rgba(30,41,59,0.9))] space-y-1.5 shrink-0 bg-slate-50/90 dark:bg-[var(--dock-panel-chrome,#090f1d)]">
+      <div className="px-3 pt-2 pb-1.5 border-b border-slate-200 dark:border-slate-800/90 space-y-1.5 shrink-0 bg-slate-50/90 dark:bg-[#090f1d]">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <GitBranch className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -871,7 +794,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
           </span>
         </div>
 
-        {/* Single-Row Scrollable 6-Tab Navigation */}
+        {/* Single-Row Scrollable 5-Tab Navigation */}
         <div className="flex items-center gap-1 overflow-x-auto scrollbar-none bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px]">
           <button
             type="button"
@@ -910,25 +833,6 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
             }`}
           >
             موج‌ها ({waveLegs.length})
-          </button>
-          <button
-            type="button"
-            data-testid="wizard3-tab-confirmation"
-            onClick={() => {
-              setSubTab('RULES');
-              setIsAuditSectionOpen(true);
-              onHoverScenario?.(null);
-              onHoverLeg?.(null);
-            }}
-            className={`min-h-[36px] sm:min-h-0 py-1.5 px-2.5 rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
-              subTab === 'RULES'
-                ? 'bg-indigo-600 text-white shadow-sm'
-                : failedHardRules.length > 0
-                ? 'text-rose-700 hover:text-rose-900 dark:text-rose-300 dark:hover:text-rose-200'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-            }`}
-          >
-            ممیزی ({failedHardRules.length > 0 ? `${failedHardRules.length} خطا` : `${activeLevelScenario.validityScore}%`})
           </button>
           <button
             type="button"
@@ -997,18 +901,18 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
         {/* Context Banner when Drilled Down */}
         {currentDrill && (
-          <div className="p-2 rounded-lg bg-indigo-950/35 border border-indigo-500/30 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+          <div className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 text-[11px] text-slate-700 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <span className="text-indigo-300 font-bold">موج مادر: {currentDrill.waveLabel}</span>
-              <span className="text-slate-500 mx-1.5">·</span>
+              <span className="text-indigo-700 dark:text-indigo-300 font-bold">موج مادر: {currentDrill.waveLabel}</span>
+              <span className="text-slate-400 dark:text-slate-500 mx-1.5">·</span>
               <span>
                 تناظر:{' '}
-                <strong className={currentDrill.role === 'MOTIVE' ? 'text-emerald-300' : 'text-amber-300'}>
+                <strong className={currentDrill.role === 'MOTIVE' ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
                   {currentDrill.role === 'MOTIVE' ? 'اصلی (۵ موجی / قطر)' : 'اصلاحی (۳ موجی / مثلث)'}
                 </strong>
               </span>
             </div>
-            <span className="font-mono text-cyan-400 shrink-0">{currentDrill.targetTimeframe}</span>
+            <span className="font-mono text-cyan-700 dark:text-cyan-400 shrink-0">{currentDrill.targetTimeframe}</span>
           </div>
         )}
 
@@ -1044,20 +948,20 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         {subTab === 'SCENARIOS' && activeProjection && (
           <div
             onClick={() => setSubTab('TARGETS')}
-            className="px-2.5 py-1.5 rounded-xl bg-[#091326] border border-cyan-500/35 hover:border-cyan-400/70 cursor-pointer transition-colors flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums"
+            className="px-2.5 py-1.5 rounded-xl bg-cyan-50/70 dark:bg-[#091326] border border-cyan-300 dark:border-cyan-500/35 hover:border-cyan-500 dark:hover:border-cyan-400/70 cursor-pointer transition-colors flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums"
           >
-            <span className="flex items-center gap-1.5 font-sans font-bold text-cyan-300 min-w-0 truncate">
+            <span className="flex items-center gap-1.5 font-sans font-bold text-cyan-800 dark:text-cyan-300 min-w-0 truncate">
               <Target className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{activeProjection.lastLegLabel}</span>
             </span>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-amber-300">
+              <span className="text-amber-700 dark:text-amber-300">
                 PRZ {primaryPrz ? `${primaryPrz.lowPrice.toLocaleString()}–${primaryPrz.highPrice.toLocaleString()}` : '—'}
               </span>
-              <span className="text-emerald-300 font-bold">
+              <span className="text-emerald-700 dark:text-emerald-300 font-bold">
                 TP {activeProjection.targets[0] ? activeProjection.targets[0].price.toLocaleString() : '—'}
               </span>
-              <ArrowUpLeft className="w-3 h-3 text-indigo-300" />
+              <ArrowUpLeft className="w-3 h-3 text-indigo-600 dark:text-indigo-300" />
             </div>
           </div>
         )}
@@ -1133,19 +1037,19 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
           <div className="space-y-2.5 min-w-0" onMouseLeave={() => onHoverScenario?.(null)}>
             <div className="flex items-center gap-1.5">
               <div className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={subSearchQuery}
                   onChange={e => setSubSearchQuery(e.target.value)}
                   placeholder="جستجوی زیرسناریو..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg pr-8 pl-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg pr-8 pl-7 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
                 />
                 {subSearchQuery && (
                   <button
                     type="button"
                     onClick={() => setSubSearchQuery('')}
-                    className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-900 dark:text-slate-500 dark:hover:text-white"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1164,8 +1068,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 onClick={() => setShowFullForestInDrill(prev => !prev)}
                 className={`inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   showFullForestInDrill
-                    ? 'bg-cyan-600/25 border-cyan-500/55 text-cyan-200'
-                    : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+                    ? 'bg-cyan-100 dark:bg-cyan-600/25 border-cyan-400 dark:border-cyan-500/55 text-cyan-800 dark:text-cyan-200'
+                    : 'bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                 }`}
               >
                 <GitBranch className="w-3.5 h-3.5 shrink-0" />
@@ -1174,13 +1078,13 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
             </div>
 
             {showSubCreateDrawer && (
-              <div className="p-2.5 rounded-xl bg-[#0d162a] border border-indigo-500/45 space-y-2">
+              <div className="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-[#0d162a] border border-indigo-300 dark:border-indigo-500/45 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-white">افزودن زیرسناریو</span>
+                  <span className="text-[11px] font-bold text-slate-900 dark:text-white">افزودن زیرسناریو</span>
                   <button
                     type="button"
                     onClick={() => setShowSubCreateDrawer(false)}
-                    className="text-slate-400 hover:text-white p-0.5"
+                    className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white p-0.5"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1191,7 +1095,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     value={newSubName}
                     onChange={e => setNewSubName(e.target.value)}
                     placeholder="نام زیرسناریو (اختیاری)"
-                    className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
                   />
                   <select
                     value={
@@ -1200,7 +1104,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                         : subAvailablePatterns[0] || 'IDEAL_CYCLE'
                     }
                     onChange={e => setNewSubPattern(e.target.value as PatternFamily)}
-                    className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-100 focus:outline-none focus:border-cyan-500"
+                    className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
                   >
                     {subAvailablePatterns.map(pf => (
                       <option key={pf} value={pf}>
@@ -1236,7 +1140,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                       onCreateScratchScenario();
                       setShowSubCreateDrawer(false);
                     }}
-                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 text-[10.5px] font-semibold whitespace-nowrap"
+                    className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-600/20 dark:hover:bg-cyan-600/35 border border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200 text-[10.5px] font-semibold whitespace-nowrap"
                   >
                     <PenTool className="w-3 h-3" />
                     <span>رسم آزاد</span>
@@ -1248,7 +1152,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                         onDuplicateScenario(activeLevelScenario.id);
                         setShowSubCreateDrawer(false);
                       }}
-                      className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10.5px] font-semibold whitespace-nowrap"
+                      className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[10.5px] font-semibold whitespace-nowrap"
                     >
                       <Copy className="w-3 h-3" />
                       <span>کپی فعال</span>
@@ -1357,12 +1261,12 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     style={{ '--fei-enter-delay': `${Math.min(scIdx, 10) * 32}ms` } as React.CSSProperties}
                     className={`fei-scenario-enter p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                       sc.isDiscarded
-                        ? 'bg-slate-950/60 border-slate-900 opacity-55'
+                        ? 'bg-slate-100/70 dark:bg-slate-950/60 border-slate-200 dark:border-slate-900 opacity-55'
                         : isActive
-                        ? 'bg-[#101a32] border-cyan-500/60'
+                        ? 'bg-cyan-50/80 dark:bg-[#101a32] border-cyan-500/70 dark:border-cyan-500/60'
                         : sc.isPinned
-                        ? 'bg-[#0c1426] border-amber-500/35 hover:border-amber-400/60'
-                        : 'bg-slate-950/70 border-slate-800/90 hover:border-slate-700'
+                        ? 'bg-amber-50/60 dark:bg-[#0c1426] border-amber-300 dark:border-amber-500/35 hover:border-amber-400'
+                        : 'bg-white dark:bg-slate-950/70 border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1383,7 +1287,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                                   }
                                   if (e.key === 'Escape') setRenamingId(null);
                                 }}
-                                className="flex-1 min-w-0 bg-slate-900 border border-cyan-500/60 rounded px-2 py-0.5 text-xs text-white focus:outline-none"
+                                className="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-cyan-500/60 rounded px-2 py-0.5 text-xs text-slate-900 dark:text-white focus:outline-none"
                               />
                               <button
                                 type="button"
@@ -1393,25 +1297,25 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                                   }
                                   setRenamingId(null);
                                 }}
-                                className="p-1 rounded bg-emerald-600/25 text-emerald-300"
+                                className="p-1 rounded bg-emerald-100 dark:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300"
                               >
                                 <Check className="w-3 h-3" />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setRenamingId(null)}
-                                className="p-1 rounded bg-slate-800 text-slate-400"
+                                className="p-1 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
                               >
                                 <X className="w-3 h-3" />
                               </button>
                             </div>
                           ) : (
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <h4 className="text-xs font-bold text-white truncate">{sc.name}</h4>
+                              <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">{sc.name}</h4>
                               {scValidatedValid !== null && (
                                 <span
                                   className={`text-[10px] font-bold ${
-                                    scValidatedValid ? 'text-emerald-300' : 'text-rose-300'
+                                    scValidatedValid ? 'text-emerald-600 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'
                                   }`}
                                 >
                                   {scValidatedValid ? '· معتبر' : '· خطا'}
@@ -1422,7 +1326,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                                   data-testid="wizard-tree-flat-badge"
                                   title={scFlatCheck.flag.reasonFa}
                                   className={`text-[10px] font-bold font-mono tabular-nums whitespace-nowrap ${
-                                    scFlatCheck.isRunningExcluded ? 'text-rose-300' : 'text-amber-300'
+                                    scFlatCheck.isRunningExcluded ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'
                                   }`}
                                 >
                                   · احتمال فلت ({scFlatCheck.flag.subtypeLabelEn} · {scFlatCheck.flag.bRetracePct}%)
@@ -1433,14 +1337,14 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                                 <span
                                   data-testid="wizard-tree-terminal-warning"
                                   title={scTerminalCheck.flag.warningReasonFa}
-                                  className="text-[10px] font-bold text-rose-300 whitespace-nowrap"
+                                  className="text-[10px] font-bold text-rose-600 dark:text-rose-300 whitespace-nowrap"
                                 >
                                   · هشدار انتهای بازار
                                 </span>
                               )}
                             </div>
                           )}
-                          <span className="text-[10.5px] text-slate-400 block">
+                          <span className="text-[10.5px] text-slate-500 dark:text-slate-400 block">
                             {PATTERN_LABELS_FA[sc.patternType]}
                           </span>
                         </div>
@@ -1455,8 +1359,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                             title={sc.isPinned ? 'برداشتن پین از بالای لیست' : 'پین کردن در بالای لیست'}
                             className={`p-1.5 rounded-lg border transition-colors ${
                               sc.isPinned
-                                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300'
+                                ? 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500/50 text-amber-700 dark:text-amber-300'
+                                : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300'
                             }`}
                           >
                             <Pin className="w-3.5 h-3.5" />
@@ -1467,8 +1371,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           onClick={() => onToggleOverlay(sc.id)}
                           className={`p-1.5 rounded-lg border shrink-0 ${
                             isOverlay || isActive
-                              ? 'bg-slate-800 border-slate-600 text-cyan-300'
-                              : 'bg-slate-900 border-slate-800 text-slate-400'
+                              ? 'bg-cyan-50 dark:bg-slate-800 border-cyan-300 dark:border-slate-600 text-cyan-700 dark:text-cyan-300'
+                              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
                           }`}
                         >
                           {isOverlay || isActive ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -1480,8 +1384,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                             title={sc.isLocked ? 'باز کردن قفل' : 'قفل کردن'}
                             className={`p-1.5 rounded-lg border transition-colors ${
                               sc.isLocked
-                                ? 'bg-amber-500/20 border-amber-500/45 text-amber-300'
-                                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                ? 'bg-amber-100 dark:bg-amber-500/20 border-amber-400 dark:border-amber-500/45 text-amber-700 dark:text-amber-300'
+                                : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                             }`}
                           >
                             {sc.isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
@@ -1492,14 +1396,14 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     {scTerminalCheck.isFlatAtMarketEnd && scTerminalCheck.flag && (
                       <div
                         data-testid="wizard-sub-terminal-warning-banner"
-                        className="flex items-start gap-1.5 px-2 py-1 rounded-lg bg-rose-950/35 border border-rose-500/40 text-[10px] text-rose-200 leading-relaxed"
+                        className="flex items-start gap-1.5 px-2 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/35 border border-rose-300 dark:border-rose-500/40 text-[10px] text-rose-800 dark:text-rose-200 leading-relaxed"
                       >
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                         <span>{scTerminalCheck.flag.warningLabelFa}</span>
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-[10.5px] gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800/80 text-[10.5px] gap-1.5 flex-wrap" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
                           data-testid={`wizard3-validity-badge-${sc.id}`}
@@ -1520,7 +1424,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           )}
                           <span>اعتبار {sc.validityScore}%</span>
                         </span>
-                        <span className="font-mono tabular-nums text-slate-400">
+                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                           · {sc.vertices.length} نقطه
                         </span>
                       </div>
@@ -1531,7 +1435,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           data-testid={`wizard3-sub-report-${sc.id}`}
                           onClick={() => setReportScenarioId(sc.id)}
                           title="گزارش جامع تأییدیه امواج"
-                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-slate-800 hover:border-cyan-500/45 bg-slate-900 text-cyan-200 font-semibold transition-colors whitespace-nowrap"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-800 hover:border-cyan-400 dark:hover:border-cyan-500/45 bg-slate-50 dark:bg-slate-900 text-cyan-700 dark:text-cyan-200 font-semibold transition-colors whitespace-nowrap"
                         >
                           <ClipboardCheck className="w-3 h-3" />
                           <span>گزارش</span>
@@ -1551,8 +1455,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                               title="لایه‌های تحلیلی این زیرسناریو"
                               className={`flex items-center gap-1 px-2 py-1 rounded-md border font-semibold transition-colors whitespace-nowrap ${
                                 isLayersOpen || activeLayerCount > 0
-                                  ? 'bg-indigo-600/20 border-indigo-500/50 text-cyan-200'
-                                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white'
+                                  ? 'bg-indigo-100 dark:bg-indigo-600/20 border-indigo-400 dark:border-indigo-500/50 text-indigo-800 dark:text-cyan-200'
+                                  : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
                               <Layers className="w-3 h-3" />
@@ -1567,10 +1471,10 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           title="تأیید و ارزیابی مجزای این زیرسناریو"
                           className={`flex items-center gap-1 px-2 py-1 rounded-md border font-semibold transition-colors ${
                             scValidatedValid === true
-                              ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-200'
+                              ? 'bg-emerald-100 dark:bg-emerald-600/25 border-emerald-400 dark:border-emerald-500/60 text-emerald-800 dark:text-emerald-200'
                               : scValidatedValid === false
-                              ? 'bg-rose-600/20 border-rose-500/50 text-rose-200'
-                              : 'bg-slate-900 hover:bg-emerald-600/20 border-slate-800 text-emerald-300'
+                              ? 'bg-rose-100 dark:bg-rose-600/20 border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200'
+                              : 'bg-slate-50 dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-600/20 border-slate-200 dark:border-slate-800 text-emerald-700 dark:text-emerald-300'
                           }`}
                         >
                           <ShieldCheck className="w-3 h-3" />
@@ -1582,8 +1486,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           onClick={() => onToggleKeepSubScenario(sc.id)}
                           className={`flex items-center gap-1 px-2 py-1 rounded-md border font-medium ${
                             sc.isSelectedForTree && !sc.isDiscarded
-                              ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                              ? 'bg-emerald-100 dark:bg-emerald-600/20 border-emerald-400 dark:border-emerald-500/50 text-emerald-800 dark:text-emerald-300'
+                              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
                           <Check className="w-3 h-3" />
@@ -1598,7 +1502,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                               setRenameDraft(sc.name);
                             }}
                             title="تغییر نام"
-                            className="p-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
+                            className="p-1 rounded-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                           >
                             <Pencil className="w-3 h-3" />
                           </button>
@@ -1609,7 +1513,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                             type="button"
                             onClick={() => onDuplicateScenario(sc.id)}
                             title="کپی زیرسناریو"
-                            className="p-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-white"
+                            className="p-1 rounded-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                           >
                             <Copy className="w-3 h-3" />
                           </button>
@@ -1621,8 +1525,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           title={sc.isDiscarded ? 'بازگرداندن' : 'رد موقت'}
                           className={`p-1 rounded-md border ${
                             sc.isDiscarded
-                              ? 'bg-rose-950/60 border-rose-500/40 text-rose-300'
-                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300'
+                              ? 'bg-rose-100 dark:bg-rose-950/60 border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300'
+                              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300'
                           }`}
                         >
                           <X className="w-3 h-3" />
@@ -1633,7 +1537,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                             type="button"
                             onClick={() => setConfirmDeleteId(prev => (prev === sc.id ? null : sc.id))}
                             title="حذف کامل زیرسناریو"
-                            className="p-1 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-400"
+                            className="p-1 rounded-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -1648,15 +1552,15 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                         <div
                           data-testid={`wizard3-layers-drawer-${sc.id}`}
                           onClick={e => e.stopPropagation()}
-                          className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5"
+                          className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2 text-[10px]">
-                            <span className="text-slate-300 font-semibold">لایه‌های تحلیلی این زیرسناریو</span>
+                            <span className="text-slate-700 dark:text-slate-300 font-semibold">لایه‌های تحلیلی این زیرسناریو</span>
                             {onResetScenarioOverlays && activeCount > 0 && (
                               <button
                                 type="button"
                                 onClick={() => onResetScenarioOverlays(sc.id)}
-                                className="text-slate-400 hover:text-rose-300 font-semibold"
+                                className="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 font-semibold"
                               >
                                 خاموش ({activeCount})
                               </button>
@@ -1672,8 +1576,8 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                                   onClick={() => onToggleScenarioOverlay(item.key, sc.id)}
                                   className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
                                     enabled
-                                      ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                      ? 'bg-cyan-100 dark:bg-cyan-500/20 border-cyan-400 dark:border-cyan-500/50 text-cyan-800 dark:text-cyan-200'
+                                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                   }`}
                                 >
                                   {item.label}
@@ -1688,9 +1592,9 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     {confirmDeleteId === sc.id && onDeleteScenario && activeSubScenarios.length > 1 && (
                       <div
                         onClick={e => e.stopPropagation()}
-                        className="pt-1.5 border-t border-rose-500/30 flex items-center justify-between gap-2 text-[10.5px]"
+                        className="pt-1.5 border-t border-rose-300 dark:border-rose-500/30 flex items-center justify-between gap-2 text-[10.5px]"
                       >
-                        <span className="text-rose-200 font-semibold">حذف کامل این زیرسناریو؟</span>
+                        <span className="text-rose-700 dark:text-rose-200 font-semibold">حذف کامل این زیرسناریو؟</span>
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
@@ -1705,7 +1609,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300"
+                            className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300"
                           >
                             انصراف
                           </button>
@@ -1777,7 +1681,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
         {subTab === 'LEGS' && (
           <div className="space-y-2.5" onMouseLeave={() => onHoverLeg?.(null)}>
             {!canDrillDeeper && (
-              <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200">
+              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200">
                 به پایین‌ترین تایم‌فریم تأییدشده ({confirmedLowestTF}) یا سقف درجه بازار ({maxAllowedDegree} درجه) رسیده‌اید.
               </div>
             )}
@@ -1792,29 +1696,29 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   key={`legrow-${leg.idx}`}
                   onMouseEnter={() => onHoverLeg?.(leg.idx)}
                   onMouseLeave={() => onHoverLeg?.(null)}
-                  className="p-3 rounded-xl bg-slate-900/65 border border-slate-800 hover:border-indigo-500/50 transition-colors space-y-2"
+                  className="p-3 rounded-xl bg-white dark:bg-slate-900/65 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 transition-colors space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2 text-xs font-bold text-white flex-wrap">
+                      <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white flex-wrap">
                         {isUp ? (
-                          <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : (
-                          <TrendingDown className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <TrendingDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                         )}
-                        <span className="font-mono text-cyan-300">{leg.legLabel}</span>
-                        <span className={leg.role === 'MOTIVE' ? 'text-emerald-400' : 'text-amber-300'}>
+                        <span className="font-mono text-cyan-700 dark:text-cyan-300">{leg.legLabel}</span>
+                        <span className={leg.role === 'MOTIVE' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}>
                           {leg.role === 'MOTIVE' ? 'اصلی (۵ موجی)' : 'اصلاحی (۳ موجی)'}
                         </span>
                         <span
                           className={`font-mono text-[11px] tabular-nums ${
-                            leg.pctChange >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                            leg.pctChange >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
                           }`}
                         >
                           {leg.pctChange > 0 ? `+${leg.pctChange}%` : `${leg.pctChange}%`}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                         {leg.vStart.price.toLocaleString()} → {leg.vEnd.price.toLocaleString()} · {leg.candleSpan} کندل
                       </div>
                     </div>
@@ -1828,7 +1732,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                         )
                       }
                       disabled={!canDrillDeeper}
-                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-semibold shrink-0 transition-colors ${
+                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white text-[11px] font-semibold shrink-0 transition-colors ${
                         hasSyncedBranch
                           ? 'bg-cyan-600 hover:bg-cyan-500'
                           : 'bg-indigo-600 hover:bg-indigo-500'
@@ -1844,15 +1748,15 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   </div>
 
                   {/* Live 1-to-1 Fractal Correspondence Status for this Leg */}
-                  <div className="pt-1.5 border-t border-slate-800/80 flex items-center justify-between text-[10.5px] gap-2">
+                  <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-[10.5px] gap-2">
                     {hasSyncedBranch ? (
                       <>
-                        <span className="text-slate-300 truncate">
+                        <span className="text-slate-700 dark:text-slate-300 truncate">
                           متناظر با: {leg.syncedChildren.map(c => c.scenarioName.split('(')[0].trim()).join('، ')}
                         </span>
                         <span
                           className={`shrink-0 font-bold ${
-                            allBranchValid ? 'text-emerald-400' : 'text-amber-300'
+                            allBranchValid ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-300'
                           }`}
                         >
                           {allBranchValid ? 'هم‌تراز ✓' : 'نیازمند بررسی'}
@@ -1861,7 +1765,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                     ) : (
                       <>
                         <span className="text-slate-500">زیرشاخه تایم پایین‌تر هنوز بارگذاری نشده</span>
-                        <span className="font-mono text-indigo-300 shrink-0">
+                        <span className="font-mono text-indigo-700 dark:text-indigo-300 shrink-0">
                           {nextLowerTF ? `هدف: ${nextLowerTF}` : 'پایان عمق'}
                         </span>
                       </>
@@ -1875,14 +1779,14 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
 
         {subTab === 'TARGETS' && (
           <div className="space-y-3 min-w-0">
-            <div className="grid grid-cols-3 gap-1 bg-slate-950/90 border border-slate-800/80 rounded-lg p-1 text-[10.5px]">
+            <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 rounded-lg p-1 text-[10.5px]">
               <button
                 type="button"
                 onClick={() => setTargetsViewMode('ANGLE_RADAR')}
                 className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap truncate transition-colors ${
                   targetsViewMode === 'ANGLE_RADAR'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 رادار زوایا
@@ -1893,7 +1797,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap truncate transition-colors ${
                   targetsViewMode === 'PRZ_TMV'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 PRZ و TMV
@@ -1904,7 +1808,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 className={`min-h-[30px] py-1 px-2 rounded-md font-semibold whitespace-nowrap truncate transition-colors ${
                   targetsViewMode === 'SESSION_18_19'
                     ? 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 جلسات ۱۸–۱۹
@@ -1978,194 +1882,15 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
           </div>
         )}
 
-        {subTab === 'RULES' && (
-          <div className="space-y-2.5">
-            {/* Explicit Evaluate Changes & Audit Action Bar */}
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-                  <span className="truncate">ممیزی و ارزیابی تغییرات</span>
-                </div>
-                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                  هم‌راستاسازی فرکتالی و ارزیابی لحظه‌ای تغییرات موج
-                </div>
-              </div>
-              <button
-                type="button"
-                data-testid="wizard3-evaluate-changes-btn"
-                onClick={() => {
-                  handleValidateActiveLevel();
-                  setIsAuditSectionOpen(true);
-                }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                  failedHardRules.length > 0
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                    : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                }`}
-              >
-                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                <span>{failedHardRules.length > 0 ? 'بررسی خطا و اصلاح' : 'ارزیابی تغییرات'}</span>
-              </button>
-            </div>
-
-            <CollapsibleSection
-              title="ممیزی ۴ مرحله‌ای الگو و خط لوله ۱۱ گامه"
-              meta={`${activeLevelScenario.validityScore}%`}
-              icon={<ShieldCheck className="w-3.5 h-3.5" />}
-              open={isAuditSectionOpen}
-              onToggleOpen={setIsAuditSectionOpen}
-              testId="wizard3-pattern-validator-section"
-            >
-              <PatternValidator
-                scenario={activeLevelScenario}
-                candles={candles}
-                parentRole={currentDrill?.role || 'ROOT'}
-                parentWaveLabel={currentDrill?.waveLabel || ''}
-                onApplyPattern={pattern => onPatternChange(pattern)}
-                onApplyVertices={verts => onUpdateVertices(verts)}
-                onValidationComplete={summary => {
-                  setValidationReportsById(prev => ({ ...prev, [activeLevelScenario.id]: summary }));
-                  onValidateScenario?.(activeLevelScenario.id, summary);
-                }}
-                onHighlightLeg={onHoverLeg}
-                onUnlock={onToggleLock ? () => onToggleLock(activeLevelScenario.id) : undefined}
-                variant="panel"
-              />
-
-              <TopDownPipelineAudit
-                candles={candles}
-                candlesByTf={candlesByTf}
-                scenario={activeLevelScenario}
-                scenarios={currentDrill ? activeSubScenarios : rootScenarios}
-                marketType={marketType}
-                timeframe={activeLevelScenario.timeframe}
-                parentRole={currentDrill?.role || 'ROOT'}
-                parentWaveLabel={currentDrill?.waveLabel || ''}
-                compact
-              />
-            </CollapsibleSection>
-
-            <RealtimeScenarioAuditDeck
-              scenarios={levelScenariosPool}
-              activeScenarioId={activeLevelScenario.id}
-              candles={candles}
-              candlesByTf={candlesByTf}
-              treeBranches={auditTreeBranches}
-              parentRole={currentDrill?.role || 'ROOT'}
-              parentWaveLabel={currentDrill?.waveLabel || ''}
-              timeframe={activeLevelScenario.timeframe}
-              onSelectScenario={id => {
-                const branchMatch = allTreeBranchItems.find(b => b.scenario.id === id);
-                if (branchMatch && !levelScenariosPool.some(s => s.id === id)) {
-                  branchMatch.onActivateBranch();
-                  return;
-                }
-                if (currentDrill) {
-                  onSelectSubScenario(id);
-                } else {
-                  const matchedNode = fractalTreeNodes.find(n => n.scenarioId === id);
-                  if (matchedNode) onSelectRootNode(matchedNode.id);
-                  else onSelectRootScenario?.(id);
-                }
-              }}
-              onApplyPattern={(pattern, targetId) =>
-                onPatternChange(pattern, targetId || activeLevelScenario.id)
-              }
-              onApplyVertices={(verts, targetId) =>
-                onUpdateVertices(verts, targetId || activeLevelScenario.id)
-              }
-              onOpenFullReport={id => setReportScenarioId(id)}
-              onHighlightLeg={onHoverLeg}
-              onAutoValidatedScenario={(id, summary) => {
-                setValidationReportsById(prev => ({ ...prev, [id]: summary }));
-                onValidateScenario?.(id, summary);
-              }}
-            />
-
-            <InlineConfirmationReportPanel
-              scenario={activeLevelScenario}
-              scenarios={levelScenariosPool}
-              onSelectScenario={id => {
-                if (currentDrill) {
-                  onSelectSubScenario(id);
-                } else {
-                  const matchedNode = fractalTreeNodes.find(n => n.scenarioId === id);
-                  if (matchedNode) onSelectRootNode(matchedNode.id);
-                  else onSelectRootScenario?.(id);
-                }
-              }}
-              onOpenFullModal={id => setReportScenarioId(id)}
-              onApplyPattern={(pattern, targetId) =>
-                onPatternChange(pattern, targetId || activeLevelScenario.id)
-              }
-              candles={candles}
-              parentRole={currentDrill?.role || 'ROOT'}
-              parentWaveLabel={currentDrill?.waveLabel || ''}
-              timeframe={activeLevelScenario.timeframe}
-            />
-
-            {solvableAlt && (
-              <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-500/35 space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>رفع خودکار تعارض</span>
-                </div>
-                <button
-                  onClick={() => onPatternChange(solvableAlt)}
-                  className="w-full py-1.5 px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold"
-                >
-                  تغییر به {PATTERN_LABELS_FA[solvableAlt]}
-                </button>
-              </div>
-            )}
-
-            <CollapsibleSection
-              title="فهرست جزئی قوانین موتور"
-              meta={`${failedHardRules.length} خطا`}
-              defaultOpen={false}
-            >
-              <div className="space-y-1.5">
-                {activeLevelScenario.rulesResults.map(rule => (
-                  <div
-                    key={rule.ruleId}
-                    className={`p-2.5 rounded-lg border space-y-1 ${
-                      rule.passed
-                        ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800'
-                        : rule.type === 'HARD'
-                        ? 'bg-rose-50 dark:bg-rose-950/25 border-rose-300 dark:border-rose-500/40'
-                        : 'bg-amber-50 dark:bg-amber-950/20 border-amber-300 dark:border-amber-500/30'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-200">
-                        {rule.passed ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        ) : rule.type === 'HARD' ? (
-                          <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                        ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                        )}
-                        <span>{rule.nameFa}</span>
-                      </div>
-                      <span className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">{rule.score}%</span>
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed pr-5">{rule.messageFa}</p>
-                  </div>
-                ))}
-              </div>
-            </CollapsibleSection>
-          </div>
-        )}
       </div>
 
       {/* Footer Navigation */}
-      <div className="p-3 sm:p-4 border-t border-[color:var(--dock-panel-border,rgba(203,213,225,0.9))] dark:border-[color:var(--dock-panel-border,rgba(30,41,59,0.9))] bg-slate-50/90 dark:bg-[var(--dock-panel-chrome,#090f1d)] flex items-center gap-2 shrink-0">
+      <div className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800/90 bg-slate-50/90 dark:bg-[#090f1d] flex items-center gap-2 shrink-0">
         {currentDrill ? (
           <button
             type="button"
             onClick={() => onJumpToBreadcrumb(drillStack.length - 2)}
-            className="w-full min-h-[44px] sm:min-h-0 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-2"
+            className="w-full min-h-[44px] sm:min-h-0 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold flex items-center justify-center gap-2"
           >
             <CornerDownLeft className="w-4 h-4" />
             <span>بازگشت به سطح قبلی ({currentDrill.parentTimeframe})</span>

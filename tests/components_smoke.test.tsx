@@ -33,7 +33,10 @@ import { FractalTree } from '../src/components/FractalTree';
 import { PatternValidator } from '../src/components/PatternValidator';
 import { AuditWorkspaceWindow, loadAuditWindowPrefs } from '../src/components/AuditWorkspaceWindow';
 import { AuditWorkspaceProvider, AppAuditWorkspaceHost } from '../src/components/AuditWorkspaceContext';
-import { DockableWorkspacePanel, DockPanelTheme } from '../src/components/DockableWorkspacePanel';
+import { DockableWorkspacePanel, DockPosition } from '../src/components/DockableWorkspacePanel';
+import { AppThemeProvider } from '../src/components/AppThemeContext';
+import { SddAndCodeViewer } from '../src/components/SddAndCodeViewer';
+import { McpWorkspaceViewer } from '../src/components/McpWorkspaceViewer';
 import { TargetProjectionPanel } from '../src/components/TargetProjectionPanel';
 import { ScenarioVertexListEditor } from '../src/components/ScenarioVertexListEditor';
 import { RuleDiagnosticsPanel } from '../src/components/RuleDiagnosticsPanel';
@@ -527,27 +530,31 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     expect(htmlFractal.length).toBeGreaterThan(20);
 
     const htmlSidebar = renderToString(
-      <SleekSidebar
-        activeScenario={scMain}
-        scenarios={[scMain, scAlt]}
-        activeScenarioId={scMain.id}
-        onSelectScenario={noop}
-        onDuplicateScenario={noop}
-        onToggleLock={noop}
-        onDeleteScenario={noop}
-        onNewScenario={noop}
-        onPatternChange={noop}
-        currentDegree="PRIMARY"
-        onSelectDegree={noop}
-        onBranchScenario={noop}
-        boundaryReport={boundaryReport}
-        activeTimeframe="1D"
-        onSelectTimeframe={noop}
-        candles={candles}
-        onHoverTreeNode={noop}
-      />
+      <AuditWorkspaceProvider>
+        <SleekSidebar
+          activeScenario={scMain}
+          scenarios={[scMain, scAlt]}
+          activeScenarioId={scMain.id}
+          onSelectScenario={noop}
+          onDuplicateScenario={noop}
+          onToggleLock={noop}
+          onDeleteScenario={noop}
+          onNewScenario={noop}
+          onPatternChange={noop}
+          currentDegree="PRIMARY"
+          onSelectDegree={noop}
+          onBranchScenario={noop}
+          boundaryReport={boundaryReport}
+          activeTimeframe="1D"
+          onSelectTimeframe={noop}
+          candles={candles}
+          onHoverTreeNode={noop}
+        />
+      </AuditWorkspaceProvider>
     );
     expect(htmlSidebar.length).toBeGreaterThan(50);
+    expect(htmlSidebar).not.toContain('sidebar-tab-copilot');
+    expect(htmlSidebar).toContain('sidebar-open-audit-btn');
 
     const htmlValidator = renderToString(
       <PatternValidator scenario={scMain} candles={candles} />
@@ -725,9 +732,12 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     expect(htmlDashboard).toContain(`dashboard-validity-badge-${scMain.id}`);
     expect(htmlWiz2).toContain('fei-scenario-enter');
     expect(htmlWiz2).toContain(`wizard2-validity-badge-${scMain.id}`);
+    expect(htmlWiz2).not.toContain('wizard2-tab-confirmation');
     expect(htmlWiz3Drilled).toContain('fei-scenario-enter');
     expect(htmlWiz3Drilled).toContain(`wizard3-validity-badge-${subImpulse.id}`);
+    expect(htmlWiz3Drilled).not.toContain('wizard3-tab-confirmation');
     expect(htmlWiz3).toContain('نمایش زیر امواج');
+    expect(htmlWiz3).not.toContain('wizard3-tab-confirmation');
   });
 
   it('survives defensive edge cases: empty candles, zero prices, locked scenarios, and unknown patterns', () => {
@@ -825,33 +835,73 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     expect(htmlProviderShell).toContain('BTCUSDT');
     expect(htmlProviderShell).not.toContain('ممیزی کل اپ');
 
-    for (const theme of ['GLASSMORPHISM', 'DARK_OBSIDIAN', 'MIDNIGHT_BLUE'] as DockPanelTheme[]) {
+    const htmlOpenAuditHost = renderToString(
+      <AuditWorkspaceProvider
+        initialIsOpen
+        initialLiveBinding={{
+          bindingKey: 'test::audit::host',
+          scenario: scMain,
+          scenarios: [scMain, scAlt],
+          candles,
+          candlesByTf: { '1D': candles, '4H': subCandles },
+          marketType: 'CRYPTO',
+          timeframe: '1D',
+          parentRole: 'ROOT',
+          parentWaveLabel: ''
+        }}
+      >
+        <AppAuditWorkspaceHost />
+      </AuditWorkspaceProvider>
+    );
+    expect(htmlOpenAuditHost).toContain('app-wide-audit-host');
+    expect(htmlOpenAuditHost).toContain('audit-workspace-window');
+    expect(htmlOpenAuditHost).toContain('audit-window-section-validator');
+    expect(htmlOpenAuditHost).toContain('audit-window-section-deck');
+    expect(htmlOpenAuditHost).toContain('audit-window-section-pipeline');
+    expect(htmlOpenAuditHost).toContain('audit-mode-dock-right');
+    expect(htmlOpenAuditHost).toContain('audit-mode-dock-left');
+    expect(htmlOpenAuditHost).toContain('audit-mode-dock-top');
+    expect(htmlOpenAuditHost).toContain('audit-mode-dock-bottom');
+    expect(htmlOpenAuditHost).toContain('audit-mode-float');
+    expect(htmlOpenAuditHost).toContain('audit-mode-fullscreen');
+
+    for (const pos of ['LEFT', 'TOP', 'BOTTOM'] as DockPosition[]) {
       const htmlDockPanel = renderToString(
-        <DockableWorkspacePanel
-          dockPosition="LEFT"
-          onChangeDockPosition={noop}
-          sizePx={420}
-          onChangeSizePx={noop}
-          onResetSize={noop}
-          isFullscreen={false}
-          onToggleFullscreen={noop}
-          isCollapsed={false}
-          onToggleCollapse={noop}
-          panelTheme={theme}
-          onChangePanelTheme={noop}
-          onApplyPreset={noop}
-          title="پنل تحلیل و ممیزی"
-          testIdPrefix="test-dock"
-        >
-          <div>panel body</div>
-        </DockableWorkspacePanel>
+        <AppThemeProvider>
+          <DockableWorkspacePanel
+            dockPosition={pos}
+            onChangeDockPosition={noop}
+            sizePx={pos === 'LEFT' ? 420 : 310}
+            onChangeSizePx={noop}
+            onResetSize={noop}
+            isFullscreen={false}
+            onToggleFullscreen={noop}
+            isCollapsed={false}
+            onToggleCollapse={noop}
+            onApplyPreset={noop}
+            title="پنل تحلیل و سناریوها"
+            testIdPrefix="test-dock"
+          >
+            <div>panel body</div>
+          </DockableWorkspacePanel>
+        </AppThemeProvider>
       );
-      expect(htmlDockPanel).toContain(`data-panel-theme="${theme}"`);
-      expect(htmlDockPanel).toContain('test-dock-theme-switcher');
-      expect(htmlDockPanel).toContain('test-dock-theme-glassmorphism');
-      expect(htmlDockPanel).toContain('test-dock-theme-dark-obsidian');
-      expect(htmlDockPanel).toContain('test-dock-theme-midnight-blue');
+      expect(htmlDockPanel).not.toContain('data-panel-theme');
+      expect(htmlDockPanel).not.toContain('test-dock-theme-switcher');
       expect(htmlDockPanel).toContain('test-dock-preset-selector');
     }
+
+    const htmlSddMcp = renderToString(
+      <AppThemeProvider>
+        <SddAndCodeViewer />
+        <McpWorkspaceViewer />
+      </AppThemeProvider>
+    );
+    expect(htmlSddMcp).toContain('sdd-tab-mcp');
+    expect(htmlSddMcp).toContain('mcp-workspace-viewer');
+    expect(htmlSddMcp).toContain('mcp-tab-tools');
+    expect(htmlSddMcp).toContain('mcp-tab-resources');
+    expect(htmlSddMcp).toContain('mcp-tab-prompts');
+    expect(htmlSddMcp).toContain('mcp-tab-config');
   });
 });

@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import { Candle, WaveRole, WaveScenario } from '../types/elliott';
 import { AnglePenetrationEngine, CalibratedAngleTarget } from '../engine/anglePenetrationEngine';
+import { useOptionalAppTheme } from './AppThemeContext';
 import {
   Compass,
   Crosshair,
@@ -37,6 +38,8 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
   parentRole = 'ROOT',
   parentWaveLabel = ''
 }) => {
+  const appTheme = useOptionalAppTheme();
+  const isDark = appTheme ? appTheme.isDark : true;
   const [horizonFilter, setHorizonFilter] = useState<HorizonFilter>('ALL');
   const [selectedLegIdx, setSelectedLegIdx] = useState<number | null>(null);
 
@@ -93,32 +96,32 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
   const isNextBull = report.nextDirection === 'BULLISH';
 
   return (
-    <div className="bg-[#091122] border border-slate-800 rounded-2xl p-3 sm:p-4 space-y-3.5 sm:space-y-4">
+    <div className="bg-white dark:bg-[#091122] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 space-y-3.5 sm:space-y-4 shadow-sm dark:shadow-none">
       {/* Widget Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/90 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/90 pb-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center shrink-0">
-            <Compass className="w-4 h-4 text-cyan-300" />
+          <div className="w-8 h-8 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-300 dark:border-cyan-500/35 flex items-center justify-center shrink-0">
+            <Compass className="w-4 h-4 text-cyan-700 dark:text-cyan-300" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-bold text-white truncate">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
               رادار زوایای برخورد، نفوذ و اهداف قیمتی
             </h3>
-            <p className="text-[10.5px] text-slate-400 truncate">
+            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
               {scenario.name} · تخمین کوتاه‌مدت و میان‌مدت با وزن‌دهی زاویه
             </p>
           </div>
         </div>
 
         <div className="flex flex-col items-end shrink-0 font-mono tabular-nums">
-          <span className="text-[10px] font-sans text-slate-400">اطمینان ترکیبی</span>
+          <span className="text-[10px] font-sans text-slate-500 dark:text-slate-400">اطمینان ترکیبی</span>
           <span
             className={`text-sm font-black ${
               report.overallConfidencePct >= 75
-                ? 'text-emerald-400'
+                ? 'text-emerald-700 dark:text-emerald-400'
                 : report.overallConfidencePct >= 58
-                ? 'text-amber-300'
-                : 'text-rose-400'
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-rose-700 dark:text-rose-400'
             }`}
           >
             {report.overallConfidencePct}%
@@ -129,15 +132,15 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
       {/* SECTION 1: Graphical Impact Angle Protractor + Wave Slope Matrix */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
+          <span className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5 shrink-0" />
             <span>نقاله گرافیکی زاویه برخورد امواج</span>
           </span>
           <span
             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap shrink-0 ${
               isNextBull
-                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                : 'bg-rose-50 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/35 text-rose-800 dark:text-rose-300'
             }`}
           >
             {isNextBull ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
@@ -148,14 +151,14 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
           {/* SVG Polar Angle Gauge */}
           <div
-            className="sm:col-span-6 flex items-center justify-center bg-slate-950/75 border border-slate-800/80 rounded-xl p-2"
+            className="sm:col-span-6 flex items-center justify-center bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800/80 rounded-xl p-2"
             dir="ltr"
           >
             <svg viewBox="0 0 135 112" className="w-full max-w-[185px] h-auto overflow-visible">
               <defs>
                 <linearGradient id="feiAngleWedge" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.10" />
-                  <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.38" />
+                  <stop offset="0%" stopColor={isDark ? '#06b6d4' : '#0891b2'} stopOpacity="0.12" />
+                  <stop offset="100%" stopColor={isDark ? '#22d3ee' : '#0284c7'} stopOpacity="0.34" />
                 </linearGradient>
               </defs>
 
@@ -167,7 +170,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                     key={idx}
                     d={`M ${originX + r} ${originY} A ${r} ${r} 0 0 0 ${originX} ${originY - r}`}
                     fill="none"
-                    stroke="#1e293b"
+                    stroke={isDark ? '#1e293b' : '#cbd5e1'}
                     strokeWidth="1"
                     strokeDasharray={idx < 2 ? '2.5 2.5' : undefined}
                   />
@@ -187,14 +190,14 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                       y1={originY}
                       x2={x}
                       y2={y}
-                      stroke={deg === 45 ? '#334155' : '#1e293b'}
+                      stroke={deg === 45 ? (isDark ? '#334155' : '#94a3b8') : (isDark ? '#1e293b' : '#cbd5e1')}
                       strokeWidth="1"
                       strokeDasharray="2 2"
                     />
                     <text
                       x={lx}
                       y={ly + 3}
-                      fill="#64748b"
+                      fill={isDark ? '#64748b' : '#475569'}
                       fontSize="7.5"
                       fontFamily="monospace"
                       textAnchor="middle"
@@ -206,8 +209,8 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               })}
 
               {/* Baseline Horizontal & Vertical Axes */}
-              <line x1={originX} y1={originY} x2={originX + radius + 4} y2={originY} stroke="#475569" strokeWidth="1.2" />
-              <line x1={originX} y1={originY} x2={originX} y2={originY - radius - 4} stroke="#334155" strokeWidth="1" />
+              <line x1={originX} y1={originY} x2={originX + radius + 4} y2={originY} stroke={isDark ? '#475569' : '#64748b'} strokeWidth="1.2" />
+              <line x1={originX} y1={originY} x2={originX} y2={originY - radius - 4} stroke={isDark ? '#334155' : '#94a3b8'} strokeWidth="1" />
 
               {/* Active Angle Shaded Wedge */}
               <path d={wedgePath} fill="url(#feiAngleWedge)" />
@@ -235,18 +238,25 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                 y1={originY}
                 x2={activeTipX}
                 y2={activeTipY}
-                stroke="#22d3ee"
+                stroke={isDark ? '#22d3ee' : '#0284c7'}
                 strokeWidth="2.4"
                 strokeLinecap="round"
               />
-              <circle cx={activeTipX} cy={activeTipY} r="3.6" fill="#22d3ee" stroke="#083344" strokeWidth="1.2" />
-              <circle cx={originX} cy={originY} r="3" fill="#e2e8f0" />
+              <circle
+                cx={activeTipX}
+                cy={activeTipY}
+                r="3.6"
+                fill={isDark ? '#22d3ee' : '#0284c7'}
+                stroke={isDark ? '#083344' : '#ffffff'}
+                strokeWidth="1.2"
+              />
+              <circle cx={originX} cy={originY} r="3" fill={isDark ? '#e2e8f0' : '#0f172a'} />
 
               {/* Direct Center Angle Readout */}
               <text
                 x={originX + 6}
                 y={originY - 6}
-                fill="#ffffff"
+                fill={isDark ? '#ffffff' : '#0f172a'}
                 fontSize="11"
                 fontWeight="bold"
                 fontFamily="monospace"
@@ -258,30 +268,30 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
 
           {/* Numeric Angle Readout & Verdict */}
           <div className="sm:col-span-6 space-y-2 text-[11px]">
-            <div className="p-2.5 rounded-lg bg-slate-950/75 border border-slate-800/80 space-y-1.5">
+            <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800/80 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">گام منتخب:</span>
-                <span className="font-mono font-bold text-white">
+                <span className="text-slate-500 dark:text-slate-400">گام منتخب:</span>
+                <span className="font-mono font-bold text-slate-900 dark:text-white">
                   {focusedLeg ? focusedLeg.label : '—'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">زاویه برخورد / شیب:</span>
-                <span className="font-mono font-black text-cyan-300 tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400">زاویه برخورد / شیب:</span>
+                <span className="font-mono font-black text-cyan-700 dark:text-cyan-300 tabular-nums">
                   {activeDeg.toFixed(1)}°
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">زاویه همگرایی تراز:</span>
-                <span className="font-mono font-bold text-indigo-300 tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400">زاویه همگرایی تراز:</span>
+                <span className="font-mono font-bold text-indigo-700 dark:text-indigo-300 tabular-nums">
                   {report.convergenceAngleDeg.toFixed(1)}°
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-400">دلتا نسبت به هم‌نقش:</span>
+                <span className="text-slate-500 dark:text-slate-400">دلتا نسبت به هم‌نقش:</span>
                 <span
                   className={`font-mono font-bold tabular-nums ${
-                    report.momentumDeltaDeg >= 0 ? 'text-emerald-400' : 'text-amber-300'
+                    report.momentumDeltaDeg >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'
                   }`}
                 >
                   {report.momentumDeltaDeg > 0 ? `+${report.momentumDeltaDeg}°` : `${report.momentumDeltaDeg}°`}
@@ -289,7 +299,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               </div>
             </div>
 
-            <div className="text-[10.5px] text-slate-300 leading-relaxed">
+            <div className="text-[10.5px] text-slate-700 dark:text-slate-300 leading-relaxed">
               {focusedLeg?.regimeLabelFa || 'تعادل حرکتی'} — {report.impactVerdictFa}
             </div>
           </div>
@@ -298,7 +308,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
         {/* Clickable Per-Wave Slope Histogram */}
         {report.legAngles.length > 0 && (
           <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
               <span>مقایسه زاویه امواج (برای بازبینی هر موج کلیک کنید):</span>
               <span className="font-mono tabular-nums">مرجع ایده‌آل: ۴۵°</span>
             </div>
@@ -313,26 +323,26 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                     onClick={() => setSelectedLegIdx(leg.legIndex)}
                     className={`p-1.5 rounded-lg border text-center transition-colors ${
                       isSelected
-                        ? 'bg-cyan-950/45 border-cyan-500/60'
-                        : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
+                        ? 'bg-cyan-50 dark:bg-cyan-950/45 border-cyan-400 dark:border-cyan-500/60'
+                        : 'bg-slate-50 dark:bg-slate-950/70 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
                     }`}
                   >
                     <div className="h-9 flex items-end justify-center mb-1">
                       <div
                         className={`w-3.5 rounded-t transition-all ${
                           leg.absAngleDeg >= 60
-                            ? 'bg-emerald-400'
+                            ? 'bg-emerald-500 dark:bg-emerald-400'
                             : leg.absAngleDeg >= 42
-                            ? 'bg-cyan-400'
+                            ? 'bg-cyan-500 dark:bg-cyan-400'
                             : leg.isDivergentWeakness
-                            ? 'bg-rose-400'
-                            : 'bg-amber-400'
+                            ? 'bg-rose-500 dark:bg-rose-400'
+                            : 'bg-amber-500 dark:bg-amber-400'
                         }`}
                         style={{ height: `${heightPct}%` }}
                       />
                     </div>
-                    <div className="font-mono text-[9.5px] font-bold text-white truncate">{leg.label}</div>
-                    <div className="font-mono text-[9px] text-slate-400 tabular-nums">{leg.absAngleDeg}°</div>
+                    <div className="font-mono text-[9.5px] font-bold text-slate-900 dark:text-white truncate">{leg.label}</div>
+                    <div className="font-mono text-[9px] text-slate-500 dark:text-slate-400 tabular-nums">{leg.absAngleDeg}°</div>
                   </button>
                 );
               })}
@@ -342,20 +352,20 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
       </div>
 
       {/* SECTION 2: Graphical Fibonacci Penetration Depth Meter */}
-      <div className="border-t border-slate-800/80 pt-3.5 space-y-2.5">
+      <div className="border-t border-slate-200 dark:border-slate-800/80 pt-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+          <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 shrink-0" />
             <span>نردبان گرافیکی سطوح نفوذ الیوت</span>
           </span>
-          <span className="font-mono tabular-nums text-[10.5px] text-white">
-            نفوذ فعلی: <strong className="text-amber-300">{report.penetration.currentRetraceOrBreakPct}%</strong>
+          <span className="font-mono tabular-nums text-[10.5px] text-slate-900 dark:text-white">
+            نفوذ فعلی: <strong className="text-amber-700 dark:text-amber-300">{report.penetration.currentRetraceOrBreakPct}%</strong>
           </span>
         </div>
 
         {/* Visual Depth Track 0% -> 100% with Golden Zone Highlight */}
         <div className="space-y-1" dir="ltr">
-          <div className="relative h-4 rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+          <div className="relative h-4 rounded-full bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* Golden Zone 50%..61.8% */}
             <div
               className="absolute top-0 bottom-0 bg-emerald-500/20 border-x border-emerald-500/45"
@@ -376,41 +386,41 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
           <div className="flex items-center justify-between text-[9px] font-mono tabular-nums text-slate-500 px-0.5">
             <span>0%</span>
             <span>38.2%</span>
-            <span className="text-emerald-400 font-bold">50–61.8%</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-bold">50–61.8%</span>
             <span>78.6%</span>
-            <span className="text-rose-400">100%</span>
+            <span className="text-rose-700 dark:text-rose-400">100%</span>
           </div>
         </div>
 
         {/* Key Structural Penetrations */}
         <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[10px]">
-          <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800">
-            <div className="font-sans text-[9.5px] text-slate-400">نفوذ ۲ در ۱</div>
+          <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800">
+            <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">نفوذ ۲ در ۱</div>
             <div
               className={`font-bold ${
                 report.penetration.wave2IntoWave1Pct !== null && report.penetration.wave2IntoWave1Pct >= 100
-                  ? 'text-rose-400'
-                  : 'text-emerald-300'
+                  ? 'text-rose-700 dark:text-rose-400'
+                  : 'text-emerald-700 dark:text-emerald-300'
               }`}
             >
               {report.penetration.wave2IntoWave1Pct !== null ? `${report.penetration.wave2IntoWave1Pct}%` : '—'}
             </div>
           </div>
-          <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800">
-            <div className="font-sans text-[9.5px] text-slate-400">نفوذ ۴ در ۱</div>
+          <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800">
+            <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">نفوذ ۴ در ۱</div>
             <div
               className={`font-bold ${
                 report.penetration.wave4IntoWave1Pct && report.penetration.wave4IntoWave1Pct > 0
-                  ? 'text-amber-300'
-                  : 'text-emerald-300'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-emerald-700 dark:text-emerald-300'
               }`}
             >
               {report.penetration.wave4IntoWave1Pct !== null ? `${report.penetration.wave4IntoWave1Pct}%` : '—'}
             </div>
           </div>
-          <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800">
-            <div className="font-sans text-[9.5px] text-slate-400">برتری ۳ بر ۱</div>
-            <div className="font-bold text-cyan-300">
+          <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800">
+            <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">برتری ۳ بر ۱</div>
+            <div className="font-bold text-cyan-700 dark:text-cyan-300">
               {report.penetration.wave3BreakoutPct !== null ? `+${report.penetration.wave3BreakoutPct}%` : '—'}
             </div>
           </div>
@@ -424,46 +434,46 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               title={lvl.significanceFa}
               className={`px-2 py-1.5 rounded-lg border flex items-center justify-between gap-1.5 ${
                 lvl.status === 'TESTING'
-                  ? 'bg-emerald-950/35 border-emerald-500/45 text-emerald-100'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-500/45 text-emerald-900 dark:text-emerald-100'
                   : lvl.status === 'VIOLATED'
-                  ? 'bg-rose-950/35 border-rose-500/45 text-rose-100'
+                  ? 'bg-rose-50 dark:bg-rose-950/35 border-rose-300 dark:border-rose-500/45 text-rose-900 dark:text-rose-100'
                   : lvl.status === 'PENETRATED'
-                  ? 'bg-amber-950/25 border-amber-500/35 text-amber-100'
-                  : 'bg-slate-950/70 border-slate-800 text-slate-300'
+                  ? 'bg-amber-50 dark:bg-amber-950/25 border-amber-300 dark:border-amber-500/35 text-amber-900 dark:text-amber-100'
+                  : 'bg-slate-50 dark:bg-slate-950/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
               }`}
             >
               <div className="flex items-center gap-1 min-w-0">
                 {lvl.status === 'TESTING' ? (
-                  <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 ) : lvl.status === 'VIOLATED' ? (
-                  <ShieldAlert className="w-3 h-3 text-rose-400 shrink-0" />
+                  <ShieldAlert className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                 ) : lvl.status === 'PENETRATED' ? (
-                  <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
+                  <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                 ) : (
                   <Target className="w-3 h-3 text-slate-500 shrink-0" />
                 )}
                 <span className="font-mono font-bold truncate">{lvl.ratioLabel}</span>
               </div>
-              <span className="font-mono tabular-nums text-white font-semibold">
+              <span className="font-mono tabular-nums text-slate-900 dark:text-white font-semibold">
                 {lvl.price.toLocaleString()}
               </span>
             </div>
           ))}
         </div>
 
-        <p className="text-[10px] text-slate-300 leading-relaxed">{report.penetration.structuralRiskFa}</p>
+        <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed">{report.penetration.structuralRiskFa}</p>
       </div>
 
       {/* SECTION 3: Graphical Short-Term & Medium-Term Targets with Confidence */}
-      <div className="border-t border-slate-800/80 pt-3.5 space-y-3">
+      <div className="border-t border-slate-200 dark:border-slate-800/80 pt-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
-            <Crosshair className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <span className="text-[11px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+            <Crosshair className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>اهداف قیمتی کوتاه‌مدت و میان‌مدت</span>
           </span>
 
           {/* Horizon Segmented Switcher */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px]">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10px]">
             {(
               [
                 { id: 'ALL', label: 'همه' },
@@ -476,7 +486,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                 type="button"
                 onClick={() => setHorizonFilter(tab.id)}
                 className={`px-2 py-0.5 rounded-md font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                  horizonFilter === tab.id ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+                  horizonFilter === tab.id ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {tab.label}
@@ -487,9 +497,9 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
 
         {/* Graphical Price Corridor Ruler */}
         {corridorStats && (
-          <div className="p-2.5 rounded-lg bg-slate-950/75 border border-slate-800 space-y-1.5" dir="ltr">
+          <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800 space-y-1.5" dir="ltr">
             <div className="relative h-6 flex items-center">
-              <div className="w-full h-1.5 rounded-full bg-slate-800" />
+              <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800" />
               {/* Invalidation Marker */}
               <div
                 className="absolute w-2.5 h-4 rounded-sm bg-rose-500 border border-rose-200 -translate-x-1/2"
@@ -498,7 +508,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               />
               {/* Current Price Pin */}
               <div
-                className="absolute w-2.5 h-5 rounded-sm bg-white border border-slate-900 -translate-x-1/2 z-10"
+                className="absolute w-2.5 h-5 rounded-sm bg-slate-900 dark:bg-white border border-white dark:border-slate-900 -translate-x-1/2 z-10"
                 style={{ left: `${corridorStats.pct(report.currentPrice)}%` }}
                 title={`قیمت فعلی: ${report.currentPrice.toLocaleString()}`}
               />
@@ -506,7 +516,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               {report.shortTermTargets.map(t => (
                 <div
                   key={t.id}
-                  className="absolute w-2.5 h-3.5 rounded-full bg-cyan-400 border border-cyan-950 -translate-x-1/2"
+                  className="absolute w-2.5 h-3.5 rounded-full bg-cyan-500 dark:bg-cyan-400 border border-white dark:border-cyan-950 -translate-x-1/2"
                   style={{ left: `${corridorStats.pct(t.price)}%` }}
                   title={`${t.titleFa}: ${t.price.toLocaleString()} (${t.confidencePct}%)`}
                 />
@@ -515,25 +525,25 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               {report.mediumTermTargets.map(t => (
                 <div
                   key={t.id}
-                  className="absolute w-2.5 h-3.5 rounded-full bg-emerald-400 border border-emerald-950 -translate-x-1/2"
+                  className="absolute w-2.5 h-3.5 rounded-full bg-emerald-500 dark:bg-emerald-400 border border-white dark:border-emerald-950 -translate-x-1/2"
                   style={{ left: `${corridorStats.pct(t.price)}%` }}
                   title={`${t.titleFa}: ${t.price.toLocaleString()} (${t.confidencePct}%)`}
                 />
               ))}
             </div>
-            <div className="flex items-center justify-between gap-2 text-[9.5px] font-sans text-slate-400 flex-wrap" dir="rtl">
-              <span className="inline-flex items-center gap-1 text-rose-300 font-mono tabular-nums">
+            <div className="flex items-center justify-between gap-2 text-[9.5px] font-sans text-slate-500 dark:text-slate-400 flex-wrap" dir="rtl">
+              <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300 font-mono tabular-nums">
                 <ShieldAlert className="w-3 h-3 shrink-0" />
                 <span>ابطال: {report.invalidationPrice.toLocaleString()}</span>
               </span>
-              <span className="text-white font-mono tabular-nums">
+              <span className="text-slate-900 dark:text-white font-mono tabular-nums">
                 فعلی: {report.currentPrice.toLocaleString()}
               </span>
-              <span className="inline-flex items-center gap-1 text-cyan-300">
+              <span className="inline-flex items-center gap-1 text-cyan-700 dark:text-cyan-300">
                 <Crosshair className="w-3 h-3 shrink-0" />
                 <span>کوتاه‌مدت</span>
               </span>
-              <span className="inline-flex items-center gap-1 text-emerald-300">
+              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
                 <Target className="w-3 h-3 shrink-0" />
                 <span>میان‌مدت</span>
               </span>
@@ -543,7 +553,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
 
         {/* Target Cards with Graphical Confidence Progress Bars */}
         {displayedTargets.length === 0 ? (
-          <div className="text-[11px] text-slate-400 text-center py-3">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 text-center py-3">
             حداقل ۲ پیوت معتبر برای محاسبه تارگت لازم است.
           </div>
         ) : (
@@ -554,37 +564,37 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               return (
                 <div
                   key={tgt.id}
-                  className="p-2.5 rounded-lg bg-slate-950/75 border border-slate-800 space-y-1.5"
+                  className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0 border ${
                           isShort
-                            ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
-                            : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            ? 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-300 dark:border-cyan-500/40 text-cyan-800 dark:text-cyan-300'
+                            : 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
                         }`}
                       >
                         {tgt.horizon === 'SHORT' ? 'کوتاه‌مدت' : 'میان‌مدت'} · {tgt.ratioLabel}
                       </span>
-                      <span className="text-[11px] font-bold text-white truncate">{tgt.titleFa}</span>
+                      <span className="text-[11px] font-bold text-slate-900 dark:text-white truncate">{tgt.titleFa}</span>
                     </div>
                     <div className="flex items-center gap-2 font-mono tabular-nums shrink-0">
                       <span
                         className={`text-[10px] font-semibold ${
-                          tgt.distancePct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                          tgt.distancePct >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                         }`}
                       >
                         {signedDist}
                       </span>
-                      <strong className="text-xs text-white">{tgt.price.toLocaleString()}</strong>
+                      <strong className="text-xs text-slate-900 dark:text-white">{tgt.price.toLocaleString()}</strong>
                     </div>
                   </div>
 
                   {/* Graphical Confidence Progress Bar */}
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-slate-400 shrink-0">درصد اطمینان:</span>
-                    <div className="flex-1 h-2 rounded-full bg-slate-900 border border-slate-800 overflow-hidden" dir="ltr">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">درصد اطمینان:</span>
+                    <div className="flex-1 h-2 rounded-full bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 overflow-hidden" dir="ltr">
                       <div
                         className={`h-full rounded-full ${
                           tgt.confidencePct >= 75
@@ -596,17 +606,17 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                         style={{ width: `${tgt.confidencePct}%` }}
                       />
                     </div>
-                    <span className="font-mono tabular-nums text-[10.5px] font-black text-cyan-300 shrink-0">
+                    <span className="font-mono tabular-nums text-[10.5px] font-black text-cyan-700 dark:text-cyan-300 shrink-0">
                       {tgt.confidencePct}%
                     </span>
-                    <span className="font-mono tabular-nums text-[9.5px] text-slate-400 shrink-0">
+                    <span className="font-mono tabular-nums text-[9.5px] text-slate-500 dark:text-slate-400 shrink-0">
                       R/R {tgt.riskReward}
                     </span>
                   </div>
 
-                  <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-[10px] text-slate-600 dark:text-slate-400 flex items-center justify-between gap-2 flex-wrap">
                     <span className="truncate">{tgt.penetrationBasisFa}</span>
-                    <span className="text-cyan-300/90 shrink-0">{tgt.angleAlignmentFa}</span>
+                    <span className="text-cyan-700 dark:text-cyan-300/90 shrink-0">{tgt.angleAlignmentFa}</span>
                   </div>
                 </div>
               );

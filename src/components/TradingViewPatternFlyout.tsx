@@ -252,8 +252,8 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
         data-testid={`tv-pattern-tool-${tool.id}`}
         className={`group flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg transition-colors cursor-pointer ${
           isActive
-            ? 'bg-cyan-500/15 text-white border border-cyan-500/45'
-            : 'text-slate-200 hover:bg-slate-800/85 border border-transparent'
+            ? 'bg-cyan-50 dark:bg-cyan-500/15 text-slate-900 dark:text-white border border-cyan-400 dark:border-cyan-500/45'
+            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/85 border border-transparent'
         }`}
         onClick={() => {
           onSelectTool(tool);
@@ -262,8 +262,8 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <span
-            className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 border border-slate-800 bg-slate-950/90"
-            style={{ color: isActive ? '#22d3ee' : tool.defaultColor }}
+            className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/90"
+            style={{ color: isActive ? '#0891b2' : tool.defaultColor }}
           >
             <PatternSchematicIcon kind={tool.id} className="w-4 h-4" />
           </span>
@@ -275,10 +275,10 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
             >
               {tool.nameEn}
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5 truncate">
+            <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
               <span className="truncate">{tool.nameFa}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums text-slate-500 shrink-0">
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                 {tool.pointCount} نقطه
               </span>
             </div>
@@ -294,8 +294,8 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
           title={isFav ? 'حذف از ابزارهای منتخب' : 'افزودن به نوار سریع'}
           className={`p-1.5 rounded-md transition-colors shrink-0 ${
             isFav
-              ? 'text-amber-400 hover:text-amber-300'
-              : 'text-slate-600 opacity-70 sm:opacity-0 group-hover:opacity-100 hover:text-amber-300'
+              ? 'text-amber-500 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300'
+              : 'text-slate-400 dark:text-slate-600 opacity-70 sm:opacity-0 group-hover:opacity-100 hover:text-amber-500 dark:hover:text-amber-300'
           }`}
         >
           <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -308,22 +308,22 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
     <>
       <div
         onClick={onClose}
-        className="sm:hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-[2px]"
+        className="sm:hidden fixed inset-0 z-40 bg-slate-900/50 dark:bg-slate-950/70 backdrop-blur-[2px]"
       />
       <div
         data-testid="tv-pattern-flyout-menu"
         onClick={e => e.stopPropagation()}
         onWheel={e => e.stopPropagation()}
-        className="fixed inset-x-0 bottom-0 max-h-[84dvh] rounded-t-3xl pb-safe fei-sheet-up z-50 sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-12 sm:top-1 sm:max-h-[min(560px,calc(100%-0.5rem))] sm:w-[min(325px,calc(100vw-3.5rem))] sm:rounded-xl sm:z-40 bg-[#0a1120] border border-slate-700/90 shadow-2xl flex flex-col overflow-hidden"
+        className="fixed inset-x-0 bottom-0 max-h-[84dvh] rounded-t-3xl pb-safe fei-sheet-up z-50 sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-12 sm:top-1 sm:max-h-[min(560px,calc(100%-0.5rem))] sm:w-[min(325px,calc(100vw-3.5rem))] sm:rounded-xl sm:z-40 bg-white dark:bg-[#0a1120] border border-slate-200 dark:border-slate-700/90 shadow-2xl flex flex-col overflow-hidden"
       >
-        <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
+        <div className="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
         {/* Header + Search */}
-        <div className="px-3 py-2.5 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-3 py-2.5 border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between gap-2 shrink-0">
           <div className="min-w-0">
-            <h4 className="text-xs font-bold text-white truncate">
+            <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">
               الگوها و امواج الیوت (TradingView)
             </h4>
-            <p className="text-[10px] text-slate-400 truncate mt-0.5">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
               انتخاب ابزار و کلیک نقطه‌به‌نقطه روی کندل‌ها
             </p>
           </div>
@@ -331,28 +331,28 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
             type="button"
             onClick={onClose}
             title="بستن منو"
-            className="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+            className="min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
           </button>
         </div>
 
       {/* Quick Filter Search */}
-      <div className="px-2.5 pt-2 pb-1.5 border-b border-slate-800/70 shrink-0">
-        <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 focus-within:border-cyan-500/60">
-          <Search className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+      <div className="px-2.5 pt-2 pb-1.5 border-b border-slate-200 dark:border-slate-800/70 shrink-0">
+        <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2.5 py-1.5 focus-within:border-cyan-500/60">
+          <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
           <input
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="جستجوی XABCD، سر و شانه، 12345، ABC..."
-            className="w-full bg-transparent text-[11.5px] text-slate-100 placeholder:text-slate-500 focus:outline-none"
+            className="w-full bg-transparent text-[11.5px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="text-slate-500 hover:text-slate-300"
+              className="text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300"
             >
               <X className="w-3 h-3" />
             </button>
@@ -364,30 +364,30 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 space-y-3">
         {patternItems.length > 0 && (
           <section className="space-y-1">
-            <div className="px-2 py-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-400">
+            <div className="px-2 py-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-500 dark:text-slate-400">
               <span dir="ltr">PATTERNS</span>
-              <span className="font-mono tabular-nums text-slate-500">{patternItems.length}</span>
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">{patternItems.length}</span>
             </div>
             <div className="space-y-0.5">{patternItems.map(renderToolRow)}</div>
           </section>
         )}
 
         {elliottItems.length > 0 && (
-          <section className="space-y-1.5 pt-1 border-t border-slate-800/80">
-            <div className="px-2 py-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider text-cyan-300/90">
+          <section className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-slate-800/80">
+            <div className="px-2 py-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider text-cyan-700 dark:text-cyan-300/90">
               <span dir="ltr">ELLIOTT WAVES</span>
-              <span className="font-mono tabular-nums text-slate-500">{elliottItems.length}</span>
+              <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">{elliottItems.length}</span>
             </div>
 
             {canDrawScenario && (
-              <div className="mx-1 bg-slate-950 border border-slate-800 rounded-lg p-1 grid grid-cols-2 gap-1">
+              <div className="mx-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-1 grid grid-cols-2 gap-1">
                 <button
                   type="button"
                   onClick={() => onChangeElliottDrawsAsScenario(true)}
                   className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                     elliottDrawsAsScenario
                       ? 'bg-emerald-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                   title="با انتخاب هر موج الیوت، مستقیماً یک سناریوی تحلیلی قابل ممیزی ساخته می‌شود"
                 >
@@ -400,7 +400,7 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
                   className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-[10.5px] font-semibold transition-colors whitespace-nowrap ${
                     !elliottDrawsAsScenario
                       ? 'bg-cyan-600 text-white'
-                      : 'text-slate-400 hover:text-slate-200'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                   title="ترسیم آزاد موج الیوت روی چارت بدون تغییر سناریوی فعال"
                 >

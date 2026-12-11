@@ -81,7 +81,13 @@ import {
 import { WizardWorkspace } from './components/WizardWorkspace';
 import { SddAndCodeViewer } from './components/SddAndCodeViewer';
 import { MarketSymbolSelector, CURATED_MARKET_CATALOG } from './components/MarketSymbolSelector';
-import { AppThemeProvider } from './components/AppThemeContext';
+import { AppThemeProvider, useAppTheme } from './components/AppThemeContext';
+import {
+  AuditWorkspaceProvider,
+  AppAuditWorkspaceHost,
+  useOptionalAuditWorkspace,
+  useRegisterAppAuditBinding
+} from './components/AuditWorkspaceContext';
 import {
   BrainCircuit,
   Compass,
@@ -97,9 +103,10 @@ import {
   FolderGit2,
   GitBranch,
   ClipboardCheck,
-  Cpu,
   Layers,
-  Crosshair
+  Crosshair,
+  Sun,
+  Moon
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'STUDIO' | 'SDD';
@@ -122,6 +129,8 @@ interface StudioDrillEntry {
 }
 
 function AppWorkspaceShell() {
+  const { isDark, toggleColorMode } = useAppTheme();
+  const auditCtx = useOptionalAuditWorkspace();
   const initialSavedDraft = useMemo(() => loadDraft(), []);
   const initialSavedCustomAssets = useMemo(() => {
     const loaded = loadSavedCustomAssets();
@@ -1847,6 +1856,66 @@ function AppWorkspaceShell() {
     setStudioInteractionMode(vertices.length === 0 ? 'DRAW_SCRATCH' : 'EDIT');
   };
 
+  const studioAuditBindingPayload = useMemo(
+    () =>
+      appMode === 'STUDIO'
+        ? {
+            bindingKey: `studio::${selectedAssetId}::${effectiveTimeframe}::${currentStudioDrill?.key || 'ROOT'}::${effectiveActiveScenario.id}`,
+            scenario: effectiveActiveScenario,
+            scenarios: effectiveScenarios,
+            candles: effectiveCandles,
+            candlesByTf: multiTfData,
+            marketType: currentAsset.marketType,
+            timeframe: effectiveTimeframe,
+            parentRole: (currentStudioDrill?.role || 'ROOT') as WaveRole,
+            parentWaveLabel: currentStudioDrill?.waveLabel || '',
+            onSelectScenario: (id: string) => {
+              if (currentStudioDrill) {
+                setStudioActiveSubIdByKey(prev => ({ ...prev, [currentStudioDrill.key]: id }));
+              } else {
+                setActiveScenarioId(id);
+              }
+            },
+            onApplyPattern: (pattern: PatternFamily, targetId?: string) =>
+              handlePatternChange(pattern, targetId),
+            onApplyVertices: (verts: WaveVertex[], targetId?: string) =>
+              handleUpdateVertices(verts, targetId),
+            onValidationComplete: (summary: ValidationSummary, targetId?: string) =>
+              handleValidateScenario(targetId || effectiveActiveScenario.id, summary),
+            onHighlightLeg: setStudioHoveredLegIndex,
+            onPromoteDegree: () => handlePromoteScenarioDegree(effectiveActiveScenario.id),
+            onSelectTimeframe: (tf: string) => {
+              setStudioDrillStack([]);
+              setSelectedTimeframe(tf);
+            },
+            onUnlock: () => handleToggleLock()
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      appMode,
+      selectedAssetId,
+      effectiveTimeframe,
+      currentStudioDrill,
+      effectiveActiveScenario,
+      effectiveScenarios,
+      effectiveCandles,
+      multiTfData,
+      currentAsset.marketType
+    ]
+  );
+  useRegisterAppAuditBinding(appMode === 'STUDIO', studioAuditBindingPayload);
+
+  useEffect(() => {
+    if (appMode !== 'STUDIO') {
+      auditCtx?.clearLiveBindingByPrefix('studio::');
+    }
+  }, [appMode, auditCtx]);
+
+  const isAuditHorizontalDock =
+    auditCtx?.isOpen &&
+    (auditCtx.prefs.mode === 'DOCK_TOP' || auditCtx.prefs.mode === 'DOCK_BOTTOM');
+
   return (
     <div
       className="min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200"
@@ -1903,8 +1972,23 @@ function AppWorkspaceShell() {
           </button>
         </nav>
 
-        {/* Zone 3: Reset Action */}
+        {/* Zone 3: Global Theme Switcher + Reset Action */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="global-theme-toggle"
+            onClick={toggleColorMode}
+            aria-label={isDark ? 'تغییر به تم روشن' : 'تغییر به تم تیره'}
+            title={isDark ? 'تغییر تم برنامه به روشن (Light)' : 'تغییر تم برنامه به تیره (Dark)'}
+            className="flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+          >
+            {isDark ? (
+              <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+            )}
+            <span className="hidden md:inline">{isDark ? 'تم روشن' : 'تم تیره'}</span>
+          </button>
           <button
             type="button"
             onClick={handleReset}
@@ -1998,9 +2082,13 @@ function AppWorkspaceShell() {
         </div>
       )}
 
-      {/* Main Content */}
-      <div className="flex-1 min-h-0 flex flex-col md:overflow-hidden">
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col md:overflow-hidden">
+      {/* Main Content + Separate Optional Audit Workspace */}
+      <div
+        className={`flex-1 min-h-0 flex ${
+          isAuditHorizontalDock ? 'flex-col' : 'flex-col md:flex-row'
+        } md:overflow-hidden`}
+      >
+        <div className="order-2 flex-1 min-w-0 min-h-0 flex flex-col md:overflow-hidden">
       {appMode === 'WIZARD' && (
         <main className="flex-1 min-h-0 flex flex-col p-1.5 sm:p-2.5 md:p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-3 md:overflow-hidden">
           <WizardWorkspace
@@ -2051,16 +2139,6 @@ function AppWorkspaceShell() {
             isActive: studioSidebarTab === 'CONFIRMATION_REPORT',
             onClick: () => {
               setStudioSidebarTab('CONFIRMATION_REPORT');
-              studioDock.setIsCollapsed(false);
-            }
-          },
-          {
-            id: 'COPILOT',
-            label: 'ممیزی و اصلاح',
-            icon: Cpu,
-            isActive: studioSidebarTab === 'COPILOT',
-            onClick: () => {
-              setStudioSidebarTab('COPILOT');
               studioDock.setIsCollapsed(false);
             }
           },
@@ -2182,12 +2260,6 @@ function AppWorkspaceShell() {
                 overlayFlagsByScenarioId={effectiveScopeOverlayFlagsByScenarioId}
                 onToggleScenarioOverlay={handleToggleStudioOverlay}
                 onResetScenarioOverlays={handleResetStudioOverlays}
-                onOpenSidebarAudit={() => {
-                  setStudioSidebarTab('COPILOT');
-                  studioDock.setIsCollapsed(false);
-                  setStudioMobileView('PANEL');
-                }}
-                isSidebarAuditOpen={!studioDock.isCollapsed && studioSidebarTab === 'COPILOT'}
               />
             </section>
 
@@ -2201,11 +2273,9 @@ function AppWorkspaceShell() {
               onToggleFullscreen={studioDock.toggleFullscreen}
               isCollapsed={studioDock.isCollapsed}
               onToggleCollapse={() => studioDock.setIsCollapsed(prev => !prev)}
-              panelTheme={studioDock.panelTheme}
-              onChangePanelTheme={studioDock.setPanelTheme}
               onApplyPreset={studioDock.applyPresetLayout}
               collapsedRailItems={studioRailItems}
-              title="پنل تحلیل و ممیزی"
+              title="پنل تحلیل و سناریوها"
               mobileHidden={studioMobileView === 'CHART'}
               testIdPrefix="studio-dock"
             >
@@ -2367,6 +2437,7 @@ function AppWorkspaceShell() {
         </main>
       )}
         </div>
+        {appMode !== 'SDD' && <AppAuditWorkspaceHost />}
       </div>
     </div>
   );
@@ -2375,7 +2446,9 @@ function AppWorkspaceShell() {
 export default function App() {
   return (
     <AppThemeProvider>
-      <AppWorkspaceShell />
+      <AuditWorkspaceProvider>
+        <AppWorkspaceShell />
+      </AuditWorkspaceProvider>
     </AppThemeProvider>
   );
 }

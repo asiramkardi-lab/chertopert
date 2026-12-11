@@ -55,6 +55,7 @@ import {
   Crosshair,
   Maximize
 } from 'lucide-react';
+import { useOptionalAppTheme } from './AppThemeContext';
 
 export interface InteractiveElliottTreeProps {
   forest: ElliottFractalForest;
@@ -112,14 +113,14 @@ const TREE_LAYER_ITEMS: ReadonlyArray<{
   label: string;
   activeCls: string;
 }> = [
-  { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200' },
-  { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200' },
-  { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200' },
-  { key: 'fibTimeZones', label: 'زمان فیبو', activeCls: 'bg-teal-500/15 border-teal-500/45 text-teal-200' },
-  { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200' },
-  { key: 'expectedPath', label: 'مسیر', activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200' },
-  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200' },
-  { key: 'subwaves', label: 'زیر امواج', activeCls: 'bg-teal-500/20 border-teal-500/50 text-teal-200' }
+  { key: 'prz', label: 'PRZ', activeCls: 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/45 text-amber-800 dark:text-amber-200' },
+  { key: 'tmv', label: 'TMV', activeCls: 'bg-sky-50 dark:bg-sky-500/15 border-sky-300 dark:border-sky-500/45 text-sky-800 dark:text-sky-200' },
+  { key: 'fibLayers', label: 'فیبو', activeCls: 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/45 text-emerald-800 dark:text-emerald-200' },
+  { key: 'fibTimeZones', label: 'زمان فیبو', activeCls: 'bg-teal-50 dark:bg-teal-500/15 border-teal-300 dark:border-teal-500/45 text-teal-800 dark:text-teal-200' },
+  { key: 'targets', label: 'اهداف', activeCls: 'bg-indigo-50 dark:bg-indigo-500/20 border-indigo-300 dark:border-indigo-500/45 text-indigo-800 dark:text-indigo-200' },
+  { key: 'expectedPath', label: 'مسیر', activeCls: 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200' },
+  { key: 'patternGuides', label: 'خطوط الگو', activeCls: 'bg-violet-50 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/45 text-violet-800 dark:text-violet-200' },
+  { key: 'subwaves', label: 'زیر امواج', activeCls: 'bg-teal-50 dark:bg-teal-500/20 border-teal-300 dark:border-teal-500/50 text-teal-800 dark:text-teal-200' }
 ];
 
 function collectScenarioHighlightChildren(
@@ -591,6 +592,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   testIdPrefix = 'tree',
   assetLabel = 'ساختار الیوت'
 }) => {
+  const appTheme = useOptionalAppTheme();
+  const isDark = appTheme ? appTheme.isDark : true;
+
   const effectiveShowSubWaves = Boolean(
     controlledShowSubWaves ?? overlayFlagsByScenarioId[activeScenarioId]?.subwaves
   );
@@ -618,8 +622,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           compact ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1 text-[11px]'
         } ${
           effectiveShowSubWaves
-            ? 'bg-teal-500/15 border-teal-400/55 text-teal-100 shadow-[0_0_0_1px_rgba(45,212,191,0.12)]'
-            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+            ? 'bg-teal-50 dark:bg-teal-500/15 border-teal-400 dark:border-teal-400/55 text-teal-800 dark:text-teal-100 shadow-[0_0_0_1px_rgba(45,212,191,0.12)]'
+            : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700 hover:text-slate-900 dark:hover:text-white'
         }`}
       >
         <input
@@ -632,8 +636,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           aria-hidden="true"
           className={`w-3.5 h-3.5 rounded flex items-center justify-center border transition-colors shrink-0 ${
             effectiveShowSubWaves
-              ? 'bg-teal-400 border-teal-300 text-slate-950'
-              : 'bg-slate-900 border-slate-600 text-transparent group-hover:border-slate-400'
+              ? 'bg-teal-500 dark:bg-teal-400 border-teal-600 dark:border-teal-300 text-white dark:text-slate-950'
+              : 'bg-white dark:bg-slate-900 border-slate-400 dark:border-slate-600 text-transparent group-hover:border-slate-500 dark:group-hover:border-slate-400'
           }`}
         >
           <svg viewBox="0 0 12 12" className="w-2.5 h-2.5 fill-none stroke-current" strokeWidth="2.2">
@@ -644,7 +648,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
         {subTreeCount > 0 && (
           <span
             className={`font-mono text-[9.5px] tabular-nums px-1 rounded ${
-              effectiveShowSubWaves ? 'bg-teal-400/20 text-teal-200' : 'bg-slate-800 text-slate-400'
+              effectiveShowSubWaves
+                ? 'bg-teal-100 dark:bg-teal-400/20 text-teal-800 dark:text-teal-200'
+                : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
             }`}
           >
             {subTreeCount}
@@ -688,15 +694,15 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
         compact ? 'px-2 py-1 text-[10.5px]' : 'px-2.5 py-1 text-[11px]'
       } ${
         showTreeSubWaves
-          ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-100'
-          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+          ? 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-300 dark:border-cyan-500/50 text-cyan-800 dark:text-cyan-100'
+          : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:border-slate-400 dark:hover:border-slate-700'
       }`}
     >
       <span
         dir="ltr"
         aria-hidden="true"
         className={`w-7 h-4 rounded-full p-0.5 flex items-center transition-colors shrink-0 ${
-          showTreeSubWaves ? 'bg-cyan-500 justify-end' : 'bg-slate-700 justify-start'
+          showTreeSubWaves ? 'bg-cyan-500 justify-end' : 'bg-slate-300 dark:bg-slate-700 justify-start'
         }`}
       >
         <span className="w-3 h-3 rounded-full bg-white shadow-sm" />
@@ -1133,15 +1139,15 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 y1="0"
                 x2="7"
                 y2="100%"
-                stroke={node.isOnActivePath ? '#22d3ee' : '#334155'}
+                stroke={node.isOnActivePath ? '#06b6d4' : isDark ? '#334155' : '#cbd5e1'}
                 strokeWidth="1.25"
-                strokeOpacity={node.isOnActivePath ? 0.65 : 0.5}
+                strokeOpacity={node.isOnActivePath ? 0.75 : 0.7}
               />
             )}
             <path
               d="M 7 0 L 7 18 Q 7 22 3 22 L 0 22"
               fill="none"
-              stroke={node.isOnActivePath ? '#22d3ee' : '#475569'}
+              stroke={node.isOnActivePath ? '#06b6d4' : isDark ? '#475569' : '#94a3b8'}
               strokeWidth="1.35"
             />
           </svg>
@@ -1166,12 +1172,12 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           }}
           className={`group rounded-xl border px-3 py-2.5 cursor-pointer transition-colors duration-150 space-y-1.5 ${
             node.isDiscarded
-              ? 'bg-slate-950/40 border-slate-900/90 opacity-55'
+              ? 'bg-slate-100/80 dark:bg-slate-950/40 border-slate-200 dark:border-slate-900/90 opacity-60'
               : isHighlighted
-              ? 'bg-[#0e1a33] border-cyan-500/60 shadow-[0_0_0_1px_rgba(34,211,238,0.16)]'
+              ? 'bg-cyan-50/75 dark:bg-[#0e1a33] border-cyan-400 dark:border-cyan-500/60 shadow-[0_0_0_1px_rgba(34,211,238,0.16)]'
               : node.isOnActivePath
-              ? 'bg-[#0b1529] border-indigo-500/45 hover:border-cyan-500/45'
-              : 'bg-[#09101f] border-slate-800/85 hover:border-slate-700 hover:bg-[#0d1629]'
+              ? 'bg-indigo-50/65 dark:bg-[#0b1529] border-indigo-300 dark:border-indigo-500/45 hover:border-cyan-400 dark:hover:border-cyan-500/45'
+              : 'bg-white dark:bg-[#09101f] border-slate-200 dark:border-slate-800/85 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#0d1629] shadow-sm dark:shadow-none'
           }`}
         >
           {/* Row 1: Expand toggle + Color swatch + Name + Quick Actions */}
@@ -1190,7 +1196,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     setExpandedNodes(prev => ({ ...prev, [node.id]: !expanded }));
                   }}
                   aria-label={expanded ? 'بستن یال‌های موج' : 'باز کردن یال‌های موج'}
-                  className="min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 -mr-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors shrink-0"
+                  className="min-h-[32px] min-w-[32px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 -mr-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors shrink-0"
                 >
                   {expanded ? (
                     <ChevronDown className="w-3.5 h-3.5" />
@@ -1203,11 +1209,11 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 className="w-2.5 h-2.5 rounded-sm shrink-0"
                 style={{ backgroundColor: node.scenario.color || node.degreeConfig.color }}
               />
-              <span className="text-xs font-bold text-slate-100 truncate">
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                 {node.scenario.name}
               </span>
               {node.scenario.isPrimary && (
-                <span className="text-[10px] font-semibold text-cyan-300 shrink-0">· اصلی</span>
+                <span className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300 shrink-0">· اصلی</span>
               )}
             </div>
 
@@ -1233,14 +1239,14 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   title="لایه های تحلیلی اختصاصی این سناریو"
                   className={`flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-colors whitespace-nowrap ${
                     scActiveLayerCount > 0 || isLayerExpanded
-                      ? 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200'
-                      : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:border-cyan-500/45 hover:text-cyan-200'
+                      ? 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200'
+                      : 'bg-slate-50 dark:bg-slate-900/90 border-slate-300 dark:border-slate-700/80 text-slate-700 dark:text-slate-300 hover:border-cyan-400 dark:hover:border-cyan-500/45 hover:text-cyan-700 dark:hover:text-cyan-200'
                   }`}
                 >
                   <Layers className="w-3 h-3" />
                   <span>لایه‌ها</span>
                   {scActiveLayerCount > 0 && (
-                    <span className="font-mono tabular-nums text-[9.5px] text-cyan-300">
+                    <span className="font-mono tabular-nums text-[9.5px] text-cyan-700 dark:text-cyan-300">
                       ({scActiveLayerCount})
                     </span>
                   )}
@@ -1252,7 +1258,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   data-testid={`${testIdPrefix}-report-${node.scenarioId}`}
                   onClick={() => onOpenConfirmationReport(node)}
                   title="گزارش جامع تأییدیه امواج اختصاصی این سناریو"
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700/80 bg-slate-900/90 hover:border-cyan-500/50 hover:text-cyan-300 text-slate-300 text-[10px] font-semibold transition-colors whitespace-nowrap"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900/90 hover:border-cyan-400 dark:hover:border-cyan-500/50 hover:text-cyan-700 dark:hover:text-cyan-300 text-slate-700 dark:text-slate-300 text-[10px] font-semibold transition-colors whitespace-nowrap"
                 >
                   <ClipboardCheck className="w-3 h-3" />
                   <span>گزارش</span>
@@ -1263,50 +1269,50 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   type="button"
                   onClick={() => onValidateScenario(node)}
                   title="بررسی و اعتبارسنجی قوانین این سناریو"
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-700/80 bg-slate-900/90 hover:border-emerald-500/50 hover:text-emerald-300 text-slate-300 text-[10px] font-semibold transition-colors whitespace-nowrap"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-300 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900/90 hover:border-emerald-400 dark:hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-300 text-slate-700 dark:text-slate-300 text-[10px] font-semibold transition-colors whitespace-nowrap"
                 >
                   <ShieldCheck className="w-3 h-3" />
                   <span>قوانین</span>
                 </button>
               )}
-              <span className="text-[11px] font-mono font-bold text-cyan-300 tabular-nums">
+              <span className="text-[11px] font-mono font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">
                 {node.timeframe}
               </span>
             </div>
           </div>
 
           {/* Row 2: Clean Inline Elliott Metadata (Zero-Pill Typography with · separators) */}
-          <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-400 flex-wrap">
+          <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400 flex-wrap">
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-              <span className="font-semibold text-slate-300">{node.patternShortFa}</span>
-              <span className="text-slate-600">·</span>
-              <span className="font-mono text-indigo-300 tabular-nums">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">{node.patternShortFa}</span>
+              <span className="text-slate-400 dark:text-slate-600">·</span>
+              <span className="font-mono text-indigo-700 dark:text-indigo-300 tabular-nums">
                 {node.subdivisionSignature}
               </span>
-              <span className="text-slate-600">·</span>
+              <span className="text-slate-400 dark:text-slate-600">·</span>
               <span className="font-mono" style={{ color: node.degreeConfig.color }}>
                 درجه {node.degreeConfig.symbolPrefix}
               </span>
               {node.depth > 0 && (
                 <>
-                  <span className="text-slate-600">·</span>
-                  <span className="text-slate-300">{node.parentWaveLabel}</span>
+                  <span className="text-slate-400 dark:text-slate-600">·</span>
+                  <span className="text-slate-700 dark:text-slate-300">{node.parentWaveLabel}</span>
                 </>
               )}
             </div>
 
             <div className="flex items-center gap-1.5 font-mono tabular-nums shrink-0">
               <span className="text-slate-500">{node.legs.length} یال</span>
-              <span className="text-slate-700">·</span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
               {node.isDiscarded ? (
                 <span className="text-slate-500">حذف‌شده</span>
               ) : (validatedOk ?? node.isValid) ? (
-                <span className="inline-flex items-center gap-0.5 text-emerald-400 font-bold">
+                <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 font-bold">
                   <CheckCircle2 className="w-3 h-3" />
                   <span>{node.scenario.validityScore}%</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-0.5 text-rose-400 font-bold">
+                <span className="inline-flex items-center gap-0.5 text-rose-700 dark:text-rose-400 font-bold">
                   <XCircle className="w-3 h-3" />
                   <span>{node.scenario.validityScore}%</span>
                 </span>
@@ -1321,15 +1327,15 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             node.terminalFlag?.isFlatAtMarketEnd) && (
             <div className="pt-1 space-y-1 text-[10px]">
               {!node.consistency.isConsistent && node.consistency.warningFa && (
-                <div className="flex items-start gap-1.5 text-rose-300 leading-relaxed">
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-1.5 text-rose-700 dark:text-rose-300 leading-relaxed">
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                   <span>{node.consistency.warningFa}</span>
                 </div>
               )}
 
               {!node.endpointAligned && (
-                <div className="flex items-start gap-1.5 text-amber-300 leading-relaxed">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-1.5 text-amber-700 dark:text-amber-300 leading-relaxed">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>نقاط شروع/پایان زیرموج نیاز به هم‌ترازی با بازه موج مادر دارد.</span>
                 </div>
               )}
@@ -1339,7 +1345,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   data-testid={flatBadgeTestId}
                   title={node.flatFlag.reasonFa}
                   className={`flex items-center gap-1.5 font-mono tabular-nums ${
-                    node.flatFlag.isRunningExcluded ? 'text-rose-300' : 'text-amber-300'
+                    node.flatFlag.isRunningExcluded
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : 'text-amber-700 dark:text-amber-300'
                   }`}
                 >
                   <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -1354,9 +1362,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 <div
                   data-testid={terminalBadgeTestId}
                   title={node.terminalFlag.warningReasonFa}
-                  className="flex items-start gap-1.5 text-rose-300 leading-relaxed"
+                  className="flex items-start gap-1.5 text-rose-700 dark:text-rose-300 leading-relaxed"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                   <span data-testid={testIdPrefix === 'wizard-tree' ? 'wizard-tree-terminal-warning-banner' : undefined}>
                     هشدار انتهای بازار: {node.terminalFlag.warningLabelFa}
                   </span>
@@ -1369,7 +1377,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           {onToggleScenarioOverlay && isLayerExpanded && (
             <div
               onClick={e => e.stopPropagation()}
-              className="pt-1.5 border-t border-slate-800/80 flex items-center gap-1 flex-wrap"
+              className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 flex items-center gap-1 flex-wrap"
             >
               {TREE_LAYER_ITEMS.map(item => {
                 const isOn = Boolean(scOverlayFlags[item.key]);
@@ -1381,7 +1389,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold transition-colors ${
                       isOn
                         ? item.activeCls
-                        : 'bg-slate-950/80 border-slate-800 text-slate-400 hover:text-slate-200'
+                        : 'bg-slate-50 dark:bg-slate-950/80 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     {item.label}
@@ -1392,7 +1400,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 <button
                   type="button"
                   onClick={() => onResetScenarioOverlays(node.scenarioId)}
-                  className="px-1.5 py-0.5 rounded border border-slate-800 bg-slate-950/80 text-slate-400 hover:text-rose-300 text-[9.5px] font-semibold transition-colors"
+                  className="px-1.5 py-0.5 rounded border border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/80 text-slate-600 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-300 text-[9.5px] font-semibold transition-colors"
                 >
                   خاموش
                 </button>
@@ -1432,9 +1440,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 y1="0"
                 x2="7"
                 y2="98%"
-                stroke={isHighlighted ? '#22d3ee' : '#1e293b'}
+                stroke={isHighlighted ? '#06b6d4' : isDark ? '#1e293b' : '#cbd5e1'}
                 strokeWidth="1.25"
-                strokeOpacity={isHighlighted ? 0.5 : 0.9}
+                strokeOpacity={isHighlighted ? 0.6 : 0.9}
               />
             </svg>
 
@@ -1456,12 +1464,12 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       fill="none"
                       stroke={
                         leg.isOnActiveDrillPath
-                          ? '#22d3ee'
+                          ? '#06b6d4'
                           : leg.role === 'MOTIVE'
                           ? '#10b981'
                           : '#f59e0b'
                       }
-                      strokeOpacity={leg.isOnActiveDrillPath ? 0.95 : 0.45}
+                      strokeOpacity={leg.isOnActiveDrillPath ? 0.95 : 0.55}
                       strokeWidth="1.35"
                     />
                     <circle
@@ -1470,7 +1478,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       r="2.4"
                       fill={
                         leg.isOnActiveDrillPath
-                          ? '#22d3ee'
+                          ? '#06b6d4'
                           : leg.role === 'MOTIVE'
                           ? '#10b981'
                           : '#f59e0b'
@@ -1482,7 +1490,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                         y1="19"
                         x2="7"
                         y2="100%"
-                        stroke="#070b14"
+                        stroke={isDark ? '#070b14' : '#ffffff'}
                         strokeWidth="3"
                       />
                     )}
@@ -1508,10 +1516,10 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     title="کلیک برای زوم و تمرکز نرم چارت روی بازه کندل‌های این موج"
                     className={`rounded-lg border px-2.5 py-2 cursor-pointer transition-colors duration-150 space-y-1.5 ${
                       activeSelectedHighlightId === leg.id
-                        ? 'bg-[#0e203d] border-cyan-400/80 ring-1 ring-cyan-400/35'
+                        ? 'bg-cyan-50 dark:bg-[#0e203d] border-cyan-500 dark:border-cyan-400/80 ring-1 ring-cyan-500/35 dark:ring-cyan-400/35'
                         : leg.isOnActiveDrillPath
-                        ? 'bg-[#0b182e] border-cyan-500/55'
-                        : 'bg-[#070d19] border-slate-800/75 hover:border-cyan-500/45'
+                        ? 'bg-sky-50/70 dark:bg-[#0b182e] border-cyan-400 dark:border-cyan-500/55'
+                        : 'bg-slate-50 dark:bg-[#070d19] border-slate-200 dark:border-slate-800/75 hover:border-cyan-400 dark:hover:border-cyan-500/45'
                     }`}
                   >
                     {/* Leg Header Line */}
@@ -1530,7 +1538,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                               setExpandedLegs(prev => ({ ...prev, [leg.id]: !legExpanded }));
                             }}
                             aria-label={legExpanded ? 'بستن زیرموج‌ها' : 'نمایش زیرموج‌ها'}
-                            className="min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-0.5 rounded text-slate-500 hover:text-slate-200 transition-colors shrink-0"
+                            className="min-h-[30px] min-w-[30px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-0.5 rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-200 transition-colors shrink-0"
                           >
                             {legExpanded ? (
                               <ChevronDown className="w-3 h-3" />
@@ -1541,18 +1549,20 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                         )}
 
                         {isUp ? (
-                          <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         ) : (
-                          <TrendingDown className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <TrendingDown className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                         )}
 
-                        <span className="font-mono text-[11.5px] font-bold text-slate-100">
+                        <span className="font-mono text-[11.5px] font-bold text-slate-900 dark:text-slate-100">
                           {leg.legLabel}
                         </span>
 
                         <span
                           className={`text-[10.5px] font-semibold ${
-                            leg.role === 'MOTIVE' ? 'text-emerald-300' : 'text-amber-300'
+                            leg.role === 'MOTIVE'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           · {leg.expectedRuleTagFa}
@@ -1560,7 +1570,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
                         <span
                           className={`font-mono text-[10.5px] tabular-nums font-bold ${
-                            leg.pctChange >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                            leg.pctChange >= 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
                           }`}
                         >
                           {leg.pctChange > 0 ? `+${leg.pctChange}%` : `${leg.pctChange}%`}
@@ -1581,8 +1593,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                           }}
                           className={`min-h-[34px] sm:min-h-0 flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
                             hasDrilled
-                              ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/45 text-cyan-200'
-                              : 'bg-indigo-600/20 hover:bg-indigo-600/35 border-indigo-500/45 text-indigo-200'
+                              ? 'bg-cyan-50 dark:bg-cyan-500/15 hover:bg-cyan-100 dark:hover:bg-cyan-500/25 border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200'
+                              : 'bg-indigo-50 dark:bg-indigo-600/20 hover:bg-indigo-100 dark:hover:bg-indigo-600/35 border-indigo-300 dark:border-indigo-500/45 text-indigo-800 dark:text-indigo-200'
                           }`}
                         >
                           <Layers className="w-3 h-3 shrink-0" />
@@ -1603,7 +1615,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     </div>
 
                     {/* Leg Metrics & Wave Nature */}
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400 font-mono tabular-nums flex-wrap pr-4">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600 dark:text-slate-400 font-mono tabular-nums flex-wrap pr-4">
                       <span className="truncate">
                         {leg.vStart.price.toLocaleString()} ← {leg.vEnd.price.toLocaleString()} ·{' '}
                         {leg.candleSpan} کندل
@@ -1611,11 +1623,11 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                           ? ` · نسبت ${leg.retracementOfPrevPct}%`
                           : ''}
                       </span>
-                      <span className="inline-flex items-center gap-1 font-sans text-slate-400 shrink-0">
+                      <span className="inline-flex items-center gap-1 font-sans text-slate-600 dark:text-slate-400 shrink-0">
                         {leg.nature === 'IMPULSIVE_MOMENTUM' ? (
-                          <Zap className="w-3 h-3 text-amber-400" />
+                          <Zap className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                         ) : (
-                          <GitBranch className="w-3 h-3 text-cyan-400" />
+                          <GitBranch className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
                         )}
                         <span>
                           {leg.nature === 'IMPULSIVE_MOMENTUM' ? 'شتابدار' : 'فرکتالی'}
@@ -1625,7 +1637,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
                     {/* Canonical Elliott Expected Subwaves Strip + Rule Hint */}
                     {showTreeSubWaves && legExpanded && (
-                      <div className="pr-4 pt-1 border-t border-slate-800/60 space-y-1.5">
+                      <div className="pr-4 pt-1 border-t border-slate-200 dark:border-slate-800/60 space-y-1.5">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-1 font-mono text-[10px] tabular-nums">
                             <span className="font-sans text-slate-500 ml-1">ساختار زیرموج:</span>
@@ -1667,28 +1679,28 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                                       onHoverTreeNode?.(buildLegHoverHighlight(node, leg));
                                     }}
                                     title={`هوور برای ردیاب نورانی و کلیک برای زوم چارت روی ریزموج ${sw.formattedLabel}`}
-                                    className={`font-bold px-1.5 py-0.5 rounded cursor-pointer transition-colors hover:bg-slate-800/90 ${
+                                    className={`font-bold px-1.5 py-0.5 rounded cursor-pointer transition-colors hover:bg-slate-200 dark:hover:bg-slate-800/90 ${
                                       isBpSelected
-                                        ? 'bg-cyan-500/25 ring-1 ring-cyan-400/60 text-white'
+                                        ? 'bg-cyan-100 dark:bg-cyan-500/25 ring-1 ring-cyan-500 dark:ring-cyan-400/60 text-cyan-950 dark:text-white'
                                         : sw.role === 'MOTIVE'
-                                        ? 'text-emerald-300'
-                                        : 'text-amber-300'
+                                        ? 'text-emerald-700 dark:text-emerald-300'
+                                        : 'text-amber-700 dark:text-amber-300'
                                     }`}
                                   >
                                     {sw.formattedLabel}
                                   </span>
                                   {sIdx < leg.expectedSubwaves.length - 1 && (
-                                    <span className="text-slate-600">─</span>
+                                    <span className="text-slate-400 dark:text-slate-600">─</span>
                                   )}
                                 </React.Fragment>
                               );
                             })}
                           </div>
                           {!leg.canDrillDeeper && leg.stopReasonFa && (
-                            <span className="text-[10px] text-amber-300/90">{leg.stopReasonFa}</span>
+                            <span className="text-[10px] text-amber-700 dark:text-amber-300/90">{leg.stopReasonFa}</span>
                           )}
                         </div>
-                        <p className="text-[10px] text-slate-400 leading-relaxed">
+                        <p className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed">
                           {leg.expectedPatternNoteFa}
                         </p>
                       </div>
@@ -1921,15 +1933,15 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
     return (
       <div className="flex flex-col flex-1 min-h-0 gap-2">
         {/* Graph Controls */}
-        <div className="flex items-center justify-between gap-2 flex-wrap bg-[#09101f] border border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] shrink-0">
+        <div className="flex items-center justify-between gap-2 flex-wrap bg-white dark:bg-[#09101f] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-[11px] shrink-0 shadow-sm dark:shadow-none">
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => setGraphOnlyActiveScenario(v => !v)}
               className={`min-h-[32px] sm:min-h-0 px-2.5 py-1 rounded-lg border font-semibold whitespace-nowrap transition-colors ${
                 graphOnlyActiveScenario
-                  ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white'
+                  ? 'bg-cyan-50 dark:bg-cyan-500/20 border-cyan-400 dark:border-cyan-500/50 text-cyan-800 dark:text-cyan-200'
+                  : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {graphOnlyActiveScenario ? 'فقط سناریوی فعال' : `همه سناریوها (${forest.roots.length})`}
@@ -1943,18 +1955,18 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               type="button"
               onClick={() => zoomGraphAtCenter(0.84)}
               title="کوچک‌نمایی"
-              className="p-1.5 sm:p-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
+              className="p-1.5 sm:p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="text-[10.5px] text-slate-200 px-1.5 min-w-[42px] text-center">
+            <span className="text-[10.5px] text-slate-800 dark:text-slate-200 px-1.5 min-w-[42px] text-center">
               {Math.round(graphView.zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => zoomGraphAtCenter(1.18)}
               title="بزرگ‌نمایی"
-              className="p-1.5 sm:p-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white"
+              className="p-1.5 sm:p-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -1962,7 +1974,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               type="button"
               onClick={fitGraphToViewport}
               title="جا دادن کل گراف در کادر"
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 hover:text-cyan-300 font-sans text-[10.5px] font-semibold"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-cyan-700 dark:hover:text-cyan-300 font-sans text-[10.5px] font-semibold"
             >
               <Maximize className="w-3 h-3" />
               <span>تناسب</span>
@@ -1971,7 +1983,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               type="button"
               onClick={focusActiveGraphNode}
               title="تمرکز و بزرگنمایی روی سناریوی فعال"
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-200 hover:text-cyan-300 font-sans text-[10.5px] font-semibold"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:text-cyan-700 dark:hover:text-cyan-300 font-sans text-[10.5px] font-semibold"
             >
               <Crosshair className="w-3 h-3" />
               <span>فعال</span>
@@ -2004,21 +2016,23 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           onTouchEnd={handleGraphTouchEnd}
           onTouchCancel={handleGraphTouchEnd}
           style={{
-            backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px)',
+            backgroundImage: isDark
+              ? 'radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px)'
+              : 'radial-gradient(rgba(100, 116, 139, 0.22) 1px, transparent 1px)',
             backgroundSize: `${Math.max(14, Math.round(24 * graphView.zoom))}px ${Math.max(
               14,
               Math.round(24 * graphView.zoom)
             )}px`,
             backgroundPosition: `${graphView.panX}px ${graphView.panY}px`
           }}
-          className={`relative flex-1 min-h-0 overflow-hidden rounded-xl border border-slate-800 bg-[#050912] select-none touch-none cursor-grab active:cursor-grabbing ${
+          className={`relative flex-1 min-h-0 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-[#050912] select-none touch-none cursor-grab active:cursor-grabbing ${
             isModal ? 'h-full' : 'h-[380px] sm:h-[460px]'
           }`}
         >
           {/* Floating Pan/Zoom Hint Pill */}
           <div
             dir="rtl"
-            className="pointer-events-none absolute bottom-2 left-2 z-20 px-2 py-0.5 rounded-md bg-slate-950/85 border border-slate-800 text-[10px] text-slate-400 hidden sm:block"
+            className="pointer-events-none absolute bottom-2 left-2 z-20 px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-950/85 border border-slate-300 dark:border-slate-800 text-[10px] text-slate-600 dark:text-slate-400 hidden sm:block shadow-sm dark:shadow-none"
           >
             درگ: جابجایی · اسکرول موس: بزرگنمایی
           </div>
@@ -2050,7 +2064,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       fill="none"
                       stroke={edge.color}
                       strokeWidth={edge.isActive ? 2.6 : 1.5}
-                      strokeOpacity={edge.isActive ? 0.95 : 0.48}
+                      strokeOpacity={edge.isActive ? 0.95 : 0.6}
                       strokeDasharray={edge.isDashed ? '5 4' : undefined}
                     />
                     <circle
@@ -2068,22 +2082,22 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             {spatialGraph.nodes.map(gNode => {
               const isSelected = selectedGraphNodeId === gNode.id;
               const borderCol = isSelected
-                ? 'border-cyan-400 ring-2 ring-cyan-400/35'
+                ? 'border-cyan-500 dark:border-cyan-400 ring-2 ring-cyan-400/35'
                 : gNode.isInvalid
-                ? 'border-rose-500/70'
+                ? 'border-rose-400 dark:border-rose-500/70'
                 : gNode.isActive
-                ? 'border-sky-400/80 ring-1 ring-sky-400/25'
-                : 'border-slate-700/85 hover:border-slate-500';
+                ? 'border-sky-400 dark:border-sky-400/80 ring-1 ring-sky-400/25'
+                : 'border-slate-300 dark:border-slate-700/85 hover:border-slate-400 dark:hover:border-slate-500';
               const bgCol =
                 gNode.kind === 'ROOT_ASSET'
-                  ? 'bg-[#111936]'
+                  ? 'bg-indigo-50 dark:bg-[#111936]'
                   : gNode.kind === 'SCENARIO'
                   ? gNode.isActive
-                    ? 'bg-[#0f203d]'
-                    : 'bg-[#0b1326]'
+                    ? 'bg-sky-50 dark:bg-[#0f203d]'
+                    : 'bg-white dark:bg-[#0b1326]'
                   : gNode.kind === 'LEG'
-                  ? 'bg-[#091222]'
-                  : 'bg-[#070b15]';
+                  ? 'bg-white dark:bg-[#091222]'
+                  : 'bg-slate-50 dark:bg-[#070b15]';
 
               const graphTooltip =
                 gNode.kind === 'SCENARIO' && gNode.scenarioNode
@@ -2149,7 +2163,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       triggerSelectLeg(gNode.parentScenarioNode, gNode.legBranch, payload);
                     }
                   }}
-                  className={`absolute rounded-xl border ${borderCol} ${bgCol} px-3 py-2 flex flex-col justify-between shadow-lg cursor-pointer transition-colors overflow-hidden`}
+                  className={`absolute rounded-xl border ${borderCol} ${bgCol} px-3 py-2 flex flex-col justify-between shadow-md dark:shadow-lg cursor-pointer transition-colors overflow-hidden`}
                 >
                   {/* Top Accent Strip */}
                   <div
@@ -2163,14 +2177,16 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                         className="w-2 h-2 rounded-sm shrink-0"
                         style={{ backgroundColor: gNode.accentColor }}
                       />
-                      <span className="text-[12px] font-bold text-slate-100 truncate">
+                      <span className="text-[12px] font-bold text-slate-900 dark:text-slate-100 truncate">
                         {gNode.title}
                       </span>
                     </div>
                     {typeof gNode.validityScore === 'number' && (
                       <span
                         className={`font-mono text-[10.5px] font-bold tabular-nums shrink-0 ${
-                          gNode.isInvalid ? 'text-rose-400' : 'text-emerald-400'
+                          gNode.isInvalid
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-emerald-700 dark:text-emerald-400'
                         }`}
                       >
                         {gNode.validityScore}%
@@ -2178,12 +2194,18 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     )}
                   </div>
 
-                  <div className="text-[10.5px] text-slate-300/90 truncate">
+                  <div className="text-[10.5px] text-slate-600 dark:text-slate-300/90 truncate">
                     {gNode.subtitle}
                   </div>
 
-                  <div className="flex items-center justify-between gap-1.5 text-[9.5px] font-mono tabular-nums pt-0.5 border-t border-slate-800/70">
-                    <span className={gNode.isInvalid ? 'text-rose-300 truncate' : 'text-cyan-300 truncate'}>
+                  <div className="flex items-center justify-between gap-1.5 text-[9.5px] font-mono tabular-nums pt-0.5 border-t border-slate-200 dark:border-slate-800/70">
+                    <span
+                      className={
+                        gNode.isInvalid
+                          ? 'text-rose-700 dark:text-rose-300 truncate'
+                          : 'text-cyan-700 dark:text-cyan-300 truncate'
+                      }
+                    >
                       {gNode.meta}
                     </span>
 
@@ -2197,7 +2219,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                           onSelectScenarioNode(gNode.scenarioNode!);
                           if (isModal) setIsGraphModalOpen(false);
                         }}
-                        className="px-1.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-500/45 text-cyan-200 font-sans text-[9.5px] font-semibold shrink-0"
+                        className="px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-500/20 hover:bg-cyan-100 dark:hover:bg-cyan-500/35 border border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200 font-sans text-[9.5px] font-semibold shrink-0"
                       >
                         چارت
                       </button>
@@ -2215,7 +2237,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                             onDrillLeg(gNode.parentScenarioNode!, gNode.legBranch!);
                             if (isModal) setIsGraphModalOpen(false);
                           }}
-                          className="px-1.5 py-0.5 rounded bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-500/45 text-indigo-200 font-sans text-[9.5px] font-semibold shrink-0"
+                          className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/25 hover:bg-indigo-100 dark:hover:bg-indigo-500/40 border border-indigo-300 dark:border-indigo-500/45 text-indigo-800 dark:text-indigo-200 font-sans text-[9.5px] font-semibold shrink-0"
                         >
                           ریزشماری
                         </button>
@@ -2229,16 +2251,16 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
         {/* Selected Graph Node Action Inspector */}
         {selectedGraphNode && (
-          <div className="rounded-xl bg-[#0b1326] border border-cyan-500/40 px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-[11px] shrink-0">
+          <div className="rounded-xl bg-white dark:bg-[#0b1326] border border-cyan-300 dark:border-cyan-500/40 px-3 py-2 flex items-center justify-between gap-2 flex-wrap text-[11px] shrink-0 shadow-sm dark:shadow-none">
             <div className="min-w-0 space-y-0.5">
-              <div className="font-bold text-white flex items-center gap-2">
+              <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
                 <span
                   className="w-2.5 h-2.5 rounded-sm shrink-0"
                   style={{ backgroundColor: selectedGraphNode.accentColor }}
                 />
                 <span className="truncate">{selectedGraphNode.title}</span>
               </div>
-              <div className="text-slate-400 truncate">
+              <div className="text-slate-600 dark:text-slate-400 truncate">
                 {selectedGraphNode.subtitle} · {selectedGraphNode.meta}
               </div>
             </div>
@@ -2289,33 +2311,33 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   return (
     <div className="space-y-2.5 min-w-0 max-w-full overflow-x-hidden">
       {/* Forest Summary & Surface Controls */}
-      <div className="rounded-xl bg-[#09101f] border border-slate-800/90 p-2.5 space-y-2 overflow-hidden">
+      <div className="rounded-xl bg-white dark:bg-[#09101f] border border-slate-200 dark:border-slate-800/90 p-2.5 space-y-2 overflow-hidden shadow-sm dark:shadow-none">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 text-xs font-bold text-white min-w-0">
-            <GitBranch className="w-4 h-4 text-cyan-400 shrink-0" />
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white min-w-0">
+            <GitBranch className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <span className="truncate">جنگل فرکتالی کامل امواج ({forest.roots.length} سناریو)</span>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[10.5px] tabular-nums text-slate-400 shrink-0">
-            <span className="text-emerald-400 font-bold">{forest.validScenariosCount} معتبر</span>
-            <span className="text-slate-700">·</span>
+          <div className="flex items-center gap-2 font-mono text-[10.5px] tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+            <span className="text-emerald-700 dark:text-emerald-400 font-bold">{forest.validScenariosCount} معتبر</span>
+            <span className="text-slate-300 dark:text-slate-700">·</span>
             <span>{forest.totalLegsCount} یال</span>
-            <span className="text-slate-700">·</span>
-            <span className="text-cyan-300">عمق {forest.maxDepthReached + 1}</span>
+            <span className="text-slate-300 dark:text-slate-700">·</span>
+            <span className="text-cyan-700 dark:text-cyan-300">عمق {forest.maxDepthReached + 1}</span>
           </div>
         </div>
 
         {/* Interactive Toolbar */}
         <div className="flex items-center justify-between gap-1.5 flex-wrap">
           {/* Filter Segmented Control */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10.5px] max-w-full overflow-x-auto scrollbar-none">
+          <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px] max-w-full overflow-x-auto scrollbar-none">
             <button
               type="button"
               onClick={() => setFilterMode('ALL')}
               className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                 filterMode === 'ALL'
                   ? 'bg-indigo-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               همه ({forest.roots.length})
@@ -2326,7 +2348,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                 filterMode === 'VALID'
                   ? 'bg-emerald-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               معتبر
@@ -2337,7 +2359,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               className={`px-2 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                 filterMode === 'DRILLED'
                   ? 'bg-cyan-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               زیرموج‌دار
@@ -2352,7 +2374,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   type="button"
                   onClick={() => expandOrCollapseAll(true)}
                   title="باز کردن همه سناریوها و یال‌ها"
-                  className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                  className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                 >
                   <ChevronsUpDown className="w-3.5 h-3.5" />
                 </button>
@@ -2360,7 +2382,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   type="button"
                   onClick={() => expandOrCollapseAll(false)}
                   title="بستن همه"
-                  className="p-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                  className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                 >
                   <ChevronsDownUp className="w-3.5 h-3.5" />
                 </button>
@@ -2377,8 +2399,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               }
               className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
                 surfaceMode === 'GRAPH_INLINE'
-                  ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                  : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                  ? 'bg-cyan-50 dark:bg-cyan-500/20 border-cyan-400 dark:border-cyan-500/50 text-cyan-800 dark:text-cyan-200'
+                  : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-700'
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
@@ -2390,7 +2412,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               data-testid={`${testIdPrefix}-fullscreen-btn`}
               onClick={() => openTreeFullscreen()}
               title="نمایش تمام‌صفحه ساختار درختی یا گراف"
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/45 text-indigo-200 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-600/20 hover:bg-indigo-100 dark:hover:bg-indigo-600/35 border border-indigo-300 dark:border-indigo-500/45 text-indigo-800 dark:text-indigo-200 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
             >
               <Maximize2 className="w-3 h-3" />
               <span className="hidden sm:inline">تمام‌صفحه</span>
@@ -2401,7 +2423,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
       {/* Tree Content */}
       {filteredRoots.length === 0 ? (
-        <div className="p-4 rounded-xl bg-[#09101f] border border-slate-800 text-center text-xs text-slate-400">
+        <div className="p-4 rounded-xl bg-white dark:bg-[#09101f] border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
           سناریویی مطابق این فیلتر یافت نشد. فیلتر «همه» را انتخاب کنید.
         </div>
       ) : surfaceMode === 'GRAPH_INLINE' ? (
@@ -2428,25 +2450,25 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 : 'نقشه گراف فرکتالی امواج الیوت'
             }
             data-testid="spatial-graph-fullscreen-modal"
-            className="fixed inset-0 z-[9990] bg-[#04070f]/95 backdrop-blur-md p-2 sm:p-5 flex flex-col gap-2.5 sm:gap-3 overflow-hidden"
+            className="fixed inset-0 z-[9990] bg-slate-50/95 dark:bg-[#04070f]/95 backdrop-blur-md p-2 sm:p-5 flex flex-col gap-2.5 sm:gap-3 overflow-hidden"
           >
-            <div className="flex items-center justify-between gap-2 sm:gap-3 flex-wrap shrink-0 border-b border-slate-800/80 pb-2.5">
+            <div className="flex items-center justify-between gap-2 sm:gap-3 flex-wrap shrink-0 border-b border-slate-200 dark:border-slate-800/80 pb-2.5">
               <div className="flex items-center gap-2 min-w-0">
-                <GitBranch className="w-5 h-5 text-cyan-400 shrink-0" />
+                <GitBranch className="w-5 h-5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                     {fullscreenSurface === 'OUTLINER'
                       ? `ساختار درختی فرکتالی امواج الیوت · ${assetLabel}`
                       : `نقشه گرافی کامل امواج الیوت · ${assetLabel}`}
                   </h3>
-                  <div className="text-[11px] font-mono tabular-nums text-slate-400 flex items-center gap-2">
+                  <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 flex items-center gap-2">
                     <span>{forest.roots.length} سناریو</span>
-                    <span className="text-slate-700">·</span>
-                    <span className="text-emerald-400 font-bold">{forest.validScenariosCount} معتبر</span>
-                    <span className="text-slate-700">·</span>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="text-emerald-700 dark:text-emerald-400 font-bold">{forest.validScenariosCount} معتبر</span>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
                     <span>{forest.totalLegsCount} یال</span>
-                    <span className="text-slate-700">·</span>
-                    <span className="text-cyan-300">عمق {forest.maxDepthReached + 1}</span>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="text-cyan-700 dark:text-cyan-300">عمق {forest.maxDepthReached + 1}</span>
                   </div>
                 </div>
               </div>
@@ -2454,7 +2476,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               <div className="flex items-center gap-2 flex-wrap shrink-0">
                 <div
                   data-testid="tree-fullscreen-mode-switch"
-                  className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px]"
+                  className="flex items-center bg-slate-200/80 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg p-0.5 text-[11px]"
                 >
                   <button
                     type="button"
@@ -2463,7 +2485,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                       fullscreenSurface === 'OUTLINER'
                         ? 'bg-indigo-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     <GitBranch className="w-3.5 h-3.5 shrink-0" />
@@ -2476,7 +2498,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     className={`flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                       fullscreenSurface === 'GRAPH'
                         ? 'bg-cyan-600 text-white'
-                        : 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     <Compass className="w-3.5 h-3.5 shrink-0" />
@@ -2488,7 +2510,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   type="button"
                   data-testid="tree-fullscreen-close-btn"
                   onClick={() => setIsGraphModalOpen(false)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-white font-bold text-xs transition-colors"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition-colors"
                 >
                   <Minimize2 className="w-3.5 h-3.5" />
                   <span>بستن</span>
@@ -2499,15 +2521,15 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             {fullscreenSurface === 'OUTLINER' ? (
               <div className="flex flex-col flex-1 min-h-0 gap-2.5">
                 {/* Fullscreen Structured Tree Controls */}
-                <div className="flex items-center justify-between gap-2 flex-wrap bg-[#09101f] border border-slate-800 rounded-xl px-3 py-2 shrink-0">
-                  <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[11px] overflow-x-auto scrollbar-none">
+                <div className="flex items-center justify-between gap-2 flex-wrap bg-white dark:bg-[#09101f] border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 shrink-0 shadow-sm dark:shadow-none">
+                  <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[11px] overflow-x-auto scrollbar-none">
                     <button
                       type="button"
                       onClick={() => setFilterMode('ALL')}
                       className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                         filterMode === 'ALL'
                           ? 'bg-indigo-600 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
                       همه ({forest.roots.length})
@@ -2518,7 +2540,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                         filterMode === 'VALID'
                           ? 'bg-emerald-600 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
                       فقط معتبرها
@@ -2529,7 +2551,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap transition-colors ${
                         filterMode === 'DRILLED'
                           ? 'bg-cyan-600 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
                       زیرموج‌دار
@@ -2542,7 +2564,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     <button
                       type="button"
                       onClick={() => expandOrCollapseAll(true)}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold transition-colors"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-[11px] font-semibold transition-colors"
                     >
                       <ChevronsUpDown className="w-3.5 h-3.5" />
                       <span>باز کردن همه</span>
@@ -2550,7 +2572,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     <button
                       type="button"
                       onClick={() => expandOrCollapseAll(false)}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 hover:text-white text-[11px] font-semibold transition-colors"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white text-[11px] font-semibold transition-colors"
                     >
                       <ChevronsDownUp className="w-3.5 h-3.5" />
                       <span>بستن همه</span>
@@ -2564,7 +2586,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   className="flex-1 min-h-0 overflow-y-auto px-1 py-1"
                 >
                   {filteredRoots.length === 0 ? (
-                    <div className="p-6 rounded-xl bg-[#09101f] border border-slate-800 text-center text-xs text-slate-400 max-w-xl mx-auto mt-6">
+                    <div className="p-6 rounded-xl bg-white dark:bg-[#09101f] border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400 max-w-xl mx-auto mt-6">
                       سناریویی مطابق این فیلتر یافت نشد. فیلتر «همه» را انتخاب کنید.
                     </div>
                   ) : (
@@ -2620,10 +2642,10 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
             const statusColor =
               payload.confirmationStatus === 'CONFIRMED'
-                ? 'text-emerald-300'
+                ? 'text-emerald-700 dark:text-emerald-300'
                 : payload.confirmationStatus === 'CONDITIONAL'
-                ? 'text-amber-300'
-                : 'text-rose-300';
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-rose-700 dark:text-rose-300';
 
             const statusBarColor =
               payload.confirmationStatus === 'CONFIRMED'
@@ -2638,7 +2660,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 role="tooltip"
                 dir="rtl"
                 style={{ left, top, width: tooltipWidth }}
-                className="fixed z-[9999] pointer-events-none rounded-xl bg-[#091122]/95 border border-slate-700/90 shadow-2xl p-3 space-y-2 text-right backdrop-blur-md"
+                className="fixed z-[9999] pointer-events-none rounded-xl bg-white/95 dark:bg-[#091122]/95 border border-slate-300 dark:border-slate-700/90 shadow-2xl p-3 space-y-2 text-right backdrop-blur-md"
               >
                 {/* Header */}
                 <div className="flex items-start justify-between gap-2">
@@ -2648,8 +2670,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       style={{ backgroundColor: payload.accentColor }}
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-white truncate">{payload.title}</div>
-                      <div className="text-[10px] text-slate-400 truncate">
+                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">{payload.title}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                         {payload.subtitle} · {payload.timeframe}
                         {payload.degreePrefix ? ` · درجه ${payload.degreePrefix}` : ''}
                       </div>
@@ -2661,7 +2683,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 </div>
 
                 {/* Confirmation Status Summary */}
-                <div className="p-2 rounded-lg bg-slate-950/85 border border-slate-800/80 space-y-1">
+                <div className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950/85 border border-slate-200 dark:border-slate-800/80 space-y-1">
                   <div className="flex items-center justify-between gap-2 text-[10.5px]">
                     <span className={`inline-flex items-center gap-1 font-bold ${statusColor}`}>
                       {payload.confirmationStatus === 'CONFIRMED' ? (
@@ -2673,27 +2695,29 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       )}
                       <span>{payload.confirmationStatusLabelFa}</span>
                     </span>
-                    <span className="font-mono text-[9.5px] text-slate-400 tabular-nums">
+                    <span className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400 tabular-nums">
                       {payload.rulesPassSummary}
                     </span>
                   </div>
-                  <p className="text-[10px] text-slate-300 leading-relaxed line-clamp-2">
+                  <p className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed line-clamp-2">
                     {payload.confirmationSummaryFa}
                   </p>
                 </div>
 
                 {/* Invalidation Price & Wave Completion % */}
                 <div className="grid grid-cols-2 gap-2 text-[10.5px]">
-                  <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800/80 space-y-0.5">
-                    <div className="text-[9.5px] text-slate-400">قیمت ابطال</div>
+                  <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800/80 space-y-0.5">
+                    <div className="text-[9.5px] text-slate-500 dark:text-slate-400">قیمت ابطال</div>
                     <div
                       className={`font-mono font-bold tabular-nums ${
-                        payload.isInvalidationBreached ? 'text-rose-400' : 'text-rose-300'
+                        payload.isInvalidationBreached
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : 'text-rose-600 dark:text-rose-300'
                       }`}
                     >
                       {formatTooltipPrice(payload.invalidationPrice)}
                     </div>
-                    <div className="text-[9.5px] font-mono tabular-nums text-slate-400">
+                    <div className="text-[9.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {payload.isInvalidationBreached
                         ? 'ابطال فعال شد'
                         : payload.invalidationDistancePct !== null
@@ -2702,20 +2726,20 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-1.5 rounded-lg bg-slate-950/75 border border-slate-800/80 space-y-1">
+                  <div className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800/80 space-y-1">
                     <div className="flex items-center justify-between gap-1">
-                      <span className="text-[9.5px] text-slate-400">تکمیل موج</span>
-                      <span className="font-mono font-bold tabular-nums text-cyan-300">
+                      <span className="text-[9.5px] text-slate-500 dark:text-slate-400">تکمیل موج</span>
+                      <span className="font-mono font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
                         {payload.waveCompletionPct}%
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+                    <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
                       <div
                         className={`h-full rounded-full ${statusBarColor} transition-all duration-200`}
                         style={{ width: `${Math.max(4, Math.min(100, payload.waveCompletionPct))}%` }}
                       />
                     </div>
-                    <div className="text-[9.5px] text-slate-400 truncate">
+                    <div className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate">
                       {payload.waveCompletionLabelFa}
                     </div>
                   </div>

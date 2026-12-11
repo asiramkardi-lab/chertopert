@@ -74,10 +74,10 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
 
   const credibilityStyle =
     report.contextCredibilityTier === 'HIGH'
-      ? 'text-emerald-400'
+      ? 'text-emerald-700 dark:text-emerald-400'
       : report.contextCredibilityTier === 'MEDIUM'
-      ? 'text-amber-300'
-      : 'text-rose-400';
+      ? 'text-amber-700 dark:text-amber-300'
+      : 'text-rose-700 dark:text-rose-400';
 
   const credibilityLabelFa =
     report.contextCredibilityTier === 'HIGH'
@@ -95,21 +95,21 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
   return (
     <div
       onClick={e => e.stopPropagation()}
-      className="rounded-xl bg-[#0b1324] border border-slate-800 p-3 space-y-2.5 text-[10.5px] cursor-default"
+      className="rounded-xl bg-white dark:bg-[#0b1324] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5 text-[10.5px] cursor-default shadow-sm dark:shadow-none"
     >
       {/* Header Row */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1.5 text-slate-100 font-bold">
-          <Layers className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        <div className="flex items-center gap-1.5 text-slate-900 dark:text-slate-100 font-bold">
+          <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>تحلیلگر تخصصی فلت و ۸ زیرگونه (جلسه ۱۲)</span>
         </div>
         <div
           className={`flex items-center gap-1 font-bold ${
             report.detected && report.usableAtCurrentContext
-              ? 'text-emerald-400'
+              ? 'text-emerald-700 dark:text-emerald-400'
               : report.usableAtCurrentContext
-              ? 'text-amber-300'
-              : 'text-rose-400'
+              ? 'text-amber-700 dark:text-amber-300'
+              : 'text-rose-700 dark:text-rose-400'
           }`}
         >
           <StatusIcon className="w-3.5 h-3.5 shrink-0" />
@@ -118,9 +118,9 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
       </div>
 
       {/* Interactive Simulation Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-800/80 text-[10px]">
         <div className="flex items-center gap-1 flex-wrap">
-          <span className="text-slate-400">بافت بازار:</span>
+          <span className="text-slate-500 dark:text-slate-400">بافت بازار:</span>
           {(
             [
               { id: 'AUTO', label: 'خودکار' },
@@ -135,8 +135,8 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
               onClick={() => setSimContext(item.id)}
               className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors ${
                 simContext === item.id
-                  ? 'bg-indigo-600/35 text-indigo-200 font-bold'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-indigo-100 dark:bg-indigo-600/35 text-indigo-800 dark:text-indigo-200 font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               {item.label}
@@ -146,7 +146,7 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
 
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1">
-            <span className="text-slate-400">ساختار:</span>
+            <span className="text-slate-500 dark:text-slate-400">ساختار:</span>
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -162,8 +162,8 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
                 onClick={() => setSimSubwaves(item.id)}
                 className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono transition-colors ${
                   simSubwaves === item.id
-                    ? 'bg-emerald-600/30 text-emerald-200 font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-emerald-100 dark:bg-emerald-600/30 text-emerald-800 dark:text-emerald-200 font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {item.label}
@@ -172,7 +172,7 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
           </div>
 
           <div className="flex items-center gap-1">
-            <span className="text-slate-400">فرم موج C:</span>
+            <span className="text-slate-500 dark:text-slate-400">فرم موج C:</span>
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -187,8 +187,8 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
                 onClick={() => setSimCShape(item.id)}
                 className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors ${
                   simCShape === item.id
-                    ? 'bg-cyan-600/30 text-cyan-200 font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-cyan-100 dark:bg-cyan-600/30 text-cyan-800 dark:text-cyan-200 font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {item.label}
@@ -197,7 +197,7 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
           </div>
 
           <div className="flex items-center gap-1">
-            <span className="text-slate-400">محیط/استاپ:</span>
+            <span className="text-slate-500 dark:text-slate-400">محیط/استاپ:</span>
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -212,8 +212,8 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
                 onClick={() => setSimEnv(item.id)}
                 className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors ${
                   simEnv === item.id
-                    ? 'bg-amber-600/30 text-amber-200 font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-amber-100 dark:bg-amber-600/30 text-amber-800 dark:text-amber-200 font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {item.label}
@@ -224,29 +224,29 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
       </div>
 
       {/* Primary KPI Strip */}
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1.5 border-t border-slate-800/80 text-[10px] text-slate-300">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1.5 border-t border-slate-200 dark:border-slate-800/80 text-[10px] text-slate-700 dark:text-slate-300">
         <span>
-          ساختار: <strong className="font-mono tabular-nums text-white">{report.structureSignature}</strong>
+          ساختار: <strong className="font-mono tabular-nums text-slate-900 dark:text-white">{report.structureSignature}</strong>
         </span>
-        <span className="text-slate-600">·</span>
+        <span className="text-slate-400 dark:text-slate-600">·</span>
         <span>
           B/A:{' '}
-          <strong className={`font-mono tabular-nums ${report.bOver618Valid ? 'text-emerald-400' : 'text-rose-400'}`}>
+          <strong className={`font-mono tabular-nums ${report.bOver618Valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}`}>
             {report.bPctOfA}٪
           </strong>
         </span>
-        <span className="text-slate-600">·</span>
+        <span className="text-slate-400 dark:text-slate-600">·</span>
         <span>
-          C/B: <strong className="font-mono tabular-nums text-cyan-300">{report.cPctOfB}٪</strong>
+          C/B: <strong className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">{report.cPctOfB}٪</strong>
         </span>
-        <span className="text-slate-600">·</span>
+        <span className="text-slate-400 dark:text-slate-600">·</span>
         <span>
           قانون ۶۱.۸٪:{' '}
-          <strong className={report.bOver618Valid ? 'text-emerald-400' : 'text-rose-400'}>
+          <strong className={report.bOver618Valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'}>
             {report.bOver618Valid ? (report.isBorderlineB618 ? 'مرزی محقق' : 'محقق') : 'نقض (زیگزاگ سیمپل)'}
           </strong>
         </span>
-        <span className="text-slate-600">·</span>
+        <span className="text-slate-400 dark:text-slate-600">·</span>
         <span>
           اطمینان:{' '}
           <strong className={`font-mono tabular-nums ${credibilityStyle}`}>
@@ -256,21 +256,21 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
       </div>
 
       {/* Technical Decomposition & Wave C Geometry */}
-      <div className="pt-1.5 border-t border-slate-800/80 space-y-1 text-[10px] text-slate-300">
+      <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 space-y-1 text-[10px] text-slate-700 dark:text-slate-300">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="flex items-center gap-1 text-slate-200 font-semibold">
-            <GitBranch className="w-3 h-3 text-cyan-400 shrink-0" />
+          <span className="flex items-center gap-1 text-slate-800 dark:text-slate-200 font-semibold">
+            <GitBranch className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <span>ابهام‌زدایی: {disambiguationLabelFa}</span>
           </span>
-          <span className="text-slate-400">
+          <span className="text-slate-500 dark:text-slate-400">
             {report.idealPlusAntiCycleConfirmed
               ? 'ترکیب A-B ایده‌آل (۳-۳) + C آنتی‌سیکل (۵) تایید شد'
               : 'فاقد تایید کامل ترکیب فلت ۳-۳-۵'}
           </span>
         </div>
 
-        <p className="text-slate-400 leading-relaxed flex items-center gap-1.5">
-          <Compass className="w-3 h-3 text-indigo-400 shrink-0" />
+        <p className="text-slate-600 dark:text-slate-400 leading-relaxed flex items-center gap-1.5">
+          <Compass className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <span>
             {report.cSubStructureLabelFa}
             {report.knotUntanglerRecommended || report.isWave4KnotUntangler
@@ -279,22 +279,22 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
           </span>
         </p>
 
-        <p className="text-slate-400 leading-relaxed">{report.vsSimpleZigzagFa}</p>
+        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">{report.vsSimpleZigzagFa}</p>
 
         {report.tradingPolicyReasonFa && (
-          <div className="pt-1 border-t border-slate-800/60 flex items-center justify-between gap-2 flex-wrap">
+          <div className="pt-1 border-t border-slate-200 dark:border-slate-800/60 flex items-center justify-between gap-2 flex-wrap">
             <span
               className={`font-semibold ${
                 report.tradingPolicyAction === 'ALLOW_PAST_KNOT_UNTANGLING'
-                  ? 'text-emerald-400'
+                  ? 'text-emerald-700 dark:text-emerald-400'
                   : report.tradingPolicyAction === 'ALLOW_WITH_CAUTION'
-                  ? 'text-amber-300'
-                  : 'text-rose-400'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-rose-700 dark:text-rose-400'
               }`}
             >
               {report.tradingPolicyReasonFa}
             </span>
-            <span className="text-slate-400 text-[9.5px]">
+            <span className="text-slate-500 dark:text-slate-400 text-[9.5px]">
               اولویت ۱۳: ایده‌آل ← ترمینال/قطر ← زیگزاگ ← فلت ← ترکیبی
             </span>
           </div>
@@ -303,26 +303,26 @@ export const FlatPatternPanel: React.FC<FlatPatternPanelProps> = ({ scenario, ca
 
       {/* Market Evolution & Actor Psychology Notes */}
       {(report.evolutionDominantPatternFa || report.actorPsychologyNoteFa) && (
-        <div className="pt-1.5 border-t border-slate-800/80 space-y-0.5 text-[10px] text-slate-300">
+        <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 space-y-0.5 text-[10px] text-slate-700 dark:text-slate-300">
           {report.evolutionDominantPatternFa && (
-            <p className="text-cyan-300 leading-relaxed">{report.evolutionDominantPatternFa}</p>
+            <p className="text-cyan-700 dark:text-cyan-300 leading-relaxed">{report.evolutionDominantPatternFa}</p>
           )}
           {report.actorPsychologyNoteFa && (
-            <p className="text-amber-300 leading-relaxed">{report.actorPsychologyNoteFa}</p>
+            <p className="text-amber-700 dark:text-amber-300 leading-relaxed">{report.actorPsychologyNoteFa}</p>
           )}
         </div>
       )}
 
       {/* Warnings & Borderline Notes */}
       {(report.warnings.length > 0 || (report.borderlineNotesFa && report.borderlineNotesFa.length > 0)) && (
-        <div className="pt-1.5 border-t border-slate-800/80 space-y-0.5 text-[10px]">
+        <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 space-y-0.5 text-[10px]">
           {report.borderlineNotesFa?.map((note, idx) => (
-            <p key={`bn-${idx}`} className="text-slate-300 leading-relaxed">
+            <p key={`bn-${idx}`} className="text-slate-700 dark:text-slate-300 leading-relaxed">
               • {note}
             </p>
           ))}
           {report.warnings.map((w, idx) => (
-            <p key={`warn-${idx}`} className="text-amber-300 leading-relaxed">
+            <p key={`warn-${idx}`} className="text-amber-700 dark:text-amber-300 leading-relaxed">
               • {w}
             </p>
           ))}

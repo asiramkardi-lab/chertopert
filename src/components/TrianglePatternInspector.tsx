@@ -292,10 +292,10 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
   const tradabilityColor =
     report.tradabilityStatus === 'TRADABLE'
-      ? 'text-emerald-300 border-emerald-500/45 bg-emerald-500/15'
+      ? 'text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/45 bg-emerald-50 dark:bg-emerald-500/15'
       : report.tradabilityStatus === 'WITH_CAUTION'
-      ? 'text-amber-200 border-amber-500/45 bg-amber-500/15'
-      : 'text-rose-200 border-rose-500/45 bg-rose-500/15';
+      ? 'text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-500/45 bg-amber-50 dark:bg-amber-500/15'
+      : 'text-rose-800 dark:text-rose-200 border-rose-300 dark:border-rose-500/45 bg-rose-50 dark:bg-rose-500/15';
 
   const tradabilityShortFa =
     report.tradabilityStatus === 'TRADABLE'
@@ -308,17 +308,17 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
     <section
       data-testid="triangle-pattern-inspector"
       aria-label="بازرس الگوی مثلث (A-B-C-D-E)"
-      className="rounded-xl bg-[#0b1324] border border-slate-800 overflow-hidden divide-y divide-slate-800/80"
+      className="rounded-xl bg-white dark:bg-[#0b1324] border border-slate-200 dark:border-slate-800 overflow-hidden divide-y divide-slate-200 dark:divide-slate-800/80 shadow-sm dark:shadow-none"
     >
       {/* Header Row */}
       <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
-          <Triangle className="w-4 h-4 text-emerald-400 shrink-0" />
+          <Triangle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <div className="min-w-0">
-            <h4 className="text-xs font-bold text-white truncate">
+            <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">
               بازرس الگوی مثلث (جلسه ۱۴ و ۱۵ — A-B-C-D-E)
             </h4>
-            <div className="text-[10.5px] text-slate-400 truncate font-mono tabular-nums">
+            <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate font-mono tabular-nums">
               {report.subwaveSignature || '3-3-3-3-3'} · {report.positionSlotLabelFa} · فراوانی {report.frequencyPct}
             </div>
           </div>
@@ -350,14 +350,14 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
         !report.namingValid) && (
         <div
           data-testid="triangle-inspector-warnings"
-          className="px-3.5 py-2 bg-rose-950/30 text-rose-100 space-y-1 text-[10.5px]"
+          className="px-3.5 py-2 bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-100 space-y-1 text-[10.5px]"
         >
           {validationResult.isInvalidTriangle && (
             <div
               data-testid="triangle-inspector-invalid-flag"
-              className="flex items-start gap-1.5 font-semibold text-rose-200"
+              className="flex items-start gap-1.5 font-semibold text-rose-800 dark:text-rose-200"
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <span>
                 مثلث نامعتبر (خارج از جایگاه مجاز):{' '}
                 {validationResult.invalidTriangleReasonFa ||
@@ -367,7 +367,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
           )}
           {!report.positionValid && (
             <div className="flex items-start gap-1.5">
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <span>
                 مثلث در موج {resolvedSlot} مجاز نیست؛ مثلث فقط در امواج اصلاحی ۲ (۲۰٪)، ۴ (۵۰٪) یا B (۳۰٪) تشکیل می‌شود
                 {resolvedSlot === '5' ? ' (در موج ۵ قطر پایانی بررسی شود).' : '.'}
@@ -376,19 +376,19 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
           )}
           {report.isParallelRectangle && (
             <div className="flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <span>خطوط روند موازی هستند: الگوی مستطیل تشخیص داده شد و مثلث محسوب نمی‌شود.</span>
             </div>
           )}
           {!report.subwaveStructureValid && report.subwaveMismatchWarningFa && (
             <div className="flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <span>{report.subwaveMismatchWarningFa}</span>
             </div>
           )}
           {!report.namingValid && scenario.vertices.length >= 6 && (
             <div className="flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <span>نام‌گذاری پیوت‌های مثلث باید A-B-C-D-E باشد (نه ۱-۲-۳-۴-۵ مخصوص قطر).</span>
             </div>
           )}
@@ -396,17 +396,17 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
       )}
 
       {/* Primary KPI Grid */}
-      <div className="px-3.5 py-2.5 bg-slate-950/60 space-y-2 text-[10.5px]">
+      <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/60 space-y-2 text-[10.5px]">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div>
-            <div className="text-slate-400 text-[9.5px]">نوع مثلث و خطوط روند</div>
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">نوع مثلث و خطوط روند</div>
             <div
               className={`font-bold mt-0.5 truncate ${
                 validationResult.isContracting
-                  ? 'text-emerald-300'
+                  ? 'text-emerald-700 dark:text-emerald-300'
                   : validationResult.isExpanding
-                  ? 'text-amber-300'
-                  : 'text-rose-300'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-rose-700 dark:text-rose-300'
               }`}
             >
               {validationResult.isParallelRectangle
@@ -419,16 +419,16 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             </div>
           </div>
           <div>
-            <div className="text-slate-400 text-[9.5px]">ساختار و نام‌گذاری</div>
-            <div className="font-mono font-bold tabular-nums text-cyan-300 mt-0.5">
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">ساختار و نام‌گذاری</div>
+            <div className="font-mono font-bold tabular-nums text-cyan-700 dark:text-cyan-300 mt-0.5">
               {report.subwaveSignature || '3-3-3-3-3'} · {report.namingValid ? 'A-B-C-D-E ✓' : 'بازبینی'}
             </div>
           </div>
           <div>
-            <div className="text-slate-400 text-[9.5px]">جایگاه / فراوانی</div>
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">جایگاه / فراوانی</div>
             <div
               className={`font-mono font-bold tabular-nums mt-0.5 ${
-                report.positionValid ? 'text-emerald-300' : 'text-rose-400'
+                report.positionValid ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-400'
               }`}
             >
               موج {resolvedSlot} · {report.frequencyPct}
@@ -436,16 +436,16 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-slate-800/70">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-800/70">
           <div>
-            <div className="text-slate-400 text-[9.5px]">هم‌راستایی خلاف روند</div>
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">هم‌راستایی خلاف روند</div>
             <div
               className={`font-semibold mt-0.5 truncate ${
                 report.counterTrendVerdict === 'VALID'
-                  ? 'text-emerald-300'
+                  ? 'text-emerald-700 dark:text-emerald-300'
                   : report.counterTrendVerdict === 'RARE_ENDING_TRIANGLE'
-                  ? 'text-amber-300'
-                  : 'text-rose-300'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-rose-700 dark:text-rose-300'
               }`}
             >
               {report.counterTrendVerdict === 'VALID'
@@ -456,16 +456,16 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             </div>
           </div>
           <div>
-            <div className="text-slate-400 text-[9.5px]">برخورد خط روند</div>
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">برخورد خط روند</div>
             <div
               className={`font-mono font-bold tabular-nums mt-0.5 ${
                 report.trendlineCredibilityTier === 'VALID' || report.trendlineStrengthStatus === 'VALID'
-                  ? 'text-emerald-300'
+                  ? 'text-emerald-700 dark:text-emerald-300'
                   : report.trendlineCredibilityTier === 'MODERATE'
-                  ? 'text-cyan-300'
+                  ? 'text-cyan-700 dark:text-cyan-300'
                   : report.trendlineStrengthStatus === 'WEAK'
-                  ? 'text-amber-300'
-                  : 'text-rose-400'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-rose-700 dark:text-rose-400'
               }`}
             >
               {report.upperTrendlineTouches ?? 2}/{report.lowerTrendlineTouches ?? 2} برخورد (
@@ -480,8 +480,8 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             </div>
           </div>
           <div>
-            <div className="text-slate-400 text-[9.5px]">موج بعدی پس از E</div>
-            <div className="font-mono font-bold text-indigo-300 mt-0.5 truncate">
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">موج بعدی پس از E</div>
+            <div className="font-mono font-bold text-indigo-700 dark:text-indigo-300 mt-0.5 truncate">
               {report.nextExpectedWave === 'WAVE_5'
                 ? 'شروع موج ۵'
                 : report.nextExpectedWave === 'WAVE_C'
@@ -496,11 +496,11 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
         {/* Session 15 Advanced Dimensions Row: Directional/Scope, 50% Retrace + Timing Box, Entry Risk */}
         <div
           data-testid="triangle-inspector-session15-metrics"
-          className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-slate-800/70"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-800/70"
         >
           <div>
-            <div className="text-slate-400 text-[9.5px]">جهت / محدود یا نامحدود</div>
-            <div className="font-semibold text-slate-200 mt-0.5 truncate">
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">جهت / محدود یا نامحدود</div>
+            <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5 truncate">
               {report.directionalVariant === 'ASCENDING'
                 ? 'صعودی'
                 : report.directionalVariant === 'DESCENDING'
@@ -510,14 +510,14 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             </div>
           </div>
           <div>
-            <div className="text-slate-400 text-[9.5px]">قاعده ۵۰٪ و باکس زمانی</div>
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">قاعده ۵۰٪ و باکس زمانی</div>
             <div
               className={`font-semibold mt-0.5 truncate ${
                 report.retracement50Status === 'IDEAL' && report.timingQualityStatus === 'IDEAL'
-                  ? 'text-emerald-300'
+                  ? 'text-emerald-700 dark:text-emerald-300'
                   : report.retracement50Status === 'WEAK' || report.timingQualityStatus === 'NON_IDEAL'
-                  ? 'text-amber-300'
-                  : 'text-cyan-300'
+                  ? 'text-amber-700 dark:text-amber-300'
+                  : 'text-cyan-700 dark:text-cyan-300'
               }`}
             >
               {report.retracement50Status === 'IDEAL'
@@ -534,8 +534,8 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             </div>
           </div>
           <div>
-            <div className="text-slate-400 text-[9.5px]">نام غالب / ریسک ورود</div>
-            <div className="font-semibold text-slate-200 mt-0.5 truncate">
+            <div className="text-slate-500 dark:text-slate-400 text-[9.5px]">نام غالب / ریسک ورود</div>
+            <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5 truncate">
               {report.dominantWaveName === 'COUNTER'
                 ? 'کانتر'
                 : report.dominantWaveName === 'IRREGULAR'
@@ -547,10 +547,10 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
               <span
                 className={
                   report.tradingEntryRisk === 'LOW'
-                    ? 'text-emerald-300'
+                    ? 'text-emerald-700 dark:text-emerald-300'
                     : report.tradingEntryRisk === 'HIGH'
-                    ? 'text-rose-300'
-                    : 'text-amber-300'
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-amber-700 dark:text-amber-300'
                 }
               >
                 {report.tradingEntryRisk === 'LOW'
@@ -567,8 +567,8 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
       {/* Interactive Session 14 & 15 Simulator Controls */}
       <div className="px-3.5 py-2.5 space-y-2 text-[10.5px]">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-300 font-semibold flex items-center gap-1.5">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1.5">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <span>شبیه‌ساز قوانین جلسه ۱۴ و ۱۵:</span>
           </span>
           {isSimulationActive && (
@@ -584,7 +584,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                 setBoxTimingMode('AUTO');
                 setEntryStyleMode('AUTO');
               }}
-              className="inline-flex items-center gap-1 text-[10px] text-cyan-300 hover:text-cyan-200 whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-[10px] text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3 shrink-0" />
               <span>بازگشت به خودکار</span>
@@ -594,8 +594,8 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         {/* Position Slot Selector (4:50%, B:30%, 2:20%, vs 3/5 Invalid) */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-slate-400 text-[10px]">موقعیت موج:</span>
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <span className="text-slate-500 dark:text-slate-400 text-[10px]">موقعیت موج:</span>
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -615,7 +615,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                     ? opt.id === '3' || opt.id === '5'
                       ? 'bg-rose-600 text-white font-bold'
                       : 'bg-indigo-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -626,8 +626,8 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         {/* Internal Subwave Structure Selector */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-slate-400 text-[10px]">ساختار درونی:</span>
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <span className="text-slate-500 dark:text-slate-400 text-[10px]">ساختار درونی:</span>
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -647,7 +647,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                       : opt.id === 'AUTO'
                       ? 'bg-indigo-600 text-white font-bold'
                       : 'bg-amber-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -658,8 +658,8 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         {/* Market Indecision Psychology Selector (Session 14 §2.7) */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-slate-400 text-[10px]">روانشناسی بازار:</span>
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <span className="text-slate-500 dark:text-slate-400 text-[10px]">روانشناسی بازار:</span>
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -676,7 +676,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                     ? opt.id === 'CONFIDENT_TREND'
                       ? 'bg-rose-600 text-white font-bold'
                       : 'bg-indigo-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -687,7 +687,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         {/* Breakout, Market Psychology & Trendline Touches Row */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'شکست: خودکار' },
@@ -703,7 +703,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                 className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors whitespace-nowrap ${
                   breakoutMode === opt.id
                     ? 'bg-cyan-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -711,7 +711,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'برخورد: خودکار' },
@@ -728,7 +728,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                 className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono transition-colors whitespace-nowrap ${
                   touchesMode === opt.id
                     ? 'bg-indigo-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -739,7 +739,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
         {/* Session 15 Scope, Box 3 Timing, & Entry Approach Row */}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'دامنه: خودکار' },
@@ -755,7 +755,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                 className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors whitespace-nowrap ${
                   scopeMode === opt.id
                     ? 'bg-amber-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -763,7 +763,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'باکس۳: خودکار' },
@@ -779,7 +779,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                 className={`px-1.5 py-0.5 rounded text-[9.5px] transition-colors whitespace-nowrap ${
                   boxTimingMode === opt.id
                     ? 'bg-emerald-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -789,8 +789,8 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
         </div>
 
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-slate-400 text-[10px]">استراتژی ورود:</span>
-          <div className="flex flex-wrap items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 max-w-full">
+          <span className="text-slate-500 dark:text-slate-400 text-[10px]">استراتژی ورود:</span>
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 max-w-full">
             {(
               [
                 { id: 'AUTO', label: 'خودکار' },
@@ -810,7 +810,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                       : opt.id === 'AT_E_BEFORE_BREAKOUT'
                       ? 'bg-rose-600 text-white font-bold'
                       : 'bg-indigo-600 text-white font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -822,10 +822,10 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
       {/* SVG Schematic Canvas (0-A-B-C-D-E + Converging/Expanding Trendlines + Breakout Arrow) */}
       {!compact && (
-        <div className="px-3.5 py-2.5 bg-slate-950/85">
+        <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/85">
           <svg
             viewBox="0 0 284 140"
-            className="w-full h-36 select-none rounded-lg border border-slate-800/80 bg-[#070d1a]"
+            className="w-full h-36 select-none rounded-lg border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#070d1a]"
             role="img"
             aria-label="نمودار شماتیک الگوی مثلث A-B-C-D-E و خطوط روند"
           >
@@ -835,7 +835,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
               y1={svgGeom.upperLine.y1}
               x2={svgGeom.upperLine.x2}
               y2={svgGeom.upperLine.y2}
-              stroke="#22d3ee"
+              className="stroke-cyan-600 dark:stroke-cyan-400"
               strokeWidth={1.2}
               strokeDasharray="4 2"
               opacity={report.trendlineStrengthStatus === 'INVALID' ? 0.25 : 0.85}
@@ -845,7 +845,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
               y1={svgGeom.lowerLine.y1}
               x2={svgGeom.lowerLine.x2}
               y2={svgGeom.lowerLine.y2}
-              stroke="#f59e0b"
+              className="stroke-amber-600 dark:stroke-amber-400"
               strokeWidth={1.2}
               strokeDasharray="4 2"
               opacity={report.trendlineStrengthStatus === 'INVALID' ? 0.25 : 0.85}
@@ -866,7 +866,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
               y1={svgGeom.breakoutPt.fromY}
               x2={svgGeom.breakoutPt.x}
               y2={svgGeom.breakoutPt.y}
-              stroke={breakoutMode === 'COUNTER_TREND' ? '#f43f5e' : '#38bdf8'}
+              stroke={breakoutMode === 'COUNTER_TREND' ? '#f43f5e' : '#0284c7'}
               strokeWidth={1.6}
               strokeDasharray="3 2"
             />
@@ -874,7 +874,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
               x={svgGeom.breakoutPt.x - 4}
               y={svgGeom.breakoutPt.y + (svgGeom.breakoutPt.y < 60 ? -4 : 10)}
               textAnchor="end"
-              className="fill-cyan-300 text-[8.5px] font-mono font-bold"
+              className="fill-cyan-700 dark:fill-cyan-300 text-[8.5px] font-mono font-bold"
             >
               {report.nextExpectedWave === 'WAVE_5'
                 ? 'W5'
@@ -896,7 +896,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                       x={(pt.x + next.x) / 2}
                       y={(pt.y + next.y) / 2 - 2}
                       textAnchor="middle"
-                      className="fill-slate-400 text-[7.5px] font-mono"
+                      className="fill-slate-500 dark:fill-slate-400 text-[7.5px] font-mono"
                     >
                       ({subDigit})
                     </text>
@@ -905,15 +905,15 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                     cx={pt.x}
                     cy={pt.y}
                     r={pt.lbl === 'E' ? 4 : 3.2}
-                    fill={pt.lbl === 'E' ? '#10b981' : '#38bdf8'}
-                    stroke="#0f172a"
+                    fill={pt.lbl === 'E' ? '#10b981' : '#0284c7'}
+                    className="stroke-white dark:stroke-slate-900"
                     strokeWidth={1.2}
                   />
                   <text
                     x={pt.x}
                     y={pt.y > 70 ? pt.y + 10 : pt.y - 6}
                     textAnchor="middle"
-                    className="fill-white text-[9px] font-mono font-bold"
+                    className="fill-slate-900 dark:fill-white text-[9px] font-mono font-bold"
                   >
                     {pt.lbl}
                   </text>
@@ -926,36 +926,36 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
 
       {/* Practical Insights: Continuation, Indecision Psychology, and Zob Ahan (ذوب) Study */}
       <div className="px-3.5 py-2.5 space-y-1.5 text-[10.5px] leading-relaxed">
-        <div className="flex items-start gap-1.5 text-slate-200">
-          <TrendingUp className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-1.5 text-slate-800 dark:text-slate-200">
+          <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <div>
-            <span className="font-bold text-white">{report.continuationLabelFa}</span>
+            <span className="font-bold text-slate-900 dark:text-white">{report.continuationLabelFa}</span>
             {report.nextExpectedWaveLabelFa && (
-              <p className="text-[10px] text-cyan-300 mt-0.5">{report.nextExpectedWaveLabelFa}</p>
+              <p className="text-[10px] text-cyan-700 dark:text-cyan-300 mt-0.5">{report.nextExpectedWaveLabelFa}</p>
             )}
           </div>
         </div>
 
         {report.indecisionAssessmentFa && (
-          <p className="text-[10px] text-slate-400">{report.indecisionAssessmentFa}</p>
+          <p className="text-[10px] text-slate-600 dark:text-slate-400">{report.indecisionAssessmentFa}</p>
         )}
 
         <div
           data-testid="zob-practical-triangle-note"
-          className="p-2 rounded-lg bg-slate-950/75 border border-slate-800/90 text-[10px] space-y-0.5"
+          className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950/75 border border-slate-200 dark:border-slate-800/90 text-[10px] space-y-0.5"
         >
-          <div className="font-bold text-amber-300">مطالعه موردی جلسه ۱۴ — ذوب‌آهن اصفهان (ذوب):</div>
-          <div className="text-slate-300">{zobReference.recommendedSetupFa}</div>
+          <div className="font-bold text-amber-700 dark:text-amber-300">مطالعه موردی جلسه ۱۴ — ذوب‌آهن اصفهان (ذوب):</div>
+          <div className="text-slate-700 dark:text-slate-300">{zobReference.recommendedSetupFa}</div>
         </div>
 
         {showApplyMorph && recommendedPattern && onApplyPattern && (
           <button
             type="button"
             onClick={() => onApplyPattern(recommendedPattern)}
-            className="w-full mt-1 py-1.5 px-3 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-100 text-[11px] font-bold flex items-center justify-between gap-2 transition-colors min-w-0"
+            className="w-full mt-1 py-1.5 px-3 rounded-lg bg-emerald-600 dark:bg-emerald-600/25 hover:bg-emerald-500 dark:hover:bg-emerald-600/40 border border-emerald-500/50 text-white dark:text-emerald-100 text-[11px] font-bold flex items-center justify-between gap-2 transition-colors min-w-0"
           >
             <span className="flex items-center gap-1.5 min-w-0 truncate">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-emerald-100 dark:text-emerald-300 shrink-0" />
               <span className="truncate">تبدیل سناریو به {PATTERN_LABELS_FA[recommendedPattern].split('(')[0].trim()}</span>
             </span>
             <ArrowUpLeft className="w-3.5 h-3.5 shrink-0" />

@@ -39,6 +39,7 @@ import {
   AuditWindowPrefs,
   loadAuditWindowPrefs
 } from './AuditWorkspaceWindow';
+import { useOptionalAuditWorkspace } from './AuditWorkspaceContext';
 import { useOptionalAppTheme } from './AppThemeContext';
 import { RuleViolationToast, ActiveViolationToast, ValidWaveSnapshot } from './RuleViolationToast';
 import {
@@ -185,8 +186,6 @@ interface ChartStudioProps {
     vertices: WaveVertex[],
     customName?: string
   ) => void;
-  onOpenSidebarAudit?: () => void;
-  isSidebarAuditOpen?: boolean;
 }
 
 const QUICK_LABELS = ['0', '1', '2', '3', '4', '5', 'A', 'B', 'C', 'D', 'E', 'W', 'X', 'Y'];
@@ -236,10 +235,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   candlesByTf,
   fractalTreeNodes,
   onDirectionChange,
-  onCreateCustomScenarioWithPattern,
-  onOpenSidebarAudit,
-  isSidebarAuditOpen = false
+  onCreateCustomScenarioWithPattern
 }) => {
+  const appAuditCtx = useOptionalAuditWorkspace();
   const rootWrapperRef = useRef<HTMLDivElement>(null);
   const tvBridgeRef = useRef<TradingViewCanvasBridge | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -510,8 +508,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
   const diagnosticOpen = Boolean(diagnosticOpenById[activeScenario.id]);
   const validatorOpen = Boolean(validatorOpenById[activeScenario.id]);
-  const isLocalAuditOpen = !onOpenSidebarAudit && (diagnosticOpen || validatorOpen);
-  const isAuditWindowOpen = onOpenSidebarAudit ? Boolean(isSidebarAuditOpen) : isLocalAuditOpen;
+  const isLocalAuditOpen = !appAuditCtx && (diagnosticOpen || validatorOpen);
+  const isAuditWindowOpen = appAuditCtx ? appAuditCtx.isOpen : isLocalAuditOpen;
 
   const [dimensions, setDimensions] = useState({ width: 900, height: 600 });
   const dimensionsRef = useRef(dimensions);
@@ -943,8 +941,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       parentWaveLabel,
       latestCandles
     );
-    if (onOpenSidebarAudit) {
-      onOpenSidebarAudit();
+    if (appAuditCtx) {
+      appAuditCtx.openAudit('ACTION_CENTER');
     } else {
       setValidatorOpenById(prev => ({ ...prev, [latestSc.id]: true }));
       setDiagnosticOpenById(prev => ({ ...prev, [latestSc.id]: false }));
@@ -3443,8 +3441,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   type="button"
                   data-testid="chart-audit-btn"
                   onClick={() => {
-                    if (onOpenSidebarAudit) {
-                      evaluateCurrentCount();
+                    if (appAuditCtx) {
+                      if (appAuditCtx.isOpen) {
+                        appAuditCtx.closeAudit();
+                      } else {
+                        evaluateCurrentCount();
+                      }
                       return;
                     }
                     if (diagnosticOpen || validatorOpen) {
@@ -3455,7 +3457,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       evaluateCurrentCount();
                     }
                   }}
-                  title="باز کردن ممیزی ساختار در منوی سمت چپ"
+                  title="باز کردن یا بستن پنجره مستقل ممیزی و ارزیابی تغییرات"
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
                     isAuditWindowOpen
                       ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
@@ -3477,7 +3479,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   type="button"
                   data-testid="chart-evaluate-changes-btn"
                   onClick={evaluateCurrentCount}
-                  title="ارزیابی لحظه‌ای تغییرات و بازبینی قوانین ساختار فعلی در منوی سمت چپ"
+                  title="ارزیابی لحظه‌ای تغییرات و بازبینی قوانین ساختار فعلی در پنجره ممیزی"
                   className={`flex items-center gap-1 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
                     activeHardFailsCount > 0
                       ? 'bg-rose-600 hover:bg-rose-500 border-rose-500 text-white shadow-sm'

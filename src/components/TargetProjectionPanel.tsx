@@ -245,13 +245,13 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
   return (
     <div className="space-y-2.5 min-w-0" onMouseLeave={() => onHoverScenario?.(null)}>
       {/* Top Control Dock */}
-      <div className="rounded-xl bg-[#090f1d] border border-slate-800/90 p-2.5 space-y-2">
+      <div className="rounded-xl bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800/90 p-2.5 space-y-2 shadow-sm dark:shadow-none">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
-            <Target className="w-4 h-4 text-cyan-400 shrink-0" />
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white min-w-0">
+            <Target className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <span className="truncate">پیش‌بینی تارگت و نواحی PRZ / TMV</span>
           </div>
-          <span className="text-[10.5px] font-mono text-slate-400 tabular-nums shrink-0">
+          <span className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
             {itemsToRender.length} سناریو
           </span>
         </div>
@@ -264,13 +264,13 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
             title={`تغییر نمایش PRZ برای ${activeScShortName}`}
             className={`min-h-[32px] flex items-center justify-between gap-1.5 px-2.5 rounded-lg border text-[10.5px] font-semibold transition-colors ${
               showPRZ
-                ? 'bg-amber-500/15 border-amber-500/45 text-amber-200'
-                : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/45 text-amber-800 dark:text-amber-200'
+                : 'bg-slate-50 dark:bg-slate-950/90 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <span className="flex items-center gap-1.5 min-w-0 truncate">
               {showPRZ ? (
-                <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <Eye className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               ) : (
                 <EyeOff className="w-3.5 h-3.5 shrink-0" />
               )}
@@ -285,13 +285,13 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
             title={`تغییر نمایش TMV برای ${activeScShortName}`}
             className={`min-h-[32px] flex items-center justify-between gap-1.5 px-2.5 rounded-lg border text-[10.5px] font-semibold transition-colors ${
               showTMV
-                ? 'bg-sky-500/15 border-sky-500/45 text-sky-200'
-                : 'bg-slate-950/90 border-slate-800 text-slate-400 hover:text-slate-200'
+                ? 'bg-sky-50 dark:bg-sky-500/15 border-sky-300 dark:border-sky-500/45 text-sky-800 dark:text-sky-200'
+                : 'bg-slate-50 dark:bg-slate-950/90 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             <span className="flex items-center gap-1.5 min-w-0 truncate">
               {showTMV ? (
-                <Eye className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <Eye className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
               ) : (
                 <EyeOff className="w-3.5 h-3.5 shrink-0" />
               )}
@@ -303,14 +303,14 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
 
         {/* Scope Switcher */}
         {allBranchItems.length > 0 && (
-          <div className="grid grid-cols-2 gap-1 bg-slate-950/90 border border-slate-800/80 rounded-lg p-1 text-[11px]">
+          <div className="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 rounded-lg p-1 text-[11px]">
             <button
               type="button"
               onClick={() => setScope('LEVEL')}
               className={`min-h-[30px] rounded-md font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                 scope === 'LEVEL'
                   ? 'bg-indigo-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <Layers className="w-3 h-3 shrink-0" />
@@ -322,7 +322,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
               className={`min-h-[30px] rounded-md font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                 scope === 'TREE'
                   ? 'bg-indigo-600 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               <GitBranch className="w-3 h-3 shrink-0" />
@@ -334,12 +334,12 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
 
       {/* Compact Scenario Switcher List (only when >1 scenarios exist) */}
       {itemsToRender.length > 1 && (
-        <div className="rounded-xl bg-[#090f1d] border border-slate-800/90 overflow-hidden">
-          <div className="px-2.5 py-1.5 bg-slate-950/80 border-b border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+        <div className="rounded-xl bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800/90 overflow-hidden shadow-sm dark:shadow-none">
+          <div className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
             <span>انتخاب سناریو برای تحلیل تارگت</span>
             <span className="font-mono tabular-nums">{itemsToRender.length} مورد</span>
           </div>
-          <div className="max-h-36 overflow-y-auto divide-y divide-slate-800/70">
+          <div className="max-h-36 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800/70">
             {itemsToRender.map(item => {
               const isSelected = focusedItem?.id === item.id;
               return (
@@ -352,8 +352,8 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   }}
                   className={`w-full px-2.5 py-2 flex items-center justify-between gap-2 text-right transition-colors ${
                     isSelected
-                      ? 'bg-indigo-600/15 text-white'
-                      : 'hover:bg-slate-900/60 text-slate-300'
+                      ? 'bg-indigo-50 dark:bg-indigo-600/15 text-slate-900 dark:text-white'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-900/60 text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -365,16 +365,16 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                       {item.scenario.name.split('(')[0].trim()}
                     </span>
                     {scope === 'TREE' && (
-                      <span className="text-[9.5px] font-mono text-indigo-300 truncate shrink-0">
+                      <span className="text-[9.5px] font-mono text-indigo-700 dark:text-indigo-300 truncate shrink-0">
                         {item.branchPathLabel}
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {isSelected && (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                     )}
-                    <span className="text-[10.5px] font-mono tabular-nums text-emerald-400 font-bold">
+                    <span className="text-[10.5px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-bold">
                       {item.scenario.validityScore}٪
                     </span>
                   </div>
@@ -387,7 +387,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
 
       {/* Active Focused Scenario Projection Workspace */}
       {!focusedItem || !projectionData ? (
-        <div className="p-4 rounded-xl bg-[#090f1d] border border-slate-800 text-xs text-slate-400 text-center">
+        <div className="p-4 rounded-xl bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 text-center">
           سناریوی فعالی برای پیش‌بینی تارگت انتخاب نشده است.
         </div>
       ) : (
@@ -418,9 +418,9 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
           const scActiveLayerCount = TARGET_PANEL_LAYER_ITEMS.filter(l => scFlags[l.key]).length;
 
           return (
-            <div className="rounded-xl bg-[#090f1d] border border-cyan-500/40 overflow-hidden">
+            <div className="rounded-xl bg-white dark:bg-[#090f1d] border border-cyan-400 dark:border-cyan-500/40 overflow-hidden shadow-sm dark:shadow-none">
               {/* Scenario Identity & Next Move Brief */}
-              <div className="p-2.5 space-y-2 bg-slate-950/60">
+              <div className="p-2.5 space-y-2 bg-slate-50 dark:bg-slate-950/60">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
                     <span
@@ -428,12 +428,12 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                       style={{ backgroundColor: scenario.color }}
                     />
                     <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-white truncate">{scenario.name}</h4>
-                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mt-0.5 flex-wrap">
-                        <span className="font-mono text-indigo-300">
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">{scenario.name}</h4>
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
+                        <span className="font-mono text-indigo-700 dark:text-indigo-300">
                           {focusedItem.branchPathLabel}
                         </span>
-                        <span className="text-slate-600">·</span>
+                        <span className="text-slate-400 dark:text-slate-600">·</span>
                         <span>{PATTERN_LABELS_FA[scenario.patternType].split('(')[0].trim()}</span>
                       </div>
                     </div>
@@ -442,8 +442,8 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold shrink-0 whitespace-nowrap ${
                       isNextBull
-                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                        : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-rose-50 dark:bg-rose-500/15 border-rose-300 dark:border-rose-500/35 text-rose-800 dark:text-rose-300'
                     }`}
                   >
                     {isNextBull ? (
@@ -455,14 +455,14 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   </span>
                 </div>
 
-                <div className="text-[10.5px] text-slate-300 leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="font-mono font-bold text-cyan-300">{report.lastLegLabel}</span>
-                  <span className="text-slate-600">·</span>
+                <div className="text-[10.5px] text-slate-700 dark:text-slate-300 leading-relaxed flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300">{report.lastLegLabel}</span>
+                  <span className="text-slate-400 dark:text-slate-600">·</span>
                   <span>{report.expectedNextMoveFa}</span>
                 </div>
                 {report.completedStructure && (
-                  <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2 flex-wrap">
-                    <span className="text-emerald-300 font-medium truncate">
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-emerald-700 dark:text-emerald-300 font-medium truncate">
                       مبنا: {report.completedStructure.structureLabelFa}
                     </span>
                     <span className="font-mono tabular-nums shrink-0">
@@ -477,7 +477,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
               <div
                 role="tablist"
                 aria-label="جزئیات تارگت و ورود"
-                className="grid grid-cols-4 gap-1 p-1.5 bg-slate-950 border-y border-slate-800/80 text-[10.5px]"
+                className="grid grid-cols-4 gap-1 p-1.5 bg-slate-100 dark:bg-slate-950 border-y border-slate-200 dark:border-slate-800/80 text-[10.5px]"
               >
                 <button
                   type="button"
@@ -487,7 +487,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   className={`min-h-[30px] px-1 rounded-md inline-flex items-center justify-center gap-1 font-semibold whitespace-nowrap transition-colors ${
                     innerTab === 'TARGETS'
                       ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/70'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-900/70'
                   }`}
                 >
                   <Target className="w-3 h-3 shrink-0" />
@@ -501,7 +501,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   className={`min-h-[30px] px-1 rounded-md inline-flex items-center justify-center gap-1 font-semibold whitespace-nowrap transition-colors ${
                     innerTab === 'TMV_TRAILING'
                       ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/70'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-900/70'
                   }`}
                 >
                   <Zap className="w-3 h-3 shrink-0" />
@@ -515,7 +515,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   className={`min-h-[30px] px-1 rounded-md inline-flex items-center justify-center gap-1 font-semibold whitespace-nowrap transition-colors ${
                     innerTab === 'ENTRY'
                       ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/70'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-900/70'
                   }`}
                 >
                   <Crosshair className="w-3 h-3 shrink-0" />
@@ -529,7 +529,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   className={`min-h-[30px] px-1 rounded-md inline-flex items-center justify-center gap-1 font-semibold whitespace-nowrap transition-colors ${
                     innerTab === 'LAYERS'
                       ? 'bg-indigo-600 text-white'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/70'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-900/70'
                   }`}
                 >
                   <SlidersHorizontal className="w-3 h-3 shrink-0" />
@@ -592,25 +592,25 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   return (
                   <div className="space-y-2.5" data-testid="target-levels-grid-dashboard">
                     {/* Compact 3-Column PRZ / TMV / Invalidation KPI Grid */}
-                    <div className="rounded-lg bg-slate-950/90 border border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-800/80">
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200 dark:divide-slate-800/80">
                       {/* PRZ */}
                       <div className="p-2 space-y-0.5">
                         <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-amber-300 flex items-center gap-1">
-                            <Layers className="w-3 h-3 text-amber-400 shrink-0" />
+                          <span className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                            <Layers className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
                             <span>ناحیه PRZ</span>
                           </span>
-                          <span className="font-mono text-slate-400 tabular-nums">
+                          <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                             {primaryPrz ? `${primaryPrz.confidence}٪` : scFlags.prz ? 'فعال' : 'مخفی'}
                           </span>
                         </div>
                         {primaryPrz ? (
                           <>
-                            <div className="text-[11px] font-mono font-bold text-white tabular-nums">
+                            <div className="text-[11px] font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                               {primaryPrz.lowPrice.toLocaleString()} –{' '}
                               {primaryPrz.highPrice.toLocaleString()}
                             </div>
-                            <div className="text-[9.5px] text-slate-400 truncate">
+                            <div className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate">
                               {primaryPrz.contributingRatios.join(' + ')}
                             </div>
                           </>
@@ -622,21 +622,21 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                       {/* TMV */}
                       <div className="p-2 space-y-0.5">
                         <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-sky-300 flex items-center gap-1">
-                            <Zap className="w-3 h-3 text-sky-400 shrink-0" />
+                          <span className="font-bold text-sky-700 dark:text-sky-300 flex items-center gap-1">
+                            <Zap className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />
                             <span>ناحیه TMV</span>
                           </span>
-                          <span className="font-mono text-slate-400">
+                          <span className="font-mono text-slate-500 dark:text-slate-400">
                             {scFlags.tmv ? 'فعال' : 'مخفی'}
                           </span>
                         </div>
                         {primaryTmv ? (
                           <>
-                            <div className="text-[11px] font-mono font-bold text-white tabular-nums">
+                            <div className="text-[11px] font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                               {primaryTmv.lowPrice.toLocaleString()} –{' '}
                               {primaryTmv.highPrice.toLocaleString()}
                             </div>
-                            <div className="text-[9.5px] text-slate-400 font-mono tabular-nums truncate">
+                            <div className="text-[9.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
                               ایده‌آل: {primaryTmv.ideal100Price.toLocaleString()}
                             </div>
                           </>
@@ -648,17 +648,17 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                       {/* Invalidation */}
                       <div className="p-2 space-y-0.5">
                         <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-rose-300 flex items-center gap-1">
+                          <span className="font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1">
                             <ShieldAlert className="w-3 h-3 shrink-0" />
                             <span>حد ابطال</span>
                           </span>
                         </div>
-                        <div className="text-[11px] font-mono font-bold text-rose-200 tabular-nums">
+                        <div className="text-[11px] font-mono font-bold text-rose-700 dark:text-rose-200 tabular-nums">
                           {report.invalidationPrice > 0
                             ? report.invalidationPrice.toLocaleString()
                             : '—'}
                         </div>
-                        <div className="text-[9.5px] text-slate-400 truncate">
+                        <div className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate">
                           فاز: {report.lastLegPatternPhaseFa}
                         </div>
                       </div>
@@ -690,10 +690,10 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                               data-testid={`target-level-card-${tgtIdx}`}
                               className={`rounded-lg border p-2 space-y-1.5 transition-colors flex flex-col justify-between ${
                                 isTopProb
-                                  ? 'bg-emerald-950/20 border-emerald-500/40'
+                                  ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-500/40'
                                   : isTmv
-                                  ? 'bg-amber-950/15 border-amber-500/35'
-                                  : 'bg-slate-950/90 border-slate-800/85 hover:border-slate-700'
+                                  ? 'bg-amber-50/70 dark:bg-amber-950/15 border-amber-300 dark:border-amber-500/35'
+                                  : 'bg-slate-50 dark:bg-slate-950/90 border-slate-200 dark:border-slate-800/85 hover:border-slate-300 dark:hover:border-slate-700'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-1.5 min-w-0">
@@ -701,40 +701,40 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                   <span
                                     className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 ${
                                       isTopProb
-                                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                        ? 'bg-emerald-100 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                                         : isTmv
-                                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                                        ? 'bg-amber-100 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-700 dark:text-amber-300'
                                         : isExt
-                                        ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
-                                        : 'bg-indigo-500/15 border-indigo-500/40 text-indigo-300'
+                                        ? 'bg-cyan-100 dark:bg-cyan-500/15 border-cyan-300 dark:border-cyan-500/40 text-cyan-700 dark:text-cyan-300'
+                                        : 'bg-indigo-100 dark:bg-indigo-500/15 border-indigo-300 dark:border-indigo-500/40 text-indigo-700 dark:text-indigo-300'
                                     }`}
                                     title={tgt.basisFa}
                                   >
                                     <LevelIcon className="w-3.5 h-3.5 shrink-0" />
                                   </span>
                                   <div className="min-w-0">
-                                    <div className="text-[10.5px] font-bold text-slate-100 truncate">
+                                    <div className="text-[10.5px] font-bold text-slate-900 dark:text-slate-100 truncate">
                                       {tgt.label}
                                     </div>
                                     <div className="flex items-center gap-1 text-[9.5px] font-mono">
                                       <span
                                         className={
                                           isTmv
-                                            ? 'text-amber-300 font-bold'
+                                            ? 'text-amber-700 dark:text-amber-300 font-bold'
                                             : isTopProb
-                                            ? 'text-emerald-300 font-bold'
-                                            : 'text-indigo-300 font-bold'
+                                            ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                                            : 'text-indigo-700 dark:text-indigo-300 font-bold'
                                         }
                                       >
                                         {tgt.ratioLabel}
                                       </span>
-                                      <span className="text-slate-600">·</span>
+                                      <span className="text-slate-400 dark:text-slate-600">·</span>
                                       <span
                                         dir="ltr"
                                         className={
                                           tgt.distancePct >= 0
-                                            ? 'text-emerald-400 font-semibold'
-                                            : 'text-rose-400 font-semibold'
+                                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                            : 'text-rose-600 dark:text-rose-400 font-semibold'
                                         }
                                       >
                                         {signedPct}
@@ -744,36 +744,36 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 </div>
 
                                 <div className="text-left shrink-0">
-                                  <div className="flex items-center justify-end gap-0.5 font-mono font-black text-xs text-white tabular-nums">
+                                  <div className="flex items-center justify-end gap-0.5 font-mono font-black text-xs text-slate-900 dark:text-white tabular-nums">
                                     {isNextBull ? (
-                                      <TrendingUp className="w-3 h-3 text-emerald-400 shrink-0" />
+                                      <TrendingUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                     ) : (
-                                      <TrendingDown className="w-3 h-3 text-rose-400 shrink-0" />
+                                      <TrendingDown className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                                     )}
                                     <span>{tgt.price.toLocaleString()}</span>
                                   </div>
-                                  <div className="text-[9.5px] font-mono text-cyan-300 font-bold tabular-nums">
+                                  <div className="text-[9.5px] font-mono text-cyan-700 dark:text-cyan-300 font-bold tabular-nums">
                                     احتمال {tgt.probabilityScore}٪
                                   </div>
                                 </div>
                               </div>
 
                               <div className="space-y-1">
-                                <div className="h-1 rounded bg-slate-800/90 overflow-hidden">
+                                <div className="h-1 rounded bg-slate-200 dark:bg-slate-800/90 overflow-hidden">
                                   <div
                                     className={`h-full rounded ${
                                       isTopProb
-                                        ? 'bg-emerald-400'
+                                        ? 'bg-emerald-500 dark:bg-emerald-400'
                                         : isTmv
-                                        ? 'bg-amber-400'
-                                        : 'bg-cyan-400'
+                                        ? 'bg-amber-500 dark:bg-amber-400'
+                                        : 'bg-cyan-500 dark:bg-cyan-400'
                                     }`}
                                     style={{
                                       width: `${Math.min(100, Math.max(12, tgt.probabilityScore))}%`
                                     }}
                                   />
                                 </div>
-                                <div className="text-[9.5px] text-slate-400 truncate">
+                                <div className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate">
                                   {tgt.basisFa}
                                 </div>
                               </div>
@@ -782,7 +782,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                         })}
                       </div>
                     ) : (
-                      <p className="text-[11px] text-slate-400 py-2 text-center">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 py-2 text-center">
                         تارگت مستقیمی برای این پیکربندی ثبت نشده است.
                       </p>
                     )}
@@ -791,18 +791,18 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                     {onUpdateVertices && activeVertex && activeVIdx >= 0 && (
                       <div
                         data-testid="target-live-pivot-slider-box"
-                        className="rounded-lg bg-slate-950/90 border border-slate-800/90 p-2 space-y-1.5"
+                        className="rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/90 p-2 space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <span className="text-[10.5px] font-bold text-slate-200 flex items-center gap-1.5">
-                            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                          <span className="text-[10.5px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
                             <span>تنظیم زنده پیوت و بروزرسانی تارگت‌ها</span>
                           </span>
                           {scenario.isLocked && onToggleLock && (
                             <button
                               type="button"
                               onClick={() => onToggleLock(scenario.id)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/45 text-amber-200 text-[10px] font-bold"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/45 text-amber-800 dark:text-amber-200 text-[10px] font-bold"
                             >
                               <Lock className="w-2.5 h-2.5 shrink-0" />
                               <span>باز کردن قفل</span>
@@ -821,7 +821,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 transition-colors ${
                                   selected
                                     ? 'bg-cyan-600 border-cyan-500 text-white'
-                                    : 'bg-[#0b1326] border-slate-800 text-slate-400 hover:text-white'
+                                    : 'bg-white dark:bg-[#0b1326] border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                               >
                                 {v.label}
@@ -831,11 +831,11 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                          <span className="text-slate-300 font-semibold">
-                            نقطه <span className="font-mono text-cyan-300">{activeVertex.label}</span> (کندل #{activeVertex.candleIndex + 1})
+                          <span className="text-slate-700 dark:text-slate-300 font-semibold">
+                            نقطه <span className="font-mono text-cyan-700 dark:text-cyan-300">{activeVertex.label}</span> (کندل #{activeVertex.candleIndex + 1})
                           </span>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-bold text-white tabular-nums">
+                            <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                               {Number.isFinite(activeVertex.price) ? activeVertex.price.toLocaleString() : '—'}
                             </span>
                             <button
@@ -852,7 +852,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 )
                               }
                               title="اسنپ به سقف کندل"
-                              className="p-1 rounded bg-[#0b1326] border border-slate-800 hover:border-emerald-500/45 text-slate-300 hover:text-emerald-300 disabled:opacity-35"
+                              className="p-1 rounded bg-white dark:bg-[#0b1326] border border-slate-300 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500/45 text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 disabled:opacity-35"
                             >
                               <ArrowUp className="w-3 h-3" />
                             </button>
@@ -870,7 +870,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 )
                               }
                               title="اسنپ به کف کندل"
-                              className="p-1 rounded bg-[#0b1326] border border-slate-800 hover:border-rose-500/45 text-slate-300 hover:text-rose-300 disabled:opacity-35"
+                              className="p-1 rounded bg-white dark:bg-[#0b1326] border border-slate-300 dark:border-slate-800 hover:border-rose-400 dark:hover:border-rose-500/45 text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-300 disabled:opacity-35"
                             >
                               <ArrowDown className="w-3 h-3" />
                             </button>
@@ -895,7 +895,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                               );
                               onUpdateVertices(updated, scenario.id);
                             }}
-                            className="w-full h-1.5 rounded-lg bg-slate-800 accent-cyan-400 cursor-pointer disabled:opacity-40"
+                            className="w-full h-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 accent-cyan-600 dark:accent-cyan-400 cursor-pointer disabled:opacity-40"
                           />
                           <div className="flex items-center justify-between text-[9px] font-mono tabular-nums text-slate-500">
                             <span>{roundVal(sliderMin).toLocaleString()}</span>
@@ -911,9 +911,9 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                 {innerTab === 'TMV_TRAILING' && (
                   <div className="space-y-2.5 text-[10.5px]">
                     {report.tmvSummary && (
-                      <div className="rounded-lg bg-slate-950/90 border border-slate-800/80 overflow-hidden">
-                        <div className="px-2.5 py-1.5 border-b border-slate-800/80 flex items-center justify-between gap-2">
-                          <span className="font-bold text-amber-300 flex items-center gap-1">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 overflow-hidden">
+                        <div className="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                          <span className="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1">
                             <Zap className="w-3.5 h-3.5 shrink-0" />
                             <span>سه‌گانه TMV</span>
                           </span>
@@ -921,10 +921,10 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                             <span
                               className={`font-mono text-[10px] font-bold ${
                                 report.overlapReport.type === 'FULL'
-                                  ? 'text-emerald-300'
+                                  ? 'text-emerald-700 dark:text-emerald-300'
                                   : report.overlapReport.type === 'PARTIAL'
-                                  ? 'text-amber-300'
-                                  : 'text-slate-300'
+                                  ? 'text-amber-700 dark:text-amber-300'
+                                  : 'text-slate-600 dark:text-slate-300'
                               }`}
                             >
                               تلاقی PRZ:{' '}
@@ -937,28 +937,28 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-800/80 font-mono tabular-nums text-center">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x sm:divide-x-reverse divide-slate-200 dark:divide-slate-800/80 font-mono tabular-nums text-center">
                           <div className="p-2">
-                            <div className="font-sans text-[9.5px] text-slate-400">اولیه (موج ۱)</div>
-                            <div className="font-bold text-white">
+                            <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">اولیه (موج ۱)</div>
+                            <div className="font-bold text-slate-900 dark:text-white">
                               {report.tmvSummary.prime.toLocaleString()}
                             </div>
                           </div>
                           <div className="p-2">
-                            <div className="font-sans text-[9.5px] text-slate-400">کوتاه (۶۱.۸٪)</div>
-                            <div className="font-bold text-cyan-300">
+                            <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">کوتاه (۶۱.۸٪)</div>
+                            <div className="font-bold text-cyan-700 dark:text-cyan-300">
                               {report.tmvSummary.short0618.toLocaleString()}
                             </div>
                           </div>
                           <div className="p-2">
-                            <div className="font-sans text-[9.5px] text-slate-400">ایده‌آل (۱۰۰٪)</div>
-                            <div className="font-bold text-emerald-300">
+                            <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">ایده‌آل (۱۰۰٪)</div>
+                            <div className="font-bold text-emerald-700 dark:text-emerald-300">
                               {report.tmvSummary.ideal100.toLocaleString()}
                             </div>
                           </div>
                           <div className="p-2">
-                            <div className="font-sans text-[9.5px] text-slate-400">کشیده (۱۶۱.۸٪)</div>
-                            <div className="font-bold text-amber-300">
+                            <div className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400">کشیده (۱۶۱.۸٪)</div>
+                            <div className="font-bold text-amber-700 dark:text-amber-300">
                               {report.tmvSummary.alternate1618.toLocaleString()}
                             </div>
                           </div>
@@ -967,24 +967,24 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                     )}
 
                     {/* Trailing Stop & Extension Diagnostics */}
-                    <div className="rounded-lg bg-slate-950/90 border border-slate-800/80 p-2.5 space-y-2">
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 p-2.5 space-y-2">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="font-bold text-emerald-300 flex items-center gap-1">
+                        <span className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
                           <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                           <span>حد ضرر متحرک: {tmvTrailing.trailingStopLabelFa}</span>
                         </span>
                         {tmvTrailing.trailingLockPct !== null && (
-                          <span className="font-mono text-[10px] text-cyan-300 font-bold tabular-nums">
+                          <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-300 font-bold tabular-nums">
                             قفل سود: {tmvTrailing.trailingLockPct}٪
                           </span>
                         )}
                       </div>
-                      <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                      <p className="text-[10.5px] text-slate-600 dark:text-slate-400 leading-relaxed">
                         {tmvTrailing.trailingStopDescFa}
                       </p>
 
                       {tmvTrailing.partialProfitPlanFa.length > 0 && (
-                        <div className="pt-1.5 border-t border-slate-800/80 space-y-0.5 text-[10px] text-slate-300">
+                        <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 space-y-0.5 text-[10px] text-slate-700 dark:text-slate-300">
                           {tmvTrailing.partialProfitPlanFa.map((plan, pIdx) => (
                             <div key={pIdx}>• {plan}</div>
                           ))}
@@ -992,26 +992,26 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                       )}
 
                       {tmvTrailing.warnings.map((w, idx) => (
-                        <div key={idx} className="text-[10px] text-rose-300 font-semibold">
+                        <div key={idx} className="text-[10px] text-rose-700 dark:text-rose-300 font-semibold">
                           {w}
                         </div>
                       ))}
 
                       {(s18RelExt || s18TmvExact || report.wave3ExtensionEffectFa) && (
-                        <div className="pt-1.5 border-t border-slate-800/80 space-y-1 text-[10px] text-slate-300">
+                        <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/80 space-y-1 text-[10px] text-slate-700 dark:text-slate-300">
                           {report.wave3ExtensionEffectFa && (
-                            <div className="text-amber-200">{report.wave3ExtensionEffectFa}</div>
+                            <div className="text-amber-700 dark:text-amber-200">{report.wave3ExtensionEffectFa}</div>
                           )}
                           {s18RelExt && (
                             <div>
-                              <span className="text-slate-400">کشیدگی نسبی: </span>
+                              <span className="text-slate-500 dark:text-slate-400">کشیدگی نسبی: </span>
                               <span
                                 className={
                                   s18Wave5Ext?.dangerBell
-                                    ? 'text-rose-300 font-semibold'
+                                    ? 'text-rose-700 dark:text-rose-300 font-semibold'
                                     : s18RelExt.extendedWave
-                                    ? 'text-amber-200 font-semibold'
-                                    : 'text-emerald-300'
+                                    ? 'text-amber-700 dark:text-amber-200 font-semibold'
+                                    : 'text-emerald-700 dark:text-emerald-300'
                                 }
                               >
                                 {s18Wave5Ext?.dangerBell
@@ -1021,19 +1021,19 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                             </div>
                           )}
                           {s18WaveExtCheck.isWave1Extended && (
-                            <div className="text-amber-200">
+                            <div className="text-amber-700 dark:text-amber-200">
                               کشیدگی موج ۱ ({s18WaveExtCheck.priorMoveCoveragePct}٪ پوشش · موج ۲=
                               {s18WaveExtCheck.wave2RetracePct}٪)
                             </div>
                           )}
                           {s18Wave3ExtCheck.isWave3Extended && (
-                            <div className="text-emerald-300">
+                            <div className="text-emerald-700 dark:text-emerald-300">
                               کشیدگی موج ۳ ({s18Wave3ExtCheck.wave3PctOf1}٪ موج ۱ · موج ۴=
                               {s18Wave3ExtCheck.wave4RetracePct}٪)
                             </div>
                           )}
                           {s18WaveExtCheck.isWave5Extended && (
-                            <div className="text-rose-300 font-semibold">
+                            <div className="text-rose-700 dark:text-rose-300 font-semibold">
                               کشیدگی موج ۵ ({s18WaveExtCheck.wave5PctOf3}٪ موج ۳
                               {s18WaveExtCheck.wave5DangerBell ? ' · هشدار ریزش!' : ''})
                             </div>
@@ -1042,7 +1042,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                             s18PrimeVal !== null &&
                             s18IdealVal !== null &&
                             s18AltVal !== null && (
-                              <div className="font-mono text-cyan-200/90 tabular-nums">
+                              <div className="font-mono text-cyan-800 dark:text-cyan-200/90 tabular-nums">
                                 ۳نقطه‌ای: {s18PrimeVal.toLocaleString()} · ایده‌آل{' '}
                                 {s18IdealVal.toLocaleString()} · ۱۶۱.۸٪ {s18AltVal.toLocaleString()}{' '}
                                 · ۲۶۱.۸٪ {s18TmvExact.tmvAlternate2618.toLocaleString()}
@@ -1053,7 +1053,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                     </div>
 
                     {(diagonalInfo || zigzagInfo) && (
-                      <div className="p-2 rounded-lg bg-indigo-950/25 border border-indigo-500/30 text-[10px] text-indigo-100 space-y-0.5">
+                      <div className="p-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-500/30 text-[10px] text-indigo-900 dark:text-indigo-100 space-y-0.5">
                         {diagonalInfo && (
                           <div>
                             <strong>هدف پساقطر:</strong> {diagonalInfo.correctionTargetRangeFa} —{' '}
@@ -1063,7 +1063,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                         {zigzagInfo && (
                           <div>
                             <strong>هدف پسازیگزاگ:</strong> {zigzagInfo.postPatternBasisFa} (
-                            <span className="font-mono font-bold text-cyan-300 tabular-nums">
+                            <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">
                               {zigzagInfo.postPatternTargetPrice.toLocaleString()}
                             </span>
                             )
@@ -1086,17 +1086,17 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                   <div className="space-y-2.5 text-[10.5px]">
                     {/* Per-Scenario Chart Overlays */}
                     {onToggleScenarioOverlay && (
-                      <div className="rounded-lg bg-slate-950/90 border border-slate-800/80 p-2 space-y-1.5">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 p-2 space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-[10px]">
-                          <span className="text-slate-300 font-semibold flex items-center gap-1">
-                            <Layers className="w-3 h-3 text-cyan-400 shrink-0" />
+                          <span className="text-slate-700 dark:text-slate-300 font-semibold flex items-center gap-1">
+                            <Layers className="w-3 h-3 text-cyan-600 dark:text-cyan-400 shrink-0" />
                             <span>لایه‌های تحلیلی این سناریو روی چارت</span>
                           </span>
                           {onResetScenarioOverlays && scActiveLayerCount > 0 && (
                             <button
                               type="button"
                               onClick={() => onResetScenarioOverlays(scenario.id)}
-                              className="text-slate-400 hover:text-rose-300 font-semibold"
+                              className="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 font-semibold"
                             >
                               خاموش ({scActiveLayerCount})
                             </button>
@@ -1112,8 +1112,8 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 onClick={() => onToggleScenarioOverlay(layerItem.key, scenario.id)}
                                 className={`min-h-[28px] px-2 rounded-md border text-[10px] font-semibold transition-colors ${
                                   enabled
-                                    ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                    ? 'bg-cyan-50 dark:bg-cyan-500/20 border-cyan-300 dark:border-cyan-500/50 text-cyan-800 dark:text-cyan-200'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                 }`}
                               >
                                 {layerItem.label}
@@ -1126,16 +1126,16 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
 
                     {/* Fibonacci Extension Levels */}
                     {report.extensionLayers && report.extensionLayers.length > 0 && (
-                      <div className="rounded-lg bg-slate-950/90 border border-slate-800/80 overflow-hidden">
-                        <div className="px-2.5 py-1.5 border-b border-slate-800/80 flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-emerald-300">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 overflow-hidden">
+                        <div className="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-emerald-700 dark:text-emerald-300">
                             سطوح اکستنشن فیبوناچی
                           </span>
-                          <span className="font-mono text-slate-400 tabular-nums">
+                          <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
                             {report.extensionLayers.length} سطح
                           </span>
                         </div>
-                        <div className="divide-y divide-slate-800/70">
+                        <div className="divide-y divide-slate-200 dark:divide-slate-800/70">
                           {report.extensionLayers.map(layer => (
                             <div
                               key={layer.id}
@@ -1146,19 +1146,19 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 <span
                                   className={`font-mono font-bold shrink-0 ${
                                     layer.tier === 'PRIMARY'
-                                      ? 'text-emerald-300'
+                                      ? 'text-emerald-700 dark:text-emerald-300'
                                       : layer.tier === 'TMV'
-                                      ? 'text-amber-300'
+                                      ? 'text-amber-700 dark:text-amber-300'
                                       : layer.tier === 'EXTREME'
-                                      ? 'text-purple-300'
-                                      : 'text-sky-300'
+                                      ? 'text-purple-700 dark:text-purple-300'
+                                      : 'text-sky-700 dark:text-sky-300'
                                   }`}
                                 >
                                   {layer.ratioLabel}
                                 </span>
-                                <span className="text-slate-300 truncate">{layer.titleFa}</span>
+                                <span className="text-slate-700 dark:text-slate-300 truncate">{layer.titleFa}</span>
                               </div>
-                              <span className="font-mono font-bold text-white tabular-nums shrink-0">
+                              <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums shrink-0">
                                 {layer.price.toLocaleString()}
                               </span>
                             </div>
@@ -1169,22 +1169,22 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
 
                     {/* Session 7 Retracement S/R Matrix */}
                     {(report.retracementTable?.length || report.forbidWave5RetracementFa) && (
-                      <div className="rounded-lg bg-slate-950/90 border border-slate-800/80 p-2.5 space-y-1.5">
+                      <div className="rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 p-2.5 space-y-1.5">
                         <div className="flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-cyan-300">سطوح رتریسمنت S/R</span>
-                          <span className="text-slate-400 font-mono">۲۳.۶٪ تا ۷۸.۶٪</span>
+                          <span className="font-bold text-cyan-700 dark:text-cyan-300">سطوح رتریسمنت S/R</span>
+                          <span className="text-slate-500 dark:text-slate-400 font-mono">۲۳.۶٪ تا ۷۸.۶٪</span>
                         </div>
                         {report.retracementTable && (
-                          <div className="divide-y divide-slate-800/70 font-mono tabular-nums text-[10px]">
+                          <div className="divide-y divide-slate-200 dark:divide-slate-800/70 font-mono tabular-nums text-[10px]">
                             {report.retracementTable.map(lvl => (
                               <div
                                 key={lvl.ratioLabel}
                                 className="py-1 flex items-center justify-between gap-2"
                                 title={lvl.descriptionFa}
                               >
-                                <span className="text-slate-300">
+                                <span className="text-slate-700 dark:text-slate-300">
                                   {lvl.ratioLabel} ·{' '}
-                                  <span className="font-sans text-slate-400">
+                                  <span className="font-sans text-slate-500 dark:text-slate-400">
                                     {lvl.srImportanceFa}
                                   </span>
                                   {lvl.acceleration ? ' · شتاب' : ''}
@@ -1192,10 +1192,10 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 <span
                                   className={`font-bold ${
                                     lvl.srImportance === 'very_strong'
-                                      ? 'text-emerald-300'
+                                      ? 'text-emerald-700 dark:text-emerald-300'
                                       : lvl.srImportance === 'strong'
-                                      ? 'text-cyan-300'
-                                      : 'text-slate-200'
+                                      ? 'text-cyan-700 dark:text-cyan-300'
+                                      : 'text-slate-800 dark:text-slate-200'
                                   }`}
                                 >
                                   {lvl.price.toLocaleString()}
@@ -1205,7 +1205,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                           </div>
                         )}
                         {report.forbidWave5RetracementFa && (
-                          <div className="text-[10px] text-amber-200/90 leading-relaxed pt-1 border-t border-slate-800/70">
+                          <div className="text-[10px] text-amber-800 dark:text-amber-200/90 leading-relaxed pt-1 border-t border-slate-200 dark:border-slate-800/70">
                             {report.forbidWave5RetracementFa}
                           </div>
                         )}

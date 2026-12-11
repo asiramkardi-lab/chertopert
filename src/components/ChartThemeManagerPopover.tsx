@@ -31,15 +31,15 @@ interface ColorControlRowProps {
 }
 
 const ColorControlRow: React.FC<ColorControlRowProps> = ({ label, value, onChange }) => (
-  <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-colors cursor-pointer">
-    <span className="text-[11px] text-slate-200 truncate">{label}</span>
+  <label className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700 transition-colors cursor-pointer">
+    <span className="text-[11px] text-slate-800 dark:text-slate-200 truncate">{label}</span>
     <span className="flex items-center gap-1.5 shrink-0">
-      <span className="text-[10px] font-mono text-slate-400 uppercase tabular-nums">{value}</span>
+      <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 uppercase tabular-nums">{value}</span>
       <input
         type="color"
         value={value}
         onChange={e => onChange(e.target.value)}
-        className="w-6 h-5 rounded border border-slate-700 bg-transparent cursor-pointer p-0"
+        className="w-6 h-5 rounded border border-slate-300 dark:border-slate-700 bg-transparent cursor-pointer p-0"
       />
     </span>
   </label>
@@ -88,18 +88,18 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
     <>
       <div
         onClick={onClose}
-        className="sm:hidden fixed inset-0 z-[55] bg-slate-950/70 backdrop-blur-[2px]"
+        className="sm:hidden fixed inset-0 z-[55] bg-slate-900/50 dark:bg-slate-950/70 backdrop-blur-[2px]"
       />
       <div
         data-testid="chart-theme-manager-popover"
         onClick={e => e.stopPropagation()}
-        className="fixed inset-x-0 bottom-0 max-h-[82dvh] rounded-t-3xl pb-safe fei-sheet-up z-[60] sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-1.5 sm:w-[340px] sm:max-w-[calc(100vw-1rem)] sm:max-h-[min(460px,68vh)] sm:rounded-xl sm:z-50 flex flex-col bg-[#0b1326] border border-slate-700/90 shadow-2xl overflow-hidden"
+        className="fixed inset-x-0 bottom-0 max-h-[82dvh] rounded-t-3xl pb-safe fei-sheet-up z-[60] sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-1.5 sm:w-[340px] sm:max-w-[calc(100vw-1rem)] sm:max-h-[min(460px,68vh)] sm:rounded-xl sm:z-50 flex flex-col bg-white dark:bg-[#0b1326] border border-slate-200 dark:border-slate-700/90 shadow-2xl overflow-hidden"
       >
-        <div className="sm:hidden w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
+        <div className="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
         {/* Header */}
-        <div className="px-3 py-2.5 sm:py-2 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-100">
-            <Palette className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+        <div className="px-3 py-2.5 sm:py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-slate-100">
+            <Palette className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <span>مدیریت تم گرافیکی چارت</span>
           </div>
           <div className="flex items-center gap-1">
@@ -107,7 +107,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
               type="button"
               onClick={handleResetDefault}
               title="بازگشت به تم پیش‌فرض"
-              className="min-h-[34px] sm:min-h-0 flex items-center gap-1 px-2 sm:px-1.5 py-1 sm:py-0.5 rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10.5px] sm:text-[10px] text-slate-300 hover:text-white transition-colors whitespace-nowrap"
+              className="min-h-[34px] sm:min-h-0 flex items-center gap-1 px-2 sm:px-1.5 py-1 sm:py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-[10.5px] sm:text-[10px] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3 h-3" />
               <span>پیش‌فرض</span>
@@ -115,7 +115,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[34px] min-w-[34px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 text-slate-400 hover:text-white rounded-md transition-colors"
+              className="min-h-[34px] min-w-[34px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-md transition-colors"
               title="بستن"
             >
               <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
@@ -124,8 +124,8 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
         </div>
 
       {/* Presets Strip */}
-      <div className="px-3 py-2 border-b border-slate-800/80 space-y-1.5 shrink-0">
-        <span className="text-[10px] text-slate-400 block">پریست‌های آماده کاهش شلوغی بصری</span>
+      <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800/80 space-y-1.5 shrink-0">
+        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">پریست‌های آماده کاهش شلوغی بصری</span>
         <div className="grid grid-cols-2 gap-1.5">
           {CHART_THEME_PRESETS.map(preset => {
             const isSelected = theme.presetId === preset.id;
@@ -138,22 +138,22 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
                 title={preset.descriptionFa}
                 className={`flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border text-[10.5px] transition-colors text-right ${
                   isSelected
-                    ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200 font-semibold'
-                    : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
+                    ? 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-500/60 dark:border-cyan-500/50 text-cyan-800 dark:text-cyan-200 font-semibold'
+                    : 'bg-slate-50 dark:bg-slate-950/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 <span className="truncate">{preset.nameFa}</span>
                 <span className="flex items-center gap-0.5 shrink-0">
                   <span
-                    className="w-2 h-2 rounded-sm border border-slate-700"
+                    className="w-2 h-2 rounded-sm border border-slate-300 dark:border-slate-700"
                     style={{ backgroundColor: preset.theme.priceAction.bullCandleColor }}
                   />
                   <span
-                    className="w-2 h-2 rounded-sm border border-slate-700"
+                    className="w-2 h-2 rounded-sm border border-slate-300 dark:border-slate-700"
                     style={{ backgroundColor: preset.theme.elliottWaves.motiveColor }}
                   />
                   <span
-                    className="w-2 h-2 rounded-sm border border-slate-700"
+                    className="w-2 h-2 rounded-sm border border-slate-300 dark:border-slate-700"
                     style={{ backgroundColor: preset.theme.analyticalLayers.przColor }}
                   />
                 </span>
@@ -165,7 +165,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
 
       {/* 3 Segmented Section Tabs */}
       <div className="px-3 pt-2 shrink-0">
-        <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10.5px]">
+        <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px]">
           <button
             type="button"
             data-testid="theme-tab-price-action"
@@ -173,7 +173,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
             className={`py-1 px-1.5 rounded-md transition-colors whitespace-nowrap ${
               activeTab === 'PRICE_ACTION'
                 ? 'bg-indigo-600 text-white font-semibold'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             پرایس‌اکشن
@@ -185,7 +185,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
             className={`py-1 px-1.5 rounded-md transition-colors whitespace-nowrap ${
               activeTab === 'ELLIOTT_WAVES'
                 ? 'bg-indigo-600 text-white font-semibold'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             امواج الیوت
@@ -197,7 +197,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
             className={`py-1 px-1.5 rounded-md transition-colors whitespace-nowrap ${
               activeTab === 'ANALYTICAL_LAYERS'
                 ? 'bg-indigo-600 text-white font-semibold'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
             }`}
           >
             لایه‌های تحلیلی
@@ -229,17 +229,17 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
               value={theme.priceAction.lineColor}
               onChange={v => updatePriceAction({ lineColor: v })}
             />
-            <div className="px-2 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-1.5">
+            <div className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-200">رنگ شدوها (Wicks)</span>
-                <div className="flex items-center bg-slate-900 border border-slate-800 rounded-md p-0.5 text-[10px]">
+                <span className="text-[11px] text-slate-800 dark:text-slate-200">رنگ شدوها (Wicks)</span>
+                <div className="flex items-center bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-md p-0.5 text-[10px]">
                   <button
                     type="button"
                     onClick={() => updatePriceAction({ wickMode: 'MATCH_CANDLE' })}
                     className={`px-1.5 py-0.5 rounded transition-colors ${
                       theme.priceAction.wickMode === 'MATCH_CANDLE'
                         ? 'bg-cyan-600 text-white font-semibold'
-                        : 'text-slate-400'
+                        : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     هم‌رنگ کندل
@@ -250,7 +250,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
                     className={`px-1.5 py-0.5 rounded transition-colors ${
                       theme.priceAction.wickMode === 'NEUTRAL'
                         ? 'bg-cyan-600 text-white font-semibold'
-                        : 'text-slate-400'
+                        : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     خنثی
@@ -265,10 +265,10 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
                 />
               )}
             </div>
-            <div className="px-2 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-1">
+            <div className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1">
               <div className="flex items-center justify-between text-[10.5px]">
-                <span className="text-slate-300">شفافیت کندل‌ها (کم‌نویز کردن قیمت)</span>
-                <span className="font-mono text-cyan-300 tabular-nums">
+                <span className="text-slate-700 dark:text-slate-300">شفافیت کندل‌ها (کم‌نویز کردن قیمت)</span>
+                <span className="font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
                   {Math.round(theme.priceAction.candleOpacity * 100)}%
                 </span>
               </div>
@@ -282,10 +282,10 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
                 className="w-full accent-cyan-500 cursor-pointer"
               />
             </div>
-            <div className="px-2 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-1">
+            <div className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1">
               <div className="flex items-center justify-between text-[10.5px]">
-                <span className="text-slate-300">وضوح خطوط شبکه (Grid)</span>
-                <span className="font-mono text-cyan-300 tabular-nums">
+                <span className="text-slate-700 dark:text-slate-300">وضوح خطوط شبکه (Grid)</span>
+                <span className="font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
                   {Math.round(theme.priceAction.gridOpacity * 100)}%
                 </span>
               </div>
@@ -309,16 +309,16 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
 
         {activeTab === 'ELLIOTT_WAVES' && (
           <div className="space-y-1.5">
-            <div className="px-2 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-200">منبع رنگ امواج اصلی</span>
-              <div className="flex items-center bg-slate-900 border border-slate-800 rounded-md p-0.5 text-[10px]">
+            <div className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-800 dark:text-slate-200">منبع رنگ امواج اصلی</span>
+              <div className="flex items-center bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-md p-0.5 text-[10px]">
                 <button
                   type="button"
                   onClick={() => updateElliottWaves({ colorMode: 'SCENARIO' })}
                   className={`px-1.5 py-0.5 rounded transition-colors ${
                     theme.elliottWaves.colorMode === 'SCENARIO'
                       ? 'bg-indigo-600 text-white font-semibold'
-                      : 'text-slate-400'
+                      : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   رنگ سناریو
@@ -329,7 +329,7 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
                   className={`px-1.5 py-0.5 rounded transition-colors ${
                     theme.elliottWaves.colorMode === 'CUSTOM'
                       ? 'bg-indigo-600 text-white font-semibold'
-                      : 'text-slate-400'
+                      : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
                   رنگ یکدست تم
@@ -363,10 +363,10 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
               value={theme.elliottWaves.vertexTextColor}
               onChange={v => updateElliottWaves({ vertexTextColor: v })}
             />
-            <div className="px-2 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-1">
+            <div className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1">
               <div className="flex items-center justify-between text-[10.5px]">
-                <span className="text-slate-300">ضخامت خطوط موج</span>
-                <span className="font-mono text-cyan-300 tabular-nums">
+                <span className="text-slate-700 dark:text-slate-300">ضخامت خطوط موج</span>
+                <span className="font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
                   {theme.elliottWaves.strokeWidthOffset >= 0 ? `+${theme.elliottWaves.strokeWidthOffset}` : theme.elliottWaves.strokeWidthOffset}
                 </span>
               </div>
@@ -425,10 +425,10 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
               value={theme.analyticalLayers.expectedPathBearColor}
               onChange={v => updateAnalyticalLayers({ expectedPathBearColor: v })}
             />
-            <div className="px-2 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-1">
+            <div className="px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1">
               <div className="flex items-center justify-between text-[10.5px]">
-                <span className="text-slate-300">شفافیت کل لایه‌های تحلیلی</span>
-                <span className="font-mono text-cyan-300 tabular-nums">
+                <span className="text-slate-700 dark:text-slate-300">شفافیت کل لایه‌های تحلیلی</span>
+                <span className="font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
                   {Math.round(theme.analyticalLayers.layerOpacity * 100)}%
                 </span>
               </div>

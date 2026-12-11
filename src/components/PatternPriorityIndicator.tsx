@@ -84,18 +84,18 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
         }`}
         className={`flex items-center flex-wrap gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors max-w-full ${
           isComplexWarning
-            ? 'bg-amber-300/15 border-amber-300/50 text-amber-100 shadow-sm shadow-amber-500/10'
+            ? 'bg-amber-50 dark:bg-amber-300/15 border-amber-300 dark:border-amber-300/50 text-amber-900 dark:text-amber-100 shadow-sm shadow-amber-500/10'
             : isHigherAvailable
-            ? 'bg-amber-500/10 border-amber-400/40 text-amber-200'
-            : 'bg-emerald-950/40 border-emerald-500/35 text-emerald-200'
+            ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-300 dark:border-amber-400/40 text-amber-800 dark:text-amber-200'
+            : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200'
         }`}
       >
         {priorityStatus.isRightPosition ? (
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
         ) : (
           <AlertTriangle
             className={`w-3.5 h-3.5 shrink-0 ${
-              isComplexWarning ? 'text-amber-300' : 'text-amber-400'
+              isComplexWarning ? 'text-amber-600 dark:text-amber-300' : 'text-amber-600 dark:text-amber-400'
             }`}
           />
         )}
@@ -121,7 +121,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
               type="button"
               data-testid="chart-priority-apply-simpler-btn"
               onClick={() => onApplyPattern(priorityStatus.recommendedPattern)}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/20 hover:bg-amber-200/35 border border-amber-300/45 text-amber-50 text-[10px] font-bold transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-200/20 hover:bg-amber-200 dark:hover:bg-amber-200/35 border border-amber-300 dark:border-amber-300/45 text-amber-900 dark:text-amber-50 text-[10px] font-bold transition-colors whitespace-nowrap shrink-0"
               title={`تغییر الگو به ${priorityStatus.recommendedLabelFa}`}
             >
               <Sparkles className="w-2.5 h-2.5 shrink-0" />
@@ -133,7 +133,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
           type="button"
           onClick={() => setShowLadderPopover(prev => !prev)}
           aria-label="نمایش سلسله‌مراتب اولویت الگوها"
-          className="p-0.5 rounded hover:bg-slate-800/70 text-current/80 hover:text-white transition-colors shrink-0"
+          className="p-0.5 rounded hover:bg-slate-200/70 dark:hover:bg-slate-800/70 text-current/80 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
         >
           <Info className="w-3 h-3 shrink-0" />
         </button>
@@ -143,11 +143,11 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
         <div
           data-testid="chart-priority-ladder-popover"
           onClick={e => e.stopPropagation()}
-          className="absolute right-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto rounded-xl bg-[#0b1326] border border-slate-700 p-3 shadow-2xl space-y-2 text-[11px]"
+          className="absolute right-0 top-full mt-1.5 z-50 w-[min(18rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] max-h-[65vh] overflow-y-auto rounded-xl bg-white dark:bg-[#0b1326] border border-slate-200 dark:border-slate-700 p-3 shadow-2xl space-y-2 text-[11px]"
         >
-          <div className="flex items-center justify-between gap-2 text-xs font-bold text-white border-b border-slate-800 pb-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 pb-1.5">
             <span>سلسله‌مراتب اولویت شمارش (۱ تا ۷)</span>
-            <span className="font-mono text-[10px] text-cyan-300">
+            <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-300">
               انتخاب فعلی: {priorityStatus.currentRank}/۷
             </span>
           </div>
@@ -162,25 +162,25 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
                   <span
                     className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${
                       isRecommended
-                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-300 dark:border-emerald-400/60 text-emerald-800 dark:text-emerald-200'
                         : isCurrent
                         ? isComplexWarning
-                          ? 'bg-amber-300/20 border-amber-300/60 text-amber-100'
-                          : 'bg-indigo-500/25 border-indigo-400/60 text-indigo-100'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                          ? 'bg-amber-50 dark:bg-amber-300/20 border-amber-300 dark:border-amber-300/60 text-amber-900 dark:text-amber-100'
+                          : 'bg-indigo-50 dark:bg-indigo-500/25 border-indigo-300 dark:border-indigo-400/60 text-indigo-800 dark:text-indigo-100'
+                        : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     {tier.rank}. {tier.labelFa}
                   </span>
                   {idx < PRIORITY_LADDER.length - 1 && (
-                    <span className="text-slate-600 text-[10px]">&gt;</span>
+                    <span className="text-slate-400 dark:text-slate-600 text-[10px]">&gt;</span>
                   )}
                 </React.Fragment>
               );
             })}
           </div>
 
-          <p className="text-[10.5px] text-slate-300 leading-relaxed">
+          <p className="text-[10.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
             {priorityStatus.warningMessageFa ||
               'جایگاه فعلی سناریو مطابق با ترتیب ساده‌شماری بهاری است و الگوی ساده‌تر معتبرتری آن را نقض نمی‌کند.'}
           </p>

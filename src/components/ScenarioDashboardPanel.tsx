@@ -234,23 +234,23 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
       {/* Compact Header & Segmented Filter */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 min-w-0">
-          <LayoutDashboard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <h3 className="text-xs font-bold text-white truncate">داشبورد سریع سناریوها</h3>
+          <LayoutDashboard className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+          <h3 className="text-xs font-bold text-slate-900 dark:text-white truncate">داشبورد سریع سناریوها</h3>
         </div>
-        <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 font-mono tabular-nums">
+        <div className="flex items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
           <span>{confirmedCount} تأییدشده</span>
           <span aria-hidden="true">·</span>
           <span>{pinnedCount} پین‌شده</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1 bg-slate-950 border border-slate-800 rounded-lg p-1 text-[10.5px]">
+      <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-1 text-[10.5px]">
         <button
           type="button"
           data-testid="dashboard-filter-all"
           onClick={() => setFilter('ALL')}
           className={`py-1 px-1.5 rounded-md font-semibold whitespace-nowrap transition-colors tabular-nums ${
-            filter === 'ALL' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            filter === 'ALL' ? 'bg-indigo-600 text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           همه ({rows.length})
@@ -260,7 +260,7 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
           data-testid="dashboard-filter-pinned"
           onClick={() => setFilter('PINNED')}
           className={`py-1 px-1.5 rounded-md font-semibold whitespace-nowrap transition-colors tabular-nums ${
-            filter === 'PINNED' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            filter === 'PINNED' ? 'bg-amber-600 text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           پین‌شده ({pinnedCount})
@@ -270,7 +270,7 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
           data-testid="dashboard-filter-confirmed"
           onClick={() => setFilter('CONFIRMED')}
           className={`py-1 px-1.5 rounded-md font-semibold whitespace-nowrap transition-colors tabular-nums ${
-            filter === 'CONFIRMED' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-200'
+            filter === 'CONFIRMED' ? 'bg-emerald-600 text-white' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
           }`}
         >
           تأییدشده ({confirmedCount})
@@ -279,8 +279,8 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
 
       {/* Empty State */}
       {visibleRows.length === 0 && (
-        <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 text-center space-y-1.5">
-          <div className="text-xs font-semibold text-slate-300">
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-center space-y-1.5">
+          <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             {filter === 'PINNED'
               ? 'هنوز سناریویی پین نشده است'
               : filter === 'CONFIRMED'
@@ -288,7 +288,7 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
               : 'سناریویی برای نمایش وجود ندارد'}
           </div>
           {filter === 'PINNED' && (
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               روی آیکون پین در کنار هر سناریو کلیک کنید تا همیشه در بالای لیست بماند.
             </p>
           )}
@@ -327,10 +327,10 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
 
           const statusCls =
             row.confirmationStatus === 'CONFIRMED'
-              ? 'text-emerald-300'
+              ? 'text-emerald-700 dark:text-emerald-300'
               : row.confirmationStatus === 'CONDITIONAL'
-              ? 'text-amber-300'
-              : 'text-rose-300';
+              ? 'text-amber-700 dark:text-amber-300'
+              : 'text-rose-700 dark:text-rose-300';
 
           const shortName = sc.name.split('(')[0].trim();
           const patternShort = (PATTERN_LABELS_FA[sc.patternType] || sc.patternType).split('(')[0].trim();
@@ -339,9 +339,9 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
             <React.Fragment key={sc.id}>
               {isFirstUnpinnedAfterPinned && (
                 <div className="flex items-center gap-2 pt-0.5 text-[10px] text-slate-500">
-                  <span className="h-px flex-1 bg-slate-800/80" />
+                  <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800/80" />
                   <span>سایر سناریوها</span>
-                  <span className="h-px flex-1 bg-slate-800/80" />
+                  <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800/80" />
                 </div>
               )}
 
@@ -353,10 +353,10 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                 style={{ '--fei-enter-delay': `${Math.min(idx, 10) * 32}ms` } as React.CSSProperties}
                 className={`fei-scenario-enter p-2.5 rounded-xl border cursor-pointer transition-colors space-y-2 ${
                   isActive
-                    ? 'bg-[#0f1a33] border-cyan-500/55'
+                    ? 'bg-cyan-50/70 dark:bg-[#0f1a33] border-cyan-500 dark:border-cyan-500/55'
                     : sc.isPinned
-                    ? 'bg-[#0c1427] border-amber-500/35 hover:border-amber-400/60'
-                    : 'bg-slate-950/70 border-slate-800/90 hover:border-slate-700'
+                    ? 'bg-amber-50/50 dark:bg-[#0c1427] border-amber-300 dark:border-amber-500/35 hover:border-amber-400'
+                    : 'bg-white dark:bg-slate-950/70 border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 {/* Row Header: Scenario Identity + Status + 1-Click Actions */}
@@ -367,15 +367,15 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                         className="w-2.5 h-2.5 rounded-sm shrink-0"
                         style={{ backgroundColor: sc.color || '#38bdf8' }}
                       />
-                      <span className="text-xs font-bold text-white truncate">{shortName}</span>
+                      <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{shortName}</span>
                       {sc.direction === 'BULLISH' ? (
-                        <TrendingUp className="w-3 h-3 text-emerald-400 shrink-0" />
+                        <TrendingUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       ) : (
-                        <TrendingDown className="w-3 h-3 text-rose-400 shrink-0" />
+                        <TrendingDown className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 flex-wrap">
+                    <div className="flex items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 flex-wrap">
                       <span
                         data-testid={`dashboard-validity-badge-${sc.id}`}
                         className={`fei-validity-badge text-[10px] ${
@@ -390,10 +390,10 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                         <span>{statusText}</span>
                         <span>{row.confirmationScore}%</span>
                       </span>
-                      <span aria-hidden="true" className="text-slate-600">·</span>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
                       <span className="truncate max-w-[125px]">{patternShort}</span>
-                      <span aria-hidden="true" className="text-slate-600">·</span>
-                      <span className="font-mono tabular-nums text-slate-300">
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                         قوانین {row.hardPassedCount}/{row.hardTotalCount}
                       </span>
                     </div>
@@ -409,8 +409,8 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                         title={sc.isPinned ? 'برداشتن پین از بالا' : 'پین کردن در بالای لیست'}
                         className={`p-1.5 rounded-lg border transition-colors ${
                           sc.isPinned
-                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300'
+                            ? 'bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-500/20 dark:border-amber-500/50 dark:text-amber-300'
+                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300'
                         }`}
                       >
                         <Pin className="w-3.5 h-3.5" />
@@ -431,8 +431,8 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                           title="لایه‌های تحلیلی این سناریو"
                           className={`px-1.5 py-1.5 rounded-lg border inline-flex items-center gap-1 text-[10px] font-semibold transition-colors ${
                             isLayersOpen || activeLayerCount > 0
-                              ? 'bg-indigo-500/20 border-indigo-500/50 text-cyan-200'
-                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                              ? 'bg-indigo-50 border-indigo-300 text-indigo-800 dark:bg-indigo-500/20 dark:border-indigo-500/50 dark:text-cyan-200'
+                              : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                           }`}
                         >
                           <Layers className="w-3.5 h-3.5 shrink-0" />
@@ -450,8 +450,8 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                         title={isOverlay ? 'مخفی کردن مقایسه روی چارت' : 'نمایش هم‌زمان روی چارت'}
                         className={`p-1.5 rounded-lg border transition-colors ${
                           isOverlay
-                            ? 'bg-cyan-500/20 border-cyan-500/45 text-cyan-300'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            ? 'bg-cyan-50 border-cyan-300 text-cyan-700 dark:bg-cyan-500/20 dark:border-cyan-500/45 dark:text-cyan-300'
+                            : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         {isOverlay ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -463,7 +463,7 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                       data-testid={`dashboard-report-${sc.id}`}
                       onClick={() => onOpenConfirmationReport(sc.id)}
                       title="مشاهده گزارش کامل تأییدیه"
-                      className="p-1.5 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/30 border border-indigo-500/40 text-cyan-300 transition-colors"
+                      className="p-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-600/15 dark:hover:bg-indigo-600/30 border border-indigo-300 dark:border-indigo-500/40 text-indigo-700 dark:text-cyan-300 transition-colors"
                     >
                       <ClipboardCheck className="w-3.5 h-3.5" />
                     </button>
@@ -477,15 +477,15 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                     <div
                       data-testid={`dashboard-layers-drawer-${sc.id}`}
                       onClick={e => e.stopPropagation()}
-                      className="p-2 rounded-lg bg-slate-950/90 border border-slate-800 space-y-1.5"
+                      className="p-2 rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2 text-[10px]">
-                        <span className="text-slate-300 font-semibold">لایه‌های تحلیلی این سناریو</span>
+                        <span className="text-slate-700 dark:text-slate-300 font-semibold">لایه‌های تحلیلی این سناریو</span>
                         {onResetScenarioOverlays && activeCount > 0 && (
                           <button
                             type="button"
                             onClick={() => onResetScenarioOverlays(sc.id)}
-                            className="text-slate-400 hover:text-rose-300 font-semibold"
+                            className="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 font-semibold"
                           >
                             خاموش ({activeCount})
                           </button>
@@ -501,8 +501,8 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                               onClick={() => onToggleScenarioOverlay(item.key, sc.id)}
                               className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
                                 enabled
-                                  ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
-                                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                                  ? 'bg-cyan-100 border-cyan-300 text-cyan-800 dark:bg-cyan-500/20 dark:border-cyan-500/50 dark:text-cyan-200'
+                                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
                               {item.label}
@@ -515,19 +515,19 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
                 })()}
 
                 {/* Single-Level Tabular Grid: Entry / Stop-Invalidation / Exit Targets */}
-                <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-slate-800/80 text-[10.5px]">
+                <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-slate-200 dark:border-slate-800/80 text-[10.5px]">
                   <div>
                     <div className="text-[9.5px] text-slate-500">نقطه ورود</div>
-                    <div className="font-mono font-bold text-cyan-200 tabular-nums truncate">
+                    <div className="font-mono font-bold text-cyan-700 dark:text-cyan-200 tabular-nums truncate">
                       {row.entryPriceText}
                     </div>
                     <div
                       className={`text-[9.5px] truncate ${
                         row.entryActionTone === 'ENTER'
-                          ? 'text-emerald-400'
+                          ? 'text-emerald-700 dark:text-emerald-400'
                           : row.entryActionTone === 'BLOCKED'
-                          ? 'text-rose-400'
-                          : 'text-amber-300'
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : 'text-amber-700 dark:text-amber-300'
                       }`}
                     >
                       {row.entryActionLabelFa}
@@ -536,20 +536,20 @@ export const ScenarioDashboardPanel: React.FC<ScenarioDashboardPanelProps> = ({
 
                   <div>
                     <div className="text-[9.5px] text-slate-500">خروج / ابطال (SL)</div>
-                    <div className="font-mono font-bold text-rose-300 tabular-nums truncate">
+                    <div className="font-mono font-bold text-rose-700 dark:text-rose-300 tabular-nums truncate">
                       {formatPriceCompact(row.stopLossPrice)}
                     </div>
-                    <div className="text-[9.5px] font-mono tabular-nums text-slate-400">
+                    <div className="text-[9.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       {row.stopDistancePct !== null ? `${row.stopDistancePct}%` : '—'}
                     </div>
                   </div>
 
                   <div>
                     <div className="text-[9.5px] text-slate-500">تارگت خروج (TP)</div>
-                    <div className="font-mono font-bold text-emerald-300 tabular-nums truncate">
+                    <div className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums truncate">
                       {formatPriceCompact(row.target1Price)}
                     </div>
-                    <div className="text-[9.5px] font-mono tabular-nums text-slate-400 truncate">
+                    <div className="text-[9.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate">
                       {row.target1DistancePct !== null
                         ? `${row.target1DistancePct >= 0 ? '+' : ''}${row.target1DistancePct}%`
                         : '—'}

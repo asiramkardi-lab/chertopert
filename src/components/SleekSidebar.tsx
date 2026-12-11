@@ -19,24 +19,18 @@ import {
   TreeHoverHighlight,
   DEFAULT_SCENARIO_OVERLAY_FLAGS
 } from '../types/elliott';
-import { RulesEngine, ValidationSummary, inferWaveRole, isExcludedFlat, isInvalidTriangle } from '../engine/rulesEngine';
+import { RulesEngine, ValidationSummary, isExcludedFlat, isInvalidTriangle } from '../engine/rulesEngine';
 import { ChartInteractionMode } from './ChartStudio';
-import { ExplainabilityPanel } from './ExplainabilityPanel';
-import { PatternValidator } from './PatternValidator';
-import { RealtimeScenarioAuditDeck, AuditBranchDescriptor } from './RealtimeScenarioAuditDeck';
+import { useOptionalAuditWorkspace } from './AuditWorkspaceContext';
 import { FractalTree } from './FractalTree';
 import { ScenarioManager } from './ScenarioManager';
 import { TfBoundaryReport } from './TfBoundaryReport';
 import { SddAndCodeViewer } from './SddAndCodeViewer';
 import { AnglePenetrationWidget } from './AnglePenetrationWidget';
 import { ConfluenceZonesWidget } from './ConfluenceZonesWidget';
-import { SmartRuleAlertWidget } from './SmartRuleAlertWidget';
 import { TargetProjectionPanel } from './TargetProjectionPanel';
 import { EntryStrategyPanel } from './EntryStrategyPanel';
 import { BahariSession1819Panel } from './BahariSession1819Panel';
-import { TopDownPipelineAudit } from './TopDownPipelineAudit';
-import { RulesEngineComplianceCard } from './RulesEngineComplianceCard';
-import { AnalysisConfidenceWidget } from './AnalysisConfidenceWidget';
 import { FlatPatternInspector } from './FlatSidebarVisualizer';
 import { TrianglePatternInspector } from './TrianglePatternInspector';
 import { ComplexPatternInspector } from './ComplexPatternInspector';
@@ -45,7 +39,6 @@ import { ScenarioDashboardPanel } from './ScenarioDashboardPanel';
 import { InlineConfirmationReportPanel } from './InlineConfirmationReportPanel';
 import { CollapsibleSection } from './CollapsibleSection';
 import { 
-  Cpu, 
   GitBranch, 
   GitMerge,
   FolderGit2, 
@@ -56,7 +49,6 @@ import {
   Layers,
   Triangle,
   Crosshair,
-  ArrowUpLeft,
   CheckCircle2,
   AlertTriangle,
   Trash2,
@@ -66,8 +58,7 @@ import {
   X,
   LayoutDashboard,
   PanelLeftClose,
-  PanelLeftOpen,
-  RefreshCw
+  PanelLeftOpen
 } from 'lucide-react';
 
 const FLAT_MARKET_PHASE_TOOLTIP =
@@ -78,7 +69,6 @@ export type SidebarTab =
   | 'SCENARIOS'
   | 'FRACTAL_TREE'
   | 'CONFIRMATION_REPORT'
-  | 'COPILOT'
   | 'PATTERN_INSPECTOR'
   | 'FLAT_ANALYSIS'
   | 'TRIANGLE_ANALYSIS'
@@ -235,10 +225,10 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
     },
     [onChangeTab]
   );
+  const appAuditCtx = useOptionalAuditWorkspace();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [inspectorKind, setInspectorKind] = useState<'FLAT' | 'TRIANGLE' | 'COMPLEX'>('FLAT');
   const [targetsSubView, setTargetsSubView] = useState<'PRZ' | 'SESSION_18_19' | 'RADAR' | 'CONFLUENCE'>('PRZ');
-  const [copilotSubView, setCopilotSubView] = useState<'AUDIT_CARDS' | 'PIPELINE' | 'STRICT_VALIDATOR'>('STRICT_VALIDATOR');
   const [reportScenarioId, setReportScenarioId] = useState<string | null>(null);
   const reportScenario = useMemo(() => {
     if (!reportScenarioId) return null;
@@ -435,7 +425,6 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
       icon: ClipboardCheck,
       badge: `${quickConfirmationReport.confirmationScore}%`
     },
-    { id: 'COPILOT' as SidebarTab, label: 'ممیزی', icon: Cpu, badge: `${activeScenario.validityScore}%` },
     {
       id: 'PATTERN_INSPECTOR' as SidebarTab,
       label: 'بازرس الگو',
@@ -506,14 +495,8 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
           : 'w-full md:w-[340px] lg:w-[395px] xl:w-[445px] 2xl:w-[480px] h-full flex flex-col bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800/90 rounded-2xl overflow-hidden shadow-xl dark:shadow-2xl shrink-0'
       }
     >
-      {/* Ultra-Slim Sticky Top Chrome: Active Scenario + Chart Focus + Single-Row Tabs */}
-      <div
-        className={
-          embeddedInDockPanel
-            ? 'bg-[var(--dock-panel-chrome,rgba(241,245,249,0.92))] border-b border-[color:var(--dock-panel-border,rgba(203,213,225,0.9))] shrink-0'
-            : 'bg-slate-50 dark:bg-[#090f1d] border-b border-slate-200 dark:border-slate-800/90 shrink-0'
-        }
-      >
+      {/* Ultra-Slim Sticky Top Chrome: Active Scenario + Separate Audit Window Launcher + Chart Focus + Single-Row Tabs */}
+      <div className="bg-slate-50/95 dark:bg-[#090f1d] border-b border-slate-200 dark:border-slate-800/90 shrink-0">
         <div className="px-3 py-1 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/60">
           <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
             <span
@@ -527,18 +510,36 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
             <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300 shrink-0">{activeScenario.timeframe || activeTimeframe}</span>
           </div>
 
-          {!embeddedInDockPanel && (
-            <button
-              type="button"
-              data-testid="collapse-sidebar-btn"
-              onClick={() => setIsSidebarCollapsed(true)}
-              title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
-              className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-[10px] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              <PanelLeftClose className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-              <span>تمرکز چارت</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {appAuditCtx && (
+              <button
+                type="button"
+                data-testid="sidebar-open-audit-btn"
+                onClick={() => appAuditCtx.toggleAudit()}
+                title="باز کردن / بستن باکس مستقل ممیزی (قابل داک، جابه‌جایی و تمام‌صفحه)"
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  appAuditCtx.isOpen
+                    ? 'bg-cyan-600 border-cyan-500 text-white'
+                    : 'bg-white hover:bg-cyan-50 dark:bg-slate-900 dark:hover:bg-slate-800 border-slate-300 dark:border-slate-700 text-cyan-700 dark:text-cyan-300'
+                }`}
+              >
+                <ShieldCheck className="w-3 h-3 shrink-0" />
+                <span>باکس ممیزی</span>
+              </button>
+            )}
+            {!embeddedInDockPanel && (
+              <button
+                type="button"
+                data-testid="collapse-sidebar-btn"
+                onClick={() => setIsSidebarCollapsed(true)}
+                title="بستن موقت سایدبار برای تمرکز بیشتر روی چارت"
+                className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-[10px] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <PanelLeftClose className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>تمرکز چارت</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Compact Single-Row Scrollable Tab Bar (Saves ~44px of frozen vertical space!) */}
@@ -727,274 +728,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
           />
         )}
 
-        {activeTab === 'COPILOT' && (() => {
-          const auditTreeBranches: AuditBranchDescriptor[] = [];
-          if (liveTreeContext) {
-            liveTreeContext.rootScenarios.forEach(sc => {
-              if (!sc.isDiscarded) {
-                auditTreeBranches.push({
-                  scenario: sc,
-                  timeframe: sc.timeframe,
-                  parentRole: 'ROOT',
-                  parentWaveLabel: '',
-                  branchLabel: `کلان ${sc.timeframe}`,
-                  candlesOverride: (liveTreeContext.candlesByTf || candlesByTf)?.[sc.timeframe] || candles
-                });
-              }
-            });
-            Object.entries(liveTreeContext.subScenariosByKey || {}).forEach(([k, list]) => {
-              const labelPart = k.split('::').slice(1).join(' ');
-              list.forEach(sub => {
-                if (!sub.isDiscarded) {
-                  const pLabel = sub.parentLegLabel || labelPart || '';
-                  auditTreeBranches.push({
-                    scenario: sub,
-                    timeframe: sub.timeframe,
-                    parentRole: pLabel ? inferWaveRole(pLabel.split(/[←→]/).pop() || pLabel) : 'ROOT',
-                    parentWaveLabel: pLabel,
-                    branchLabel: `${pLabel || 'ریزموج'} · ${sub.timeframe}`,
-                    candlesOverride: (liveTreeContext.candlesByTf || candlesByTf)?.[sub.timeframe] || candles
-                  });
-                }
-              });
-            });
-          }
 
-          const studioHardFailsCount = activeScenario.rulesResults.filter(
-            r => r.type === 'HARD' && !r.passed
-          ).length;
-
-          return (
-            <div className="space-y-3">
-              {/* Explicit Evaluate Changes & Audit Action Bar */}
-              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
-                    <span className="truncate">ممیزی و ارزیابی تغییرات</span>
-                  </div>
-                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                    بررسی لحظه‌ای قوانین پس از ویرایش نقاط یا تغییر الگو
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  data-testid="sidebar-evaluate-changes-btn"
-                  onClick={() => {
-                    const fresh = RulesEngine.validateStructure(
-                      activeScenario.patternType,
-                      activeScenario.vertices,
-                      activeScenario.direction,
-                      drillContext?.role || 'ROOT',
-                      drillContext?.waveLabel || '',
-                      candles
-                    );
-                    onValidateScenario?.(activeScenario.id, fresh);
-                    setCopilotSubView('STRICT_VALIDATOR');
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                    studioHardFailsCount > 0
-                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  }`}
-                >
-                  <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                  <span>{studioHardFailsCount > 0 ? 'بررسی خطا و اصلاح' : 'ارزیابی تغییرات'}</span>
-                </button>
-              </div>
-
-              {/* Sub-view switcher for Evaluation & Audit Hub */}
-              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-1 text-[10.5px]">
-                <button
-                  type="button"
-                  data-testid="audit-subview-strict"
-                  onClick={() => setCopilotSubView('STRICT_VALIDATOR')}
-                  className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
-                    copilotSubView === 'STRICT_VALIDATOR'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  ممیزی ۴ مرحله‌ای
-                </button>
-                <button
-                  type="button"
-                  data-testid="audit-subview-cards"
-                  onClick={() => setCopilotSubView('AUDIT_CARDS')}
-                  className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
-                    copilotSubView === 'AUDIT_CARDS'
-                      ? 'bg-indigo-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  کارت‌های پایش آنی
-                </button>
-                <button
-                  type="button"
-                  data-testid="audit-subview-pipeline"
-                  onClick={() => setCopilotSubView('PIPELINE')}
-                  className={`py-1.5 px-2 rounded-lg font-semibold whitespace-nowrap transition-colors ${
-                    copilotSubView === 'PIPELINE'
-                      ? 'bg-cyan-600 text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  خط لوله ۱۱ گامه
-                </button>
-              </div>
-
-              {copilotSubView === 'AUDIT_CARDS' && (
-                <div className="space-y-2.5">
-                  <RealtimeScenarioAuditDeck
-                    scenarios={scenarios}
-                    activeScenarioId={activeScenarioId}
-                    candles={candles}
-                    candlesByTf={liveTreeContext?.candlesByTf || candlesByTf}
-                    treeBranches={auditTreeBranches}
-                    parentRole={drillContext?.role || 'ROOT'}
-                    parentWaveLabel={drillContext?.waveLabel || ''}
-                    timeframe={activeTimeframe}
-                    onSelectScenario={onSelectScenario}
-                    onApplyPattern={(pattern, targetId) =>
-                      onPatternChange(pattern, targetId || activeScenario.id)
-                    }
-                    onApplyVertices={(verts, targetId) =>
-                      onUpdateVertices?.(verts, targetId || activeScenario.id)
-                    }
-                    onOpenFullReport={id => setReportScenarioId(id)}
-                    onHighlightLeg={onHoverLeg}
-                    onAutoValidatedScenario={onValidateScenario}
-                  />
-
-                  <SmartRuleAlertWidget
-                    scenario={activeScenario}
-                    candles={candles}
-                    parentRole={drillContext?.role || 'ROOT'}
-                    parentWaveLabel={drillContext?.waveLabel || ''}
-                    onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
-                  />
-
-                  <CollapsibleSection
-                    title="رادار انطباق و اطمینان بازار"
-                    meta={`${activeScenario.validityScore}%`}
-                    icon={<ShieldCheck className="w-3.5 h-3.5" />}
-                    defaultOpen={false}
-                  >
-                    <RulesEngineComplianceCard
-                      scenario={activeScenario}
-                      candles={candles}
-                      parentRole={drillContext?.role || 'ROOT'}
-                      parentWaveLabel={drillContext?.waveLabel || ''}
-                      onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
-                    />
-                    <AnalysisConfidenceWidget
-                      activeScenario={activeScenario}
-                      scenarios={scenarios}
-                    />
-                  </CollapsibleSection>
-
-                  {(is335Identified || isTriangleIdentified || isComplexIdentified) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isTriangleIdentified) setInspectorKind('TRIANGLE');
-                        else if (isComplexIdentified) setInspectorKind('COMPLEX');
-                        else setInspectorKind('FLAT');
-                        setActiveTab('PATTERN_INSPECTOR');
-                      }}
-                      className={`w-full p-2.5 rounded-xl border flex items-center justify-between gap-2 text-right transition-colors ${
-                        activeInvalidTriangle
-                          ? 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/25 dark:hover:bg-rose-950/40 border-rose-300 dark:border-rose-500/45'
-                          : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-900/80 dark:hover:bg-slate-900 border-indigo-300 dark:border-indigo-500/35'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {isTriangleIdentified ? (
-                          <Triangle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        ) : isComplexIdentified ? (
-                          <GitMerge className="w-4 h-4 text-violet-600 dark:text-violet-400 shrink-0" />
-                        ) : (
-                          <Layers className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {isTriangleIdentified
-                              ? 'بازرس تخصصی مثلث A-E'
-                              : isComplexIdentified
-                              ? 'بازرس الگوی ترکیبی W-X-Y'
-                              : 'بازرس الگوی فلت ۳-۳-۵'}
-                          </div>
-                          <div className="text-[10px] text-slate-600 dark:text-slate-400 truncate font-mono tabular-nums">
-                            {isTriangleIdentified
-                              ? `${liveTriangleValidation.isContracting ? 'مثلث انقباضی' : liveTriangleValidation.isExpanding ? 'مثلث انبساطی' : 'نامعتبر'} · ${liveTriangleValidation.report.positionSlotLabelFa}`
-                              : isComplexIdentified
-                              ? `${liveComplexValidation.report.patternSignature} · ${liveComplexValidation.report.xWaveCandleCount} کندل X`
-                              : liveFlatFlag
-                              ? `B/A: ${liveFlatFlag.bRetracePct}% · C/B: ${liveFlatFlag.cPctOfB}%`
-                              : 'ساختار اصلاحی ۳-۳-۵'}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-700 dark:text-cyan-300 shrink-0">
-                        <span>باز کردن</span>
-                        <ArrowUpLeft className="w-3.5 h-3.5" />
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {copilotSubView === 'PIPELINE' && (
-                <div className="space-y-2.5">
-                  <TopDownPipelineAudit
-                    candles={candles}
-                    candlesByTf={candlesByTf}
-                    scenario={activeScenario}
-                    scenarios={scenarios}
-                    marketType={marketType}
-                    timeframe={activeTimeframe}
-                    parentRole={drillContext?.role || 'ROOT'}
-                    parentWaveLabel={drillContext?.waveLabel || ''}
-                    onPromoteDegree={
-                      onPromoteDegree ? () => onPromoteDegree(activeScenario.id) : undefined
-                    }
-                    onSelectTimeframe={onSelectTimeframe}
-                  />
-
-                  <CollapsibleSection
-                    title="توضیح تحلیلی و پیشنهاد جایگزین"
-                    icon={<Cpu className="w-3.5 h-3.5" />}
-                    defaultOpen={true}
-                  >
-                    <ExplainabilityPanel
-                      scenario={activeScenario}
-                      onApplyAlternative={newPattern => onPatternChange(newPattern, activeScenario.id)}
-                      onApplyExtendedAdjustment={() => {
-                        setTargetsSubView('SESSION_18_19');
-                        setActiveTab('ANGLE_TARGETS');
-                      }}
-                    />
-                  </CollapsibleSection>
-                </div>
-              )}
-
-              {copilotSubView === 'STRICT_VALIDATOR' && (
-                <PatternValidator
-                  scenario={activeScenario}
-                  candles={candles}
-                  parentRole={drillContext?.role || 'ROOT'}
-                  parentWaveLabel={drillContext?.waveLabel || ''}
-                  onApplyPattern={pattern => onPatternChange(pattern, activeScenario.id)}
-                  onApplyVertices={verts => onUpdateVertices?.(verts, activeScenario.id)}
-                  onValidationComplete={summary => onValidateScenario?.(activeScenario.id, summary)}
-                  onHighlightLeg={onHoverLeg}
-                  onUnlock={() => onToggleLock(activeScenario.id)}
-                  variant="panel"
-                />
-              )}
-            </div>
-          );
-        })()}
 
         {isPatternInspectorTab && (
           <div className="space-y-3">

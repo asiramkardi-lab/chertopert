@@ -13,6 +13,7 @@ import {
   ConfluenceZoneItem
 } from '../engine/confluenceZonesEngine';
 import { Sparkles, Layers, Target, ShieldAlert, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { useOptionalAppTheme } from './AppThemeContext';
 
 interface ConfluenceZonesWidgetProps {
   scenario: WaveScenario;
@@ -23,6 +24,8 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
   scenario,
   candles
 }) => {
+  const appTheme = useOptionalAppTheme();
+  const isDark = appTheme ? appTheme.isDark : true;
   const [tolerancePct, setTolerancePct] = useState<number>(1.8);
   const [filterMode, setFilterMode] = useState<'ALL' | 'HIGH' | 'NEAR'>('ALL');
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
@@ -69,26 +72,26 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
   };
 
   return (
-    <div className="bg-[#091122] border border-slate-800 rounded-xl p-3.5 space-y-3.5">
+    <div className="bg-white dark:bg-[#091122] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-3.5 shadow-sm dark:shadow-none">
       {/* Header & Controls */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>نقشه تلاقی سطوح فیبوناچی امواج</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
             هم‌گرایی اصلاح و گسترش فیبوناچی برای تشخیص نقاط ورود با اطمینان بالا
           </p>
         </div>
-        <span className="font-mono text-[11px] font-bold text-emerald-300 tabular-nums shrink-0">
+        <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300 tabular-nums shrink-0">
           {report.highConfidenceCount} تلاقی قوی
         </span>
       </div>
 
       {/* Tolerance & Filter Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10.5px]">
+        <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px]">
           <span className="px-1.5 text-slate-500 whitespace-nowrap">تلورانس:</span>
           {[
             { val: 1.0, label: '۱٪' },
@@ -101,8 +104,8 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
               onClick={() => setTolerancePct(opt.val)}
               className={`px-2 py-0.5 rounded-md font-mono tabular-nums whitespace-nowrap transition-colors ${
                 tolerancePct === opt.val
-                  ? 'bg-emerald-600/30 text-emerald-200 font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-emerald-100 dark:bg-emerald-600/30 text-emerald-800 dark:text-emerald-200 font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               {opt.label}
@@ -110,7 +113,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10.5px]">
+        <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px]">
           {(
             [
               { id: 'ALL', label: 'همه' },
@@ -124,8 +127,8 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
               onClick={() => setFilterMode(opt.id)}
               className={`px-2 py-0.5 rounded-md whitespace-nowrap transition-colors ${
                 filterMode === opt.id
-                  ? 'bg-cyan-600/30 text-cyan-200 font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-cyan-100 dark:bg-cyan-600/30 text-cyan-800 dark:text-cyan-200 font-semibold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
               {opt.label}
@@ -136,7 +139,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
 
       {/* Luminous Spectral Confluence Map (SVG) */}
       {visibleZones.length > 0 ? (
-        <div className="bg-[#050a16] border border-slate-800/90 rounded-xl p-2.5">
+        <div className="bg-slate-50 dark:bg-[#050a16] border border-slate-200 dark:border-slate-800/90 rounded-xl p-2.5">
           <svg viewBox="0 0 380 184" className="w-full h-44 block">
             <defs>
               <filter id="cf-luminous-glow" x="-25%" y="-40%" width="150%" height="180%">
@@ -164,7 +167,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                 y1={16 + r * 152}
                 x2="368"
                 y2={16 + r * 152}
-                stroke="#17223b"
+                stroke={isDark ? '#17223b' : '#cbd5e1'}
                 strokeDasharray="3 4"
                 strokeWidth="0.9"
               />
@@ -213,14 +216,14 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                     cy={yMid}
                     r={zone.tier === 'HIGH_CONFIDENCE' ? 3.8 : 2.8}
                     fill={zone.glowHex}
-                    stroke="#020617"
+                    stroke={isDark ? '#020617' : '#ffffff'}
                     strokeWidth="1"
                   />
                   {/* Right Price & Confidence Pill */}
                   <text
                     x="294"
                     y={yMid + 3.2}
-                    fill={isSelected ? '#ffffff' : zone.glowHex}
+                    fill={isSelected ? (isDark ? '#ffffff' : '#0f172a') : isDark ? zone.glowHex : zone.colorHex}
                     fontSize="9.2"
                     fontWeight="700"
                     fontFamily="JetBrains Mono, monospace"
@@ -249,7 +252,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                   <text
                     x="294"
                     y={invY + 3}
-                    fill="#fb7185"
+                    fill={isDark ? '#fb7185' : '#e11d48'}
                     fontSize="8.8"
                     fontWeight="700"
                     fontFamily="JetBrains Mono, monospace"
@@ -265,8 +268,8 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
               const curY = yForPrice(report.currentPrice, 184, 16);
               return (
                 <g pointerEvents="none">
-                  <line x1="12" y1={curY} x2="288" y2={curY} stroke="#e2e8f0" strokeWidth="1.2" strokeDasharray="2 2" />
-                  <rect x="292" y={curY - 8} width="82" height="16" rx="3.5" fill="#1e293b" stroke="#94a3b8" strokeWidth="0.7" />
+                  <line x1="12" y1={curY} x2="288" y2={curY} stroke={isDark ? '#e2e8f0' : '#334155'} strokeWidth="1.2" strokeDasharray="2 2" />
+                  <rect x="292" y={curY - 8} width="82" height="16" rx="3.5" fill={isDark ? '#1e293b' : '#0f172a'} stroke={isDark ? '#94a3b8' : '#334155'} strokeWidth="0.7" />
                   <text
                     x="333"
                     y={curY + 3}
@@ -284,7 +287,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
           </svg>
         </div>
       ) : (
-        <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 text-center text-xs text-slate-400">
+        <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500 dark:text-slate-400">
           {report.summaryNoteFa}
         </div>
       )}
@@ -301,8 +304,8 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                 onClick={() => setSelectedZoneId(zone.id)}
                 className={`p-2.5 rounded-xl border cursor-pointer transition-colors space-y-2 ${
                   isSelected
-                    ? 'bg-slate-900 border-slate-600'
-                    : 'bg-slate-950/65 border-slate-800/80 hover:border-slate-700'
+                    ? 'bg-slate-100 dark:bg-slate-900 border-slate-400 dark:border-slate-600'
+                    : 'bg-slate-50 dark:bg-slate-950/65 border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
                 style={
                   isSelected
@@ -319,23 +322,23 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                         boxShadow: `0 0 8px ${zone.glowHex}`
                       }}
                     />
-                    <span className="font-mono text-xs font-bold text-white tabular-nums">
+                    <span className="font-mono text-xs font-bold text-slate-900 dark:text-white tabular-nums">
                       {zone.lowPrice.toLocaleString()} – {zone.highPrice.toLocaleString()}
                     </span>
-                    <span className="text-[10.5px] font-semibold" style={{ color: zone.glowHex }}>
+                    <span className="text-[10.5px] font-semibold" style={{ color: isDark ? zone.glowHex : zone.colorHex }}>
                       {zone.tierLabelFa}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 font-mono text-[11px] tabular-nums">
-                    <span className={zone.distanceFromPricePct >= 0 ? 'text-emerald-300' : 'text-amber-300'}>
+                    <span className={zone.distanceFromPricePct >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
                       {zone.distanceFromPricePct >= 0 ? `+${zone.distanceFromPricePct}%` : `${zone.distanceFromPricePct}%`}
                     </span>
-                    <span className="font-bold text-white">{zone.confluenceStrengthPct}%</span>
+                    <span className="font-bold text-slate-900 dark:text-white">{zone.confluenceStrengthPct}%</span>
                   </div>
                 </div>
 
                 {/* Confidence Intensity Meter */}
-                <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-900 overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all duration-300"
                     style={{
@@ -346,34 +349,34 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-400">
+                <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500 dark:text-slate-400">
                   <span className="flex items-center gap-1">
-                    <Layers className="w-3 h-3 shrink-0" style={{ color: zone.glowHex }} />
+                    <Layers className="w-3 h-3 shrink-0" style={{ color: isDark ? zone.glowHex : zone.colorHex }} />
                     <span>
                       تلاقی {zone.waveCount} موج ({zone.levelCount} تراز فیبوناچی)
                     </span>
                   </span>
-                  <span className="flex items-center gap-1 text-slate-300">
+                  <span className="flex items-center gap-1 text-slate-700 dark:text-slate-300">
                     {isSupport ? (
-                      <ArrowUpRight className="w-3 h-3 text-emerald-400" />
+                      <ArrowUpRight className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                     ) : (
-                      <ArrowDownRight className="w-3 h-3 text-amber-400" />
+                      <ArrowDownRight className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                     )}
                     <span>{isSupport ? 'ناحیه ورود / حمایت' : 'ناحیه هدف / مقاومت'}</span>
                   </span>
                 </div>
 
                 {isSelected && (
-                  <div className="pt-1.5 border-t border-slate-800/90 space-y-1.5">
+                  <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800/90 space-y-1.5">
                     <div
                       className={`text-[10.5px] flex items-start gap-1.5 ${
-                        zone.bahariAligned ? 'text-slate-300' : 'text-rose-300'
+                        zone.bahariAligned ? 'text-slate-700 dark:text-slate-300' : 'text-rose-700 dark:text-rose-300'
                       }`}
                     >
                       {zone.bahariAligned ? (
-                        <Target className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                        <Target className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                       ) : (
-                        <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                        <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                       )}
                       <span>{zone.bahariNoteFa}</span>
                     </div>
@@ -381,11 +384,11 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                       {zone.contributors.map(c => (
                         <div
                           key={c.id}
-                          className="flex items-center justify-between text-[10.5px] bg-slate-950/80 border border-slate-800/70 rounded-lg px-2 py-1"
+                          className="flex items-center justify-between text-[10.5px] bg-white dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800/70 rounded-lg px-2 py-1"
                         >
-                          <span className="text-slate-300 truncate">{c.waveLabel}</span>
-                          <span className="font-mono text-slate-400 tabular-nums shrink-0">
-                            {c.ratioLabel} · <strong className="text-white">{c.price.toLocaleString()}</strong>
+                          <span className="text-slate-700 dark:text-slate-300 truncate">{c.waveLabel}</span>
+                          <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                            {c.ratioLabel} · <strong className="text-slate-900 dark:text-white">{c.price.toLocaleString()}</strong>
                           </span>
                         </div>
                       ))}

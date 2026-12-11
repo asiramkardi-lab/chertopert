@@ -597,6 +597,10 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] font-black text-cyan-700 dark:text-cyan-300 shrink-0">
+                  ممیزی
+                </span>
+                <span className="text-slate-400 dark:text-slate-600 shrink-0" aria-hidden="true">·</span>
                 <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                   {scenarioName}
                 </span>

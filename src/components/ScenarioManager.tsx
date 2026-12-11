@@ -461,12 +461,12 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
   return (
     <div data-testid="scenario-manager-root" className="flex flex-col gap-2.5 min-w-0">
       {/* Command Header */}
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80 flex-wrap">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800/80 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
-          <FolderGit2 className="w-4 h-4 text-cyan-400 shrink-0" />
+          <FolderGit2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
           <div className="min-w-0">
-            <h3 className="text-xs font-bold text-white leading-tight truncate">مدیریت سناریوها</h3>
-            <span className="text-[10.5px] text-slate-400 font-mono tabular-nums">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white leading-tight truncate">مدیریت سناریوها</h3>
+            <span className="text-[10.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
               {filteredScenarios.length} از {scenarios.length} سناریو · {pinnedCount} پین‌شده
             </span>
           </div>
@@ -483,8 +483,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               }}
               className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-colors ${
                 showEditor
-                  ? 'bg-cyan-500/15 border-cyan-500/50 text-cyan-200'
-                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:border-slate-700'
+                  ? 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-400 dark:border-cyan-500/50 text-cyan-800 dark:text-cyan-200'
+                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-400 dark:hover:border-slate-700'
               }`}
               title="ویرایش نقاط، الگو و مشخصات سناریوی فعال"
             >
@@ -498,7 +498,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               type="button"
               data-testid="studio-validate-active-btn"
               onClick={() => handleValidate(activeScenario)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/45 text-emerald-200 text-[11px] font-semibold whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-600/20 hover:bg-emerald-100 dark:hover:bg-emerald-600/35 border border-emerald-300 dark:border-emerald-500/45 text-emerald-800 dark:text-emerald-200 text-[11px] font-semibold whitespace-nowrap transition-colors"
               title="ارزیابی قوانین سناریوی فعال"
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -529,15 +529,15 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
       {showCreateDrawer && (
         <div
           data-testid="studio-create-scenario-drawer"
-          className="p-3 rounded-xl bg-[#0d162a] border border-indigo-500/45 space-y-2.5"
+          className="p-3 rounded-xl bg-slate-50 dark:bg-[#0d162a] border border-indigo-300 dark:border-indigo-500/45 space-y-2.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-white">ایجاد سناریوی جدید</span>
+            <span className="text-xs font-bold text-slate-900 dark:text-white">ایجاد سناریوی جدید</span>
             <button
               type="button"
               onClick={() => setShowCreateDrawer(false)}
               aria-label="بستن فرم افزودن سناریو"
-              className="p-1 rounded-md text-slate-400 hover:text-white"
+              className="p-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -549,12 +549,12 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               value={newScenarioName}
               onChange={e => setNewScenarioName(e.target.value)}
               placeholder="نام دلخواه سناریو (اختیاری)"
-              className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+              className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
             />
             <select
               value={newScenarioPattern}
               onChange={e => setNewScenarioPattern(e.target.value as PatternFamily)}
-              className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-cyan-500"
+              className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
             >
               {availablePatterns.map(pf => (
                 <option key={pf} value={pf}>
@@ -579,7 +579,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               type="button"
               data-testid="studio-create-scratch-btn"
               onClick={() => handleCreateFromDrawer('SCRATCH')}
-              className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 text-[11px] font-semibold whitespace-nowrap transition-colors"
+              className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-cyan-50 dark:bg-cyan-600/20 hover:bg-cyan-100 dark:hover:bg-cyan-600/35 border border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200 text-[11px] font-semibold whitespace-nowrap transition-colors"
             >
               <PenTool className="w-3.5 h-3.5 shrink-0" />
               <span>رسم آزاد</span>
@@ -589,7 +589,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               type="button"
               data-testid="studio-create-clone-btn"
               onClick={() => handleCreateFromDrawer('CLONE')}
-              className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-semibold whitespace-nowrap transition-colors"
+              className="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold whitespace-nowrap transition-colors"
             >
               <Copy className="w-3.5 h-3.5 shrink-0" />
               <span>کپی از فعال</span>
@@ -602,22 +602,22 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
       {showEditor && activeScenario && onUpdateVertices && (
         <div
           data-testid="studio-active-editor-drawer"
-          className="p-3 rounded-xl bg-[#0d162a] border border-cyan-500/45 space-y-2.5 overflow-hidden min-w-0"
+          className="p-3 rounded-xl bg-slate-50 dark:bg-[#0d162a] border border-cyan-300 dark:border-cyan-500/45 space-y-2.5 overflow-hidden min-w-0"
         >
           <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-              <Edit3 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span className="text-xs font-bold text-white truncate">
+              <Edit3 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                 ویرایش سناریوی فعال
               </span>
               {activeScenario.isLocked && (
-                <span className="text-[10.5px] text-amber-300 font-semibold shrink-0">· قفل</span>
+                <span className="text-[10.5px] text-amber-700 dark:text-amber-300 font-semibold shrink-0">· قفل</span>
               )}
             </div>
             <button
               type="button"
               onClick={() => setShowEditor(false)}
-              className="text-[10.5px] text-slate-400 hover:text-white px-1.5 py-0.5 rounded"
+              className="text-[10.5px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white px-1.5 py-0.5 rounded"
             >
               بستن
             </button>
@@ -630,17 +630,17 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               disabled={activeScenario.isLocked}
               onChange={e => onRenameScenario(activeScenario.id, e.target.value)}
               aria-label="نام سناریوی فعال"
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500 disabled:opacity-50"
+              className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500 disabled:opacity-50"
             />
           )}
 
           {liveTargetPreview && (
             <div
               data-testid="editor-live-target-strip"
-              className="rounded-lg bg-slate-950/90 border border-slate-800/80 grid grid-cols-3 divide-x divide-x-reverse divide-slate-800/80 text-center"
+              className="rounded-lg bg-white dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800/80 grid grid-cols-3 divide-x divide-x-reverse divide-slate-200 dark:divide-slate-800/80 text-center"
             >
               <div className="p-1.5 space-y-0.5 min-w-0">
-                <div className="text-[9.5px] text-emerald-300 font-bold flex items-center justify-center gap-1">
+                <div className="text-[9.5px] text-emerald-700 dark:text-emerald-300 font-bold flex items-center justify-center gap-1">
                   {liveTargetPreview.topTarget ? (
                     <Award className="w-3 h-3 shrink-0" />
                   ) : (
@@ -648,7 +648,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                   )}
                   <span className="truncate">تارگت اصلی</span>
                 </div>
-                <div className="text-[11px] font-mono font-bold text-white tabular-nums truncate">
+                <div className="text-[11px] font-mono font-bold text-slate-900 dark:text-white tabular-nums truncate">
                   {liveTargetPreview.topTarget
                     ? liveTargetPreview.topTarget.price.toLocaleString()
                     : '—'}
@@ -656,13 +656,13 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               </div>
 
               <div className="p-1.5 space-y-0.5 min-w-0">
-                <div className="text-[9.5px] text-sky-300 font-bold flex items-center justify-center gap-1">
+                <div className="text-[9.5px] text-sky-700 dark:text-sky-300 font-bold flex items-center justify-center gap-1">
                   <Zap className="w-3 h-3 shrink-0" />
                   <span className="truncate">
                     {liveTargetPreview.primaryTmv ? 'TMV ایده‌آل' : 'ناحیه PRZ'}
                   </span>
                 </div>
-                <div className="text-[11px] font-mono font-bold text-cyan-200 tabular-nums truncate">
+                <div className="text-[11px] font-mono font-bold text-cyan-700 dark:text-cyan-200 tabular-nums truncate">
                   {liveTargetPreview.primaryTmv
                     ? liveTargetPreview.primaryTmv.ideal100Price.toLocaleString()
                     : liveTargetPreview.primaryPrz
@@ -672,11 +672,11 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
               </div>
 
               <div className="p-1.5 space-y-0.5 min-w-0">
-                <div className="text-[9.5px] text-rose-300 font-bold flex items-center justify-center gap-1">
+                <div className="text-[9.5px] text-rose-700 dark:text-rose-300 font-bold flex items-center justify-center gap-1">
                   <ShieldAlert className="w-3 h-3 shrink-0" />
                   <span className="truncate">حد ابطال</span>
                 </div>
-                <div className="text-[11px] font-mono font-bold text-rose-200 tabular-nums truncate">
+                <div className="text-[11px] font-mono font-bold text-rose-700 dark:text-rose-200 tabular-nums truncate">
                   {liveTargetPreview.report.invalidationPrice > 0
                     ? liveTargetPreview.report.invalidationPrice.toLocaleString()
                     : '—'}
@@ -707,21 +707,21 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
       {/* Search & Segmented Filter Controls */}
       <div className="space-y-1.5">
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             data-testid="studio-scenario-search"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="جستجوی نام سناریو، الگو یا موج..."
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg pr-8 pl-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+            className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-lg pr-8 pl-7 py-1.5 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="پاک کردن جستجو"
-              className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"
+              className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-900 dark:hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -793,8 +793,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
         onMouseLeave={() => onHoverScenario?.(null)}
       >
         {filteredScenarios.length === 0 && (
-          <div className="p-5 rounded-xl border border-slate-800 bg-slate-950/60 text-center space-y-2.5">
-            <div className="text-xs font-semibold text-slate-300">
+          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-center space-y-2.5">
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
               سناریویی در دسته «{activeCategoryLabel}» یافت نشد
             </div>
             <div className="flex items-center justify-center gap-2 flex-wrap">
@@ -802,7 +802,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                 <button
                   type="button"
                   onClick={handleBatchRegenerateCategory}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/45 text-cyan-200 text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-600/20 hover:bg-cyan-100 dark:hover:bg-cyan-600/35 border border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200 text-xs font-semibold transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>ایجاد مجدد سناریوها</span>
@@ -854,9 +854,9 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
             <div key={sc.id} className="space-y-2">
               {isFirstUnpinnedAfterPinned && (
                 <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                  <span className="h-px flex-1 bg-slate-800/80" />
+                  <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800/80" />
                   <span>سایر سناریوها</span>
-                  <span className="h-px flex-1 bg-slate-800/80" />
+                  <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800/80" />
                 </div>
               )}
 
@@ -868,10 +868,10 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                 style={{ '--fei-enter-delay': `${Math.min(scIdx, 10) * 32}ms` } as React.CSSProperties}
                 className={`fei-scenario-enter p-3 rounded-xl border transition-colors cursor-pointer space-y-2 ${
                   isActive
-                    ? 'bg-[#101a32] border-cyan-500/60'
+                    ? 'bg-cyan-50/70 dark:bg-[#101a32] border-cyan-400 dark:border-cyan-500/60 shadow-sm dark:shadow-none'
                     : sc.isPinned
-                    ? 'bg-[#0c1426] border-amber-500/35 hover:border-amber-400/60'
-                    : 'bg-slate-950/70 border-slate-800/90 hover:border-slate-700'
+                    ? 'bg-amber-50/50 dark:bg-[#0c1426] border-amber-300 dark:border-amber-500/35 hover:border-amber-400 dark:hover:border-amber-400/60'
+                    : 'bg-white dark:bg-slate-950/70 border-slate-200 dark:border-slate-800/90 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
                 {/* Row 1: Identity + Primary Quick Toggles */}
@@ -899,12 +899,12 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                                 setRenameDraft('');
                               }
                             }}
-                            className="flex-1 min-w-0 bg-slate-900 border border-cyan-500/60 rounded px-2 py-0.5 text-xs text-white focus:outline-none"
+                            className="flex-1 min-w-0 bg-white dark:bg-slate-900 border border-cyan-500/60 rounded px-2 py-0.5 text-xs text-slate-900 dark:text-white focus:outline-none"
                           />
                           <button
                             type="button"
                             onClick={() => commitRename(sc.id)}
-                            className="p-1 rounded bg-emerald-600/25 text-emerald-300 hover:bg-emerald-600/40"
+                            className="p-1 rounded bg-emerald-100 dark:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-600/40"
                             title="ذخیره نام"
                           >
                             <Check className="w-3.5 h-3.5" />
@@ -915,7 +915,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                               setRenamingId(null);
                               setRenameDraft('');
                             }}
-                            className="p-1 rounded bg-slate-800 text-slate-400 hover:text-white"
+                            className="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                             title="انصراف"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -923,14 +923,14 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         </div>
                       ) : (
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-bold text-white truncate">{sc.name}</span>
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{sc.name}</span>
                           {sc.direction === 'BULLISH' ? (
-                            <TrendingUp className="w-3 h-3 text-emerald-400 shrink-0" />
+                            <TrendingUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           ) : (
-                            <TrendingDown className="w-3 h-3 text-rose-400 shrink-0" />
+                            <TrendingDown className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                           )}
                           {sc.isPrimary && (
-                            <span className="text-[10px] font-bold text-emerald-300 shrink-0">
+                            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
                               · اصلی
                             </span>
                           )}
@@ -938,11 +938,11 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       )}
 
                       {/* Unboxed Metadata + Glowing Validity Score Indicator */}
-                      <div className="flex items-center gap-1.5 text-[10.5px] text-slate-400 flex-wrap">
-                        <span className="text-slate-300 font-medium">{patternShort}</span>
-                        <span aria-hidden="true" className="text-slate-600">·</span>
+                      <div className="flex items-center gap-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 flex-wrap">
+                        <span className="text-slate-700 dark:text-slate-300 font-medium">{patternShort}</span>
+                        <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">·</span>
                         <span>{sc.currentWave}</span>
-                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">·</span>
                         {(() => {
                           const isHealthy = scHardFails === 0 && sc.vertices.length >= 2;
                           const badgeCls = !isHealthy
@@ -965,9 +965,9 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                             </span>
                           );
                         })()}
-                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">·</span>
                         <span className="font-mono tabular-nums">{sc.vertices.length} نقطه</span>
-                        <span aria-hidden="true" className="text-slate-600">·</span>
+                        <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">·</span>
                         <span>{sourceLabel}</span>
                       </div>
                     </div>
@@ -986,8 +986,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         title={sc.isPinned ? 'برداشتن پین از بالای لیست' : 'پین کردن در بالای لیست'}
                         className={`p-1.5 rounded-lg border transition-colors ${
                           sc.isPinned
-                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300'
+                            ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-300 dark:border-amber-500/50 text-amber-700 dark:text-amber-300'
+                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-300'
                         }`}
                       >
                         <Pin className="w-3.5 h-3.5" />
@@ -1005,8 +1005,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         }
                         className={`p-1.5 rounded-lg border transition-colors ${
                           isOverlay
-                            ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                            ? 'bg-cyan-50 dark:bg-cyan-500/20 border-cyan-400 dark:border-cyan-500/50 text-cyan-700 dark:text-cyan-300'
+                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         {isOverlay ? (
@@ -1023,8 +1023,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       title={sc.isLocked ? 'باز کردن قفل سناریو' : 'قفل کردن سناریو'}
                       className={`p-1.5 rounded-lg border transition-colors ${
                         sc.isLocked
-                          ? 'bg-amber-500/20 border-amber-500/45 text-amber-300'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                          ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-300 dark:border-amber-500/45 text-amber-700 dark:text-amber-300'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       {sc.isLocked ? (
@@ -1046,7 +1046,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                     {scValidatedValid !== null && (
                       <span
                         className={`inline-flex items-center gap-1 font-semibold ${
-                          scValidatedValid ? 'text-emerald-300' : 'text-rose-300'
+                          scValidatedValid ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'
                         }`}
                       >
                         {scValidatedValid ? (
@@ -1064,8 +1064,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         title={flatFlagsById[sc.id]!.reasonFa}
                         className={`inline-flex items-center gap-1 font-mono tabular-nums font-semibold ${
                           excludedRunningById[sc.id] || flatFlagsById[sc.id]!.isRunningExcluded
-                            ? 'text-rose-300'
-                            : 'text-amber-300'
+                            ? 'text-rose-700 dark:text-rose-300'
+                            : 'text-amber-700 dark:text-amber-300'
                         }`}
                       >
                         <span>
@@ -1085,8 +1085,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                           data-testid="scenario-triangle-type-badge"
                           className={`font-semibold ${
                             triangleChecksById[sc.id]!.isContracting
-                              ? 'text-emerald-300'
-                              : 'text-amber-300'
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-amber-700 dark:text-amber-300'
                           }`}
                         >
                           {triangleChecksById[sc.id]!.isContracting
@@ -1102,9 +1102,9 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                           triangleChecksById[sc.id]?.invalidTriangleReasonFa ||
                           'مثلث نامعتبر: الگوی مثلث نباید در موج ۱، ۳ یا ۵ قرار بگیرد و ساختار داخلی آن باید ۳-۳-۳-۳-۳ باشد.'
                         }
-                        className="inline-flex items-center gap-1 font-semibold text-rose-300"
+                        className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300"
                       >
-                        <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
+                        <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                         <span>مثلث نامعتبر</span>
                       </span>
                     )}
@@ -1113,9 +1113,9 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       <span
                         data-testid="scenario-market-terminal-warning"
                         title={terminalWarningsById[sc.id]!.warningReasonFa}
-                        className="inline-flex items-center gap-1 font-semibold text-rose-300"
+                        className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300"
                       >
-                        <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
+                        <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                         <span>{terminalWarningsById[sc.id]!.warningLabelFa}</span>
                       </span>
                     )}
@@ -1124,7 +1124,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
 
                 {/* Row 2: Structured Actions Bar */}
                 <div
-                  className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap"
+                  className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap"
                   onClick={e => e.stopPropagation()}
                 >
                   <div className="flex items-center gap-1 flex-wrap">
@@ -1134,10 +1134,10 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       title="تأیید و ارزیابی مجزای این سناریو با موتور قوانین"
                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
                         scValidatedValid === true
-                          ? 'bg-emerald-600/25 border-emerald-500/55 text-emerald-200'
+                          ? 'bg-emerald-50 dark:bg-emerald-600/25 border-emerald-300 dark:border-emerald-500/55 text-emerald-800 dark:text-emerald-200'
                           : scValidatedValid === false
-                          ? 'bg-rose-600/20 border-rose-500/50 text-rose-200'
-                          : 'bg-slate-900 hover:bg-emerald-600/20 border-slate-800 hover:border-emerald-500/45 text-emerald-300'
+                          ? 'bg-rose-50 dark:bg-rose-600/20 border-rose-300 dark:border-rose-500/50 text-rose-800 dark:text-rose-200'
+                          : 'bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-600/20 border-slate-300 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500/45 text-emerald-700 dark:text-emerald-300'
                       }`}
                     >
                       <ShieldCheck className="w-3 h-3 shrink-0" />
@@ -1150,7 +1150,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         data-testid={`studio-scenario-report-${sc.id}`}
                         onClick={() => onOpenConfirmationReport(sc.id)}
                         title="مشاهده گزارش جامع تأییدیه امواج این سناریو"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-800 hover:border-cyan-500/45 bg-slate-900 hover:bg-cyan-500/15 text-cyan-200 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-300 dark:border-slate-800 hover:border-cyan-400 dark:hover:border-cyan-500/45 bg-white dark:bg-slate-900 hover:bg-cyan-50 dark:hover:bg-cyan-500/15 text-cyan-700 dark:text-cyan-200 text-[10.5px] font-semibold whitespace-nowrap transition-colors"
                       >
                         <ClipboardCheck className="w-3 h-3 shrink-0" />
                         <span>گزارش</span>
@@ -1166,8 +1166,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         title="تنظیم لایه‌های تحلیلی اختصاصی این سناریو"
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
                           isLayerExpanded
-                            ? 'border-cyan-500/45 bg-cyan-500/15 text-cyan-200'
-                            : 'border-slate-800 bg-slate-900 text-slate-300 hover:text-white'
+                            ? 'border-cyan-400 dark:border-cyan-500/45 bg-cyan-50 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-200'
+                            : 'border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         <Layers className="w-3 h-3 shrink-0" />
@@ -1184,7 +1184,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         data-testid={`studio-set-primary-${sc.id}`}
                         onClick={() => onSetPrimaryScenario(sc.id)}
                         title="انتخاب به‌عنوان شمارش اصلی"
-                        className="p-1.5 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-emerald-300 hover:border-emerald-500/40 transition-colors"
+                        className="p-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:border-emerald-400 dark:hover:border-emerald-500/40 transition-colors"
                       >
                         <Star className="w-3.5 h-3.5" />
                       </button>
@@ -1199,7 +1199,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                           setRenameDraft(sc.name);
                         }}
                         title="تغییر نام سناریو"
-                        className="p-1.5 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                        className="p-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -1210,7 +1210,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       data-testid={`studio-duplicate-${sc.id}`}
                       onClick={() => onDuplicateScenario(sc.id)}
                       title="کپی و انشعاب از سناریو"
-                      className="p-1.5 rounded-md bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+                      className="p-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                     >
                       <Copy className="w-3.5 h-3.5" />
                     </button>
@@ -1225,8 +1225,8 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         title={sc.isLocked ? 'سناریو قفل است (برای حذف ابتدا قفل را باز کنید)' : 'حذف سناریو'}
                         className={`p-1.5 rounded-md border transition-colors ${
                           confirmDeleteId === sc.id
-                            ? 'bg-rose-600/25 border-rose-500/55 text-rose-300'
-                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-rose-400 hover:border-rose-500/40'
+                            ? 'bg-rose-50 dark:bg-rose-600/25 border-rose-300 dark:border-rose-500/55 text-rose-700 dark:text-rose-300'
+                            : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-400 dark:hover:border-rose-500/40'
                         }`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1239,25 +1239,25 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                 {confirmDeleteId === sc.id && scenarios.length > 1 && (
                   <div
                     onClick={e => e.stopPropagation()}
-                    className="pt-2 border-t border-rose-500/30 flex items-center justify-between gap-2 text-[11px]"
+                    className="pt-2 border-t border-rose-300 dark:border-rose-500/30 flex items-center justify-between gap-2 text-[11px]"
                   >
                     {sc.isLocked ? (
                       <>
-                        <span className="text-amber-300 font-medium">
+                        <span className="text-amber-800 dark:text-amber-300 font-medium">
                           این سناریو قفل است. ابتدا قفل آن را باز کنید.
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => onToggleLock(sc.id)}
-                            className="px-2 py-1 rounded bg-amber-500/20 border border-amber-500/45 text-amber-200 font-semibold"
+                            className="px-2 py-1 rounded bg-amber-50 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/45 text-amber-800 dark:text-amber-200 font-semibold"
                           >
                             باز کردن قفل
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300"
+                            className="px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300"
                           >
                             بستن
                           </button>
@@ -1265,7 +1265,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                       </>
                     ) : (
                       <>
-                        <span className="text-rose-200 font-semibold">
+                        <span className="text-rose-800 dark:text-rose-200 font-semibold">
                           آیا از حذف «{sc.name.split('(')[0].trim()}» مطمئن هستید؟
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
@@ -1283,7 +1283,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300 hover:text-white"
+                            className="px-2 py-1 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                           >
                             انصراف
                           </button>
@@ -1297,46 +1297,46 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                 {onToggleScenarioOverlay && isLayerExpanded && (
                   <div
                     onClick={e => e.stopPropagation()}
-                    className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap"
+                    className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap"
                   >
-                    <span className="text-[10px] text-slate-400">لایه‌های اختصاصی:</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">لایه‌های اختصاصی:</span>
                     <div className="flex items-center gap-1 flex-wrap">
                       {(
                         [
                           {
                             key: 'prz',
                             label: 'PRZ',
-                            activeCls: 'bg-amber-500/15 border-amber-500/45 text-amber-200'
+                            activeCls: 'bg-amber-50 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/45 text-amber-800 dark:text-amber-200'
                           },
                           {
                             key: 'tmv',
                             label: 'TMV',
-                            activeCls: 'bg-sky-500/15 border-sky-500/45 text-sky-200'
+                            activeCls: 'bg-sky-50 dark:bg-sky-500/15 border-sky-300 dark:border-sky-500/45 text-sky-800 dark:text-sky-200'
                           },
                           {
                             key: 'fibLayers',
                             label: 'فیبو',
-                            activeCls: 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                            activeCls: 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/45 text-emerald-800 dark:text-emerald-200'
                           },
                           {
                             key: 'fibTimeZones',
                             label: 'زمان فیبو',
-                            activeCls: 'bg-teal-500/15 border-teal-500/45 text-teal-200'
+                            activeCls: 'bg-teal-50 dark:bg-teal-500/15 border-teal-300 dark:border-teal-500/45 text-teal-800 dark:text-teal-200'
                           },
                           {
                             key: 'targets',
                             label: 'اهداف',
-                            activeCls: 'bg-indigo-500/20 border-indigo-500/45 text-indigo-200'
+                            activeCls: 'bg-indigo-50 dark:bg-indigo-500/20 border-indigo-300 dark:border-indigo-500/45 text-indigo-800 dark:text-indigo-200'
                           },
                           {
                             key: 'expectedPath',
                             label: 'مسیر',
-                            activeCls: 'bg-cyan-500/15 border-cyan-500/45 text-cyan-200'
+                            activeCls: 'bg-cyan-50 dark:bg-cyan-500/15 border-cyan-300 dark:border-cyan-500/45 text-cyan-800 dark:text-cyan-200'
                           },
                           {
                             key: 'patternGuides',
                             label: 'خطوط الگو',
-                            activeCls: 'bg-violet-500/15 border-violet-500/45 text-violet-200'
+                            activeCls: 'bg-violet-50 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/45 text-violet-800 dark:text-violet-200'
                           }
                         ] as const
                       ).map(item => {
@@ -1351,7 +1351,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                             className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold transition-colors ${
                               isOn
                                 ? item.activeCls
-                                : 'bg-slate-900 border-slate-800 text-slate-500 hover:text-slate-300'
+                                : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-300'
                             }`}
                           >
                             {item.label}
@@ -1362,7 +1362,7 @@ export const ScenarioManager: React.FC<ScenarioManagerProps> = ({
                         <button
                           type="button"
                           onClick={() => onResetScenarioOverlays(sc.id)}
-                          className="px-1.5 py-0.5 rounded text-[9.5px] text-rose-300 hover:text-rose-200"
+                          className="px-1.5 py-0.5 rounded text-[9.5px] text-rose-700 dark:text-rose-300 hover:text-rose-900 dark:hover:text-rose-200"
                         >
                           خاموش
                         </button>
