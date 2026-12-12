@@ -902,6 +902,8 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     expect(htmlSddMcp).toContain('mcp-tab-tools');
     expect(htmlSddMcp).toContain('mcp-tab-resources');
     expect(htmlSddMcp).toContain('mcp-tab-prompts');
+    expect(htmlSddMcp).toContain('mcp-tab-swagger');
+    expect(htmlSddMcp).toContain('mcp-tab-docs');
     expect(htmlSddMcp).toContain('mcp-tab-config');
   });
 });

@@ -88,6 +88,7 @@ import {
   useOptionalAuditWorkspace,
   useRegisterAppAuditBinding
 } from './components/AuditWorkspaceContext';
+import { McpWorkspaceViewer } from './components/McpWorkspaceViewer';
 import {
   BrainCircuit,
   Compass,
@@ -106,10 +107,11 @@ import {
   Layers,
   Crosshair,
   Sun,
-  Moon
+  Moon,
+  PlugZap
 } from 'lucide-react';
 
-type AppMode = 'WIZARD' | 'STUDIO' | 'SDD';
+type AppMode = 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
 
@@ -1970,6 +1972,19 @@ function AppWorkspaceShell() {
             <span className="hidden sm:inline">مستندات SDD</span>
             <span className="sm:hidden">SDD</span>
           </button>
+
+          <button
+            type="button"
+            data-testid="nav-tab-mcp-api"
+            onClick={() => setAppMode('MCP_API')}
+            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              appMode === 'MCP_API' ? 'bg-cyan-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            <PlugZap className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">MCP و API / Swagger</span>
+            <span className="sm:hidden">MCP/API</span>
+          </button>
         </nav>
 
         {/* Zone 3: Global Theme Switcher + Reset Action */}
@@ -2178,7 +2193,8 @@ function AppWorkspaceShell() {
 
         return (
         <main className="flex-1 min-h-0 flex flex-col gap-2 p-1.5 sm:p-2.5 md:p-3 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-3 md:overflow-hidden">
-          <div className={`flex-1 min-h-0 flex flex-col ${getFlexDirectionForDock(studioDock.dockPosition)} gap-2.5 md:gap-3 md:overflow-hidden`}>
+          <div className={`flex-1 min-h-0 flex ${isAuditHorizontalDock ? 'flex-col' : 'flex-col md:flex-row'} gap-2.5 md:gap-3 md:overflow-hidden`}>
+          <div className={`order-2 flex-1 min-w-0 min-h-0 flex flex-col ${getFlexDirectionForDock(studioDock.dockPosition)} gap-2.5 md:gap-3 md:overflow-hidden`}>
             <section
               className={`flex-1 min-h-0 flex-col min-w-0 gap-2 ${
                 isVerticalDock ? 'md:min-h-[260px]' : ''
@@ -2380,6 +2396,8 @@ function AppWorkspaceShell() {
               />
             </DockableWorkspacePanel>
           </div>
+          <AppAuditWorkspaceHost />
+          </div>
 
           {/* Mobile Thumb-Zone Bottom Navigation Bar (<768px) */}
           <nav
@@ -2436,8 +2454,15 @@ function AppWorkspaceShell() {
           </div>
         </main>
       )}
+
+      {appMode === 'MCP_API' && (
+        <main className="flex-1 overflow-y-auto p-2.5 sm:p-4">
+          <div className="max-w-7xl mx-auto bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl">
+            <McpWorkspaceViewer />
+          </div>
+        </main>
+      )}
         </div>
-        {appMode !== 'SDD' && <AppAuditWorkspaceHost />}
       </div>
     </div>
   );

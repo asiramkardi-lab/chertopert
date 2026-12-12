@@ -32,10 +32,10 @@ function parseToolJson(result: Awaited<ReturnType<typeof executeMcpAction>>): Re
 }
 
 describe('FEI MCP Full-Coverage Protocol Compliance & Registry Parity', () => {
-  it('registers all 46 tools, 13 resources/templates, and 12 skills/prompts with 100% catalog parity', async () => {
-    expect(MCP_TOOLS_CATALOG).toHaveLength(46);
-    expect(MCP_RESOURCES_CATALOG).toHaveLength(13);
-    expect(MCP_PROMPTS_SKILLS_CATALOG).toHaveLength(12);
+  it('registers all 62 tools, 18 resources/templates, and 18 skills/prompts with 100% catalog parity', async () => {
+    expect(MCP_TOOLS_CATALOG).toHaveLength(62);
+    expect(MCP_RESOURCES_CATALOG).toHaveLength(18);
+    expect(MCP_PROMPTS_SKILLS_CATALOG).toHaveLength(18);
 
     await withMcpClient(async client => {
       const [toolsRes, resourcesRes, templatesRes, promptsRes] = await Promise.all([
@@ -213,9 +213,9 @@ describe('FEI MCP Live Tool, Resource & Skill Execution Across All Domains', () 
       name: 'fei://registry/manifest'
     })) as { contents: Array<{ text: string; mimeType?: string }> };
     const manifestJson = JSON.parse(manifestRes.contents[0].text);
-    expect(manifestJson.counts.tools).toBe(46);
-    expect(manifestJson.counts.resources).toBe(13);
-    expect(manifestJson.counts.promptsAndSkills).toBe(12);
+    expect(manifestJson.counts.tools).toBe(62);
+    expect(manifestJson.counts.resources).toBe(18);
+    expect(manifestJson.counts.promptsAndSkills).toBe(18);
 
     const sessionDocRes = (await executeMcpAction({
       kind: 'resource',

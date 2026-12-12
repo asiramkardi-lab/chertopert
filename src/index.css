@@ -265,12 +265,160 @@ html:not(.dark) .fei-validity-badge-invalid {
   color: #9f1239;
 }
 
+@keyframes feiAuditBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes feiAuditEnterRight {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes feiAuditEnterLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-18px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes feiAuditEnterTop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes feiAuditEnterBottom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes feiAuditEnterFloat {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.955);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes feiAuditEnterFullscreen {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes feiAuditChipEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes feiAuditContentSettle {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fei-audit-backdrop-in {
+  animation: feiAuditBackdropIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity;
+}
+
+.fei-audit-enter-right {
+  animation: feiAuditEnterRight 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.fei-audit-enter-left {
+  animation: feiAuditEnterLeft 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.fei-audit-enter-top {
+  animation: feiAuditEnterTop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.fei-audit-enter-bottom {
+  animation: feiAuditEnterBottom 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.fei-audit-enter-float {
+  animation: feiAuditEnterFloat 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.fei-audit-enter-fullscreen {
+  animation: feiAuditEnterFullscreen 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.fei-audit-chip-enter {
+  animation: feiAuditChipEnter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.fei-audit-content-settle {
+  animation: feiAuditContentSettle 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fei-sheet-up,
   .fei-scenario-enter,
   .fei-validity-badge-valid,
   .fei-validity-badge-warn,
-  .fei-validity-badge-invalid {
+  .fei-validity-badge-invalid,
+  .fei-audit-backdrop-in,
+  .fei-audit-enter-right,
+  .fei-audit-enter-left,
+  .fei-audit-enter-top,
+  .fei-audit-enter-bottom,
+  .fei-audit-enter-float,
+  .fei-audit-enter-fullscreen,
+  .fei-audit-chip-enter,
+  .fei-audit-content-settle {
     animation: none;
   }
 }

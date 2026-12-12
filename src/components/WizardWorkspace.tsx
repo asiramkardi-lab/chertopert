@@ -65,7 +65,11 @@ import {
 import { WizardStep1Timeframes, Step1Phase } from './WizardStep1Timeframes';
 import { WizardStep2Scenarios } from './WizardStep2Scenarios';
 import { WizardStep3DrillDown } from './WizardStep3DrillDown';
-import { useOptionalAuditWorkspace, useRegisterAppAuditBinding } from './AuditWorkspaceContext';
+import {
+  AppAuditWorkspaceHost,
+  useOptionalAuditWorkspace,
+  useRegisterAppAuditBinding
+} from './AuditWorkspaceContext';
 import { AuditBranchDescriptor } from './RealtimeScenarioAuditDeck';
 import { ElliottTreeLegBranch, ElliottTreeScenarioNode } from '../engine/fractalTreeBuilder';
 import { TargetProjectionBranchItem } from './TargetProjectionPanel';
@@ -2510,8 +2514,18 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Main Split Workspace: Dockable across LEFT / RIGHT / TOP / BOTTOM */}
-      <div className={`flex-1 min-h-0 flex flex-col ${getFlexDirectionForDock(wizardDock.dockPosition)} gap-2.5 md:gap-3 md:overflow-hidden`}>
+      {/* Main Split Workspace + Separate Audit Box directly underneath Milestone Ribbon (div[1]) */}
+      <div
+        className={`flex-1 min-h-0 flex ${
+          auditCtx?.isOpen &&
+          (auditCtx.prefs.mode === 'DOCK_TOP' || auditCtx.prefs.mode === 'DOCK_BOTTOM')
+            ? 'flex-col'
+            : 'flex-col md:flex-row'
+        } gap-2.5 md:gap-3 md:overflow-hidden`}
+      >
+        <div
+          className={`order-2 flex-1 min-w-0 min-h-0 flex flex-col ${getFlexDirectionForDock(wizardDock.dockPosition)} gap-2.5 md:gap-3 md:overflow-hidden`}
+        >
         {/* Chart Workspace */}
         <section
           className={`flex-1 min-h-0 flex-col min-w-0 ${
@@ -2899,6 +2913,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             />
           )}
         </DockableWorkspacePanel>
+        </div>
+        <AppAuditWorkspaceHost />
       </div>
 
       {/* Mobile Thumb-Zone Bottom Navigation Bar (<768px) */}

@@ -10,6 +10,7 @@ import { MCP_PROTOCOL_META } from '../catalog.ts';
 import { registerMcpPromptsAndSkills } from './promptsAndSkills.ts';
 import { registerMcpResources } from './resources.ts';
 import { registerEndToEndWorkflowTools } from './tools/endToEndWorkflowTools.ts';
+import { registerExtendedElliottTools } from './tools/extendedElliottTools.ts';
 import { registerFractalAndWorkspaceTools } from './tools/fractalAndWorkspaceTools.ts';
 import { registerIndicatorsAndPivotsTools } from './tools/indicatorsAndPivotsTools.ts';
 import { registerMarketDataTools } from './tools/marketDataTools.ts';
@@ -30,6 +31,7 @@ export function createFeiMcpServer(): McpServer {
   registerProjectionAndGeometryTools(server);
   registerFractalAndWorkspaceTools(server);
   registerEndToEndWorkflowTools(server);
+  registerExtendedElliottTools(server);
   registerMcpResources(server);
   registerMcpPromptsAndSkills(server);
 

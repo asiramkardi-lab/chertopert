@@ -5,7 +5,7 @@
  * (LEFT | RIGHT | TOP | BOTTOM), Fullscreen, and Minimizable Evaluation & Audit Studio Shell.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Maximize2,
   Minimize2,
@@ -163,12 +163,17 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
   children
 }) => {
   const windowRef = useRef<HTMLDivElement | null>(null);
+  const chipRef = useRef<HTMLDivElement | null>(null);
+  const prevRectRef = useRef<DOMRect | null>(null);
+  const prevModeRef = useRef<AuditWindowMode>(prefs.mode);
+  const activeAnimRef = useRef<Animation | null>(null);
   const [viewportSize, setViewportSize] = useState(() => ({
     width: typeof window !== 'undefined' ? window.innerWidth : 1280,
     height: typeof window !== 'undefined' ? window.innerHeight : 800
   }));
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
+  const [isMorphing, setIsMorphing] = useState(false);
 
   const isMobileViewport = viewportSize.width < 640;
   const isAppScope = scope === 'APP';
@@ -190,6 +195,10 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && prefs.mode === 'FULLSCREEN') {
         e.stopPropagation();
+        const activeEl = windowRef.current;
+        if (activeEl && typeof activeEl.getBoundingClientRect === 'function') {
+          prevRectRef.current = activeEl.getBoundingClientRect();
+        }
         onChangePrefs(prev => ({ ...prev, mode: prev.lastNonMinMode }));
       }
     };
@@ -203,12 +212,113 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
     const raf = window.requestAnimationFrame(() => {
       window.dispatchEvent(new Event('resize'));
     });
-    return () => window.cancelAnimationFrame(raf);
+    const settleTimer = window.setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 390);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(settleTimer);
+    };
   }, [prefs.mode, prefs.dockWidth, prefs.dockVerticalHeight]);
+
+  // Capture live bounding rect before mode change and smoothly FLIP-morph into the next state
+  const captureCurrentRect = useCallback(() => {
+    const activeEl = prefs.mode === 'MINIMIZED' ? chipRef.current : windowRef.current;
+    if (activeEl && typeof activeEl.getBoundingClientRect === 'function') {
+      prevRectRef.current = activeEl.getBoundingClientRect();
+    } else {
+      prevRectRef.current = null;
+    }
+  }, [prefs.mode]);
+
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    const prevMode = prevModeRef.current;
+    const nextMode = prefs.mode;
+    prevModeRef.current = nextMode;
+
+    if (prevMode === nextMode) return;
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const targetEl = nextMode === 'MINIMIZED' ? chipRef.current : windowRef.current;
+    const prevRect = prevRectRef.current;
+    prevRectRef.current = null;
+
+    if (prefersReduced || !targetEl || !prevRect || typeof targetEl.animate !== 'function') {
+      return;
+    }
+
+    const nextRect = targetEl.getBoundingClientRect();
+    if (nextRect.width < 1 || nextRect.height < 1 || prevRect.width < 1 || prevRect.height < 1) {
+      return;
+    }
+
+    const dx = prevRect.left - nextRect.left;
+    const dy = prevRect.top - nextRect.top;
+    const sx = prevRect.width / nextRect.width;
+    const sy = prevRect.height / nextRect.height;
+
+    if (
+      Math.abs(dx) < 1 &&
+      Math.abs(dy) < 1 &&
+      Math.abs(sx - 1) < 0.01 &&
+      Math.abs(sy - 1) < 0.01
+    ) {
+      return;
+    }
+
+    activeAnimRef.current?.cancel();
+    setIsMorphing(true);
+
+    const prevOrigin = targetEl.style.transformOrigin;
+    const prevWillChange = targetEl.style.willChange;
+    targetEl.style.transformOrigin = 'top left';
+    targetEl.style.willChange = 'transform, opacity';
+
+    const anim = targetEl.animate(
+      [
+        {
+          transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+          opacity: prevMode === 'MINIMIZED' || nextMode === 'MINIMIZED' ? 0.85 : 0.94
+        },
+        {
+          transform: 'translate3d(0, 0, 0) scale(1, 1)',
+          opacity: 1
+        }
+      ],
+      {
+        duration: 360,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'none'
+      }
+    );
+
+    activeAnimRef.current = anim;
+    const cleanup = () => {
+      if (activeAnimRef.current === anim) {
+        activeAnimRef.current = null;
+      }
+      targetEl.style.transformOrigin = prevOrigin;
+      targetEl.style.willChange = prevWillChange;
+      setIsMorphing(false);
+    };
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+  }, [prefs.mode]);
+
+  useEffect(() => {
+    return () => {
+      activeAnimRef.current?.cancel();
+    };
+  }, []);
 
   const setWindowMode = useCallback(
     (nextMode: AuditWindowMode) => {
+      captureCurrentRect();
       onChangePrefs(prev => {
+        if (prev.mode === nextMode) return prev;
         const nextLast =
           nextMode !== 'MINIMIZED' && nextMode !== 'FULLSCREEN'
             ? nextMode
@@ -222,7 +332,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
         return nextPrefs;
       });
     },
-    [onChangePrefs, storageKey]
+    [captureCurrentRect, onChangePrefs, storageKey]
   );
 
   useEffect(() => {
@@ -385,6 +495,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
     const isHealthy = hardFailsCount === 0 && warningsCount === 0;
     return (
       <div
+        ref={chipRef}
         data-testid="audit-window-minimized"
         data-window-scope={scope}
         onClick={e => e.stopPropagation()}
@@ -392,7 +503,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
           isAppScope
             ? 'fixed bottom-16 md:bottom-3.5 left-3.5 z-[950]'
             : 'absolute bottom-3 left-3 z-30'
-        } max-w-[calc(100%-1.75rem)] flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/95 dark:bg-[#070d1c]/95 backdrop-blur-md border border-cyan-400/60 dark:border-cyan-500/35 shadow-xl dark:shadow-2xl`}
+        } max-w-[calc(100%-1.75rem)] flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/95 dark:bg-[#070d1c]/95 backdrop-blur-md border border-cyan-400/60 dark:border-cyan-500/35 shadow-xl dark:shadow-2xl fei-audit-chip-enter transition-shadow duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:shadow-cyan-500/15`}
       >
         <div className="flex items-center gap-2 min-w-0">
           {hardFailsCount > 0 ? (
@@ -471,20 +582,25 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
     (effectiveMode === 'FLOAT' && safeFloatW >= 620) ||
     ((effectiveMode === 'DOCK_LEFT' || effectiveMode === 'DOCK_RIGHT') && prefs.dockWidth >= 540);
 
+  const smoothTransitionClass =
+    isDragging || isResizing || isMorphing
+      ? 'transition-none'
+      : 'transition-[width,height,box-shadow,border-color,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]';
+
   let wrapperClassName = '';
   let wrapperStyle: React.CSSProperties | undefined;
 
   if (effectiveMode === 'FULLSCREEN') {
     wrapperClassName =
-      'fixed inset-1.5 sm:inset-3 z-[960] flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-[#070c18] border border-cyan-400/60 dark:border-cyan-500/40 shadow-2xl dark:shadow-[0_24px_80px_rgba(0,0,0,0.75)]';
+      `fixed inset-1.5 sm:inset-3 z-[960] flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-[#070c18] border border-cyan-400/60 dark:border-cyan-500/40 shadow-2xl dark:shadow-[0_24px_80px_rgba(0,0,0,0.75)] ${isMorphing ? '' : 'fei-audit-enter-fullscreen'} ${smoothTransitionClass}`;
   } else if (isMobileViewport) {
     wrapperClassName =
       'fixed inset-x-0 bottom-0 top-12 z-[955] flex flex-col rounded-t-2xl overflow-hidden bg-white dark:bg-[#080d1a] border-t border-slate-200 dark:border-slate-700/80 shadow-2xl fei-sheet-up pb-safe';
   } else if (effectiveMode === 'FLOAT') {
     wrapperClassName = `${
       isAppScope ? 'fixed z-[950]' : 'absolute z-30'
-    } flex flex-col rounded-xl overflow-hidden bg-white/98 dark:bg-[#080d1a]/98 backdrop-blur-md border shadow-2xl dark:shadow-[0_20px_60px_rgba(0,0,0,0.68)] ${
-      isDragging || isResizing ? 'border-cyan-500 dark:border-cyan-400/75 select-none' : 'border-slate-300 dark:border-slate-700/85'
+    } flex flex-col rounded-xl overflow-hidden bg-white/98 dark:bg-[#080d1a]/98 backdrop-blur-md border shadow-2xl dark:shadow-[0_20px_60px_rgba(0,0,0,0.68)] ${isMorphing ? '' : 'fei-audit-enter-float'} ${smoothTransitionClass} ${
+      isDragging || isResizing ? 'border-cyan-500 dark:border-cyan-400/75 select-none shadow-[0_26px_72px_rgba(8,145,178,0.22)]' : 'border-slate-300 dark:border-slate-700/85'
     }`;
     wrapperStyle = {
       left: `${safeFloatX}px`,
@@ -494,25 +610,25 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
     };
   } else if (effectiveMode === 'DOCK_RIGHT') {
     wrapperClassName =
-      'relative shrink-0 h-full flex flex-col bg-white dark:bg-[#080d1a] border-l border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
+      `relative shrink-0 h-full flex flex-col bg-white dark:bg-[#080d1a] border-l border-slate-200 dark:border-slate-800 z-20 overflow-hidden ${isMorphing ? '' : 'fei-audit-enter-right'} ${smoothTransitionClass}`;
     wrapperStyle = {
       width: `${Math.min(prefs.dockWidth, Math.round(bounds.width * 0.58))}px`
     };
   } else if (effectiveMode === 'DOCK_LEFT') {
     wrapperClassName =
-      'relative shrink-0 h-full flex flex-col bg-white dark:bg-[#080d1a] border-r border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
+      `relative shrink-0 h-full flex flex-col bg-white dark:bg-[#080d1a] border-r border-slate-200 dark:border-slate-800 z-20 overflow-hidden ${isMorphing ? '' : 'fei-audit-enter-left'} ${smoothTransitionClass}`;
     wrapperStyle = {
       width: `${Math.min(prefs.dockWidth, Math.round(bounds.width * 0.58))}px`
     };
   } else if (effectiveMode === 'DOCK_BOTTOM') {
     wrapperClassName =
-      'relative shrink-0 w-full flex flex-col bg-white dark:bg-[#080d1a] border-t border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
+      `relative shrink-0 w-full flex flex-col bg-white dark:bg-[#080d1a] border-t border-slate-200 dark:border-slate-800 z-20 overflow-hidden ${isMorphing ? '' : 'fei-audit-enter-bottom'} ${smoothTransitionClass}`;
     wrapperStyle = {
       height: `${Math.min(prefs.dockVerticalHeight, Math.round(bounds.height * 0.62))}px`
     };
   } else if (effectiveMode === 'DOCK_TOP') {
     wrapperClassName =
-      'relative shrink-0 w-full flex flex-col bg-white dark:bg-[#080d1a] border-b border-slate-200 dark:border-slate-800 z-20 overflow-hidden';
+      `relative shrink-0 w-full flex flex-col bg-white dark:bg-[#080d1a] border-b border-slate-200 dark:border-slate-800 z-20 overflow-hidden ${isMorphing ? '' : 'fei-audit-enter-top'} ${smoothTransitionClass}`;
     wrapperStyle = {
       height: `${Math.min(prefs.dockVerticalHeight, Math.round(bounds.height * 0.62))}px`
     };
@@ -524,11 +640,12 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
         <div
           aria-hidden="true"
           onClick={() => setWindowMode(prefs.lastNonMinMode)}
-          className="fixed inset-0 z-[959] bg-slate-900/45 dark:bg-slate-950/70 backdrop-blur-xs"
+          className="fixed inset-0 z-[959] bg-slate-900/45 dark:bg-slate-950/70 backdrop-blur-xs fei-audit-backdrop-in"
         />
       )}
 
       <div
+        key={`${scope}-${effectiveMode}`}
         ref={windowRef}
         data-testid="audit-workspace-window"
         data-window-mode={effectiveMode}
@@ -789,7 +906,10 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
         </div>
 
         {/* Window Content Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+        <div
+          key={`body-${effectiveMode}`}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain fei-audit-content-settle"
+        >
           {children({ isWideLayout, windowMode: effectiveMode })}
         </div>
 

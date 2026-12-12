@@ -21,6 +21,7 @@ import {
   MCP_TOOLS_CATALOG,
   buildMcpClientConfigs
 } from './src/mcp/catalog.ts';
+import { buildFeiOpenApiSpec } from './src/mcp/openapi.ts';
 import { executeMcpAction } from './src/mcp/server/bridge.ts';
 import { createFeiMcpServer } from './src/mcp/server/createMcpServer.ts';
 import {
@@ -326,6 +327,143 @@ async function startServer() {
       res.status(400).json({ ok: false, error: 'اجرای درخواست MCP با خطا مواجه شد.' });
     }
   });
+
+  app.post('/api/mcp/tools/:toolName', mcpJson, async (req, res) => {
+    try {
+      const toolName = String(req.params.toolName || '').trim();
+      const exists = MCP_TOOLS_CATALOG.some(t => t.name === toolName);
+      if (!exists) {
+        res.status(404).json({ ok: false, error: `ابزار MCP '${toolName}' یافت نشد.` });
+        return;
+      }
+      const args = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+      const result = await executeMcpAction({ kind: 'tool', name: toolName, args });
+      res.json({ ok: true, tool: toolName, result });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'MCP tool execution error';
+      console.error('[api/mcp/tools/:toolName]', msg);
+      res.status(400).json({ ok: false, error: msg });
+    }
+  });
+
+  app.get('/api/mcp/resources', (_req, res) => {
+    res.json({
+      ok: true,
+      count: MCP_RESOURCES_CATALOG.length,
+      resources: MCP_RESOURCES_CATALOG
+    });
+  });
+
+  app.post('/api/mcp/resources/read', mcpJson, async (req, res) => {
+    try {
+      const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
+      if (!uri || !uri.startsWith('fei://')) {
+        res.status(400).json({ ok: false, error: 'نشانی منبع (uri) باید با fei:// شروع شود.' });
+        return;
+      }
+      const result = await executeMcpAction({ kind: 'resource', name: uri });
+      res.json({ ok: true, uri, result });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'MCP resource read error';
+      console.error('[api/mcp/resources/read]', msg);
+      res.status(400).json({ ok: false, error: msg });
+    }
+  });
+
+  app.get('/api/mcp/prompts', (_req, res) => {
+    res.json({
+      ok: true,
+      count: MCP_PROMPTS_SKILLS_CATALOG.length,
+      prompts: MCP_PROMPTS_SKILLS_CATALOG
+    });
+  });
+
+  app.post('/api/mcp/prompts/:promptName', mcpJson, async (req, res) => {
+    try {
+      const promptName = String(req.params.promptName || '').trim();
+      const exists = MCP_PROMPTS_SKILLS_CATALOG.some(p => p.name === promptName);
+      if (!exists) {
+        res.status(404).json({ ok: false, error: `اسکیل/پرامپت '${promptName}' یافت نشد.` });
+        return;
+      }
+      const args = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+      const result = await executeMcpAction({ kind: 'prompt', name: promptName, args });
+      res.json({ ok: true, prompt: promptName, result });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'MCP prompt execution error';
+      console.error('[api/mcp/prompts/:promptName]', msg);
+      res.status(400).json({ ok: false, error: msg });
+    }
+  });
+
+  app.get('/api/openapi.json', (req, res) => {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http');
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000');
+    const origin = process.env.APP_URL || `${proto}://${host}`;
+    res.json(buildFeiOpenApiSpec(origin));
+  });
+
+  const renderSwaggerHtml = (_req: express.Request, res: express.Response) => {
+    res.type('html').send(`<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FEI Studio — API & Swagger (OpenAPI 3.1.0)</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #070b14; color: #e2e8f0; padding: 20px; }
+    .card { max-width: 1120px; margin: 0 auto 14px; background: #0b1120; border: 1px solid #1e293b; border-radius: 12px; padding: 14px 16px; }
+    h1 { margin: 0 0 6px; font-size: 18px; color: #fff; }
+    .meta { font-size: 12px; color: #94a3b8; }
+    .badge { display: inline-block; font-family: monospace; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-left: 8px; }
+    .GET { background: #0369a1; color: #fff; }
+    .POST { background: #047857; color: #fff; }
+    .DELETE { background: #be123c; color: #fff; }
+    .ep { border-top: 1px solid #1e293b; padding: 10px 0; }
+    .ep:first-child { border-top: none; }
+    .path { font-family: monospace; direction: ltr; display: inline-block; color: #67e8f9; font-weight: 600; font-size: 13px; }
+    .sum { font-size: 12px; color: #cbd5e1; margin-top: 4px; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>FEI Studio — Swagger / OpenAPI 3.1.0 Explorer</h1>
+    <div class="meta">سند رسمی JSON: <a href="/api/openapi.json" target="_blank" rel="noreferrer">/api/openapi.json</a> · برای اجرای تعاملی (Try it out) از تب <strong>MCP و API / Swagger</strong> داخل برنامه استفاده کنید.</div>
+  </div>
+  <div class="card" id="root">در حال بارگذاری مشخصات OpenAPI...</div>
+  <script>
+    fetch('/api/openapi.json').then(r => r.json()).then(spec => {
+      const root = document.getElementById('root');
+      root.innerHTML = '';
+      Object.entries(spec.paths || {}).forEach(([p, methods]) => {
+        Object.entries(methods).forEach(([m, op]) => {
+          const row = document.createElement('div');
+          row.className = 'ep';
+          const badge = document.createElement('span');
+          badge.className = 'badge ' + m.toUpperCase();
+          badge.textContent = m.toUpperCase();
+          const pathEl = document.createElement('span');
+          pathEl.className = 'path';
+          pathEl.textContent = p;
+          const sum = document.createElement('div');
+          sum.className = 'sum';
+          sum.textContent = (op && op.summary) || '';
+          row.appendChild(badge);
+          row.appendChild(pathEl);
+          row.appendChild(sum);
+          root.appendChild(row);
+        });
+      });
+    }).catch(() => {
+      document.getElementById('root').textContent = 'خطا در بارگذاری /api/openapi.json';
+    });
+  </script>
+</body>
+</html>`);
+  };
+  app.get('/api/swagger', renderSwaggerHtml);
+  app.get('/api/docs', renderSwaggerHtml);
 
   // ---------------------------------------------------------------------------
   // Frontend Serving (Vite Dev Middleware or Dist Bundle)

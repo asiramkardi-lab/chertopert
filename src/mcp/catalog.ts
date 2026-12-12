@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * FEI Model Context Protocol (MCP) Browser-Safe Full-Coverage Manifest & Catalog
- * Lists all 46 Tools, 13 Resources / URI Templates, and 12 Prompts / Skills
+ * Lists all 62 Tools, 18 Resources / URI Templates, and 18 Prompts / Skills
  * strictly aligned with Step 1 -> Step 2 -> Step 3 flow + separate optional Audit panel.
  */
 
@@ -616,6 +616,250 @@ export const MCP_TOOLS_CATALOG: readonly McpToolCatalogItem[] = [
     description: 'Synthesizes Rule Audit, TMV/PRZ Overlap, Confluence, Entry Trigger, Stop & TP1/TP2/TP3 + R:R.',
     engineSource: 'src/engine/targetProjectionEngine.ts',
     sampleInput: { assetId: 'BTCUSDT', timeframe: '1D' }
+  },
+
+  // 8. EXTENDED ELLIOTT COVERAGE (16 -> total 62 Tools)
+  {
+    name: 'tolerance_check_wave2_retracement',
+    title: 'Check Cardinal Rule 1 (Wave 2 Retracement with 0.1% Tolerance)',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Evaluates Wave 2 retracement against Wave 1 using FEI 0.1% float-safe tolerance layer.',
+    engineSource: 'src/engine/waveToleranceLayer.ts',
+    sampleInput: { len1: 100, retrace2: 61.8, tolerance: 0.001 }
+  },
+  {
+    name: 'tolerance_check_wave3_not_shortest',
+    title: 'Check Cardinal Rule 2 (Wave 3 Cannot Be Shortest)',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Evaluates Wave 3 length against Waves 1 and 5 using 0.1% equality tolerance.',
+    engineSource: 'src/engine/waveToleranceLayer.ts',
+    sampleInput: { len1: 100, len3: 161.8, len5: 100, tolerance: 0.001 }
+  },
+  {
+    name: 'tolerance_check_wave4_overlap',
+    title: 'Check Cardinal Rule 3 (Wave 4 / Wave 1 Overlap)',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Checks whether Wave 4 penetrates into Wave 1 price territory using 0.1% tolerance.',
+    engineSource: 'src/engine/waveToleranceLayer.ts',
+    sampleInput: { p1: 120, p4: 130, len1: 100, direction: 'BULLISH', tolerance: 0.001 }
+  },
+  {
+    name: 'tolerance_check_zigzag_wave_b',
+    title: 'Check Zigzag Wave B Retracement (<100% Wave A)',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Evaluates whether Zigzag Wave B stays below 100% of Wave A using 0.1% tolerance.',
+    engineSource: 'src/engine/waveToleranceLayer.ts',
+    sampleInput: { lenA: 100, retraceB: 61.8, tolerance: 0.001 }
+  },
+  {
+    name: 'tolerance_check_flat_wave_b',
+    title: 'Check Flat Wave B Retracement (>=61.8% Wave A)',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Evaluates whether Flat Wave B satisfies >=61.8% Wave A threshold with 0.1% cushion.',
+    engineSource: 'src/engine/waveToleranceLayer.ts',
+    sampleInput: { lenA: 100, retraceB: 90, tolerance: 0.001 }
+  },
+  {
+    name: 'tolerance_guard_manual_vertex_edit',
+    title: 'Pre-Commit Manual Vertex Edit Guard (Cardinal Rules 1/2/3)',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Tests a candidate manual vertex drag position with full candle bounds and clamps Cardinal Rule violations.',
+    engineSource: 'src/engine/waveToleranceLayer.ts',
+    sampleInput: {
+      pattern: 'IDEAL_CYCLE',
+      direction: 'BULLISH',
+      editedIndex: 2,
+      candidateCandleIndex: 35,
+      candidatePrice: 39000,
+      vertices: [
+        { label: '0', price: 40000, timestamp: 1700000000000, candleIndex: 5, isConfirmed: true },
+        { label: '1', price: 52000, timestamp: 1701000000000, candleIndex: 20, isConfirmed: true },
+        { label: '2', price: 45000, timestamp: 1702000000000, candleIndex: 35, isConfirmed: true },
+        { label: '3', price: 70000, timestamp: 1703000000000, candleIndex: 60, isConfirmed: true }
+      ]
+    }
+  },
+  {
+    name: 'chart_compute_sma_ema',
+    title: 'Compute SMA & EMA Moving Averages',
+    domain: 'INDICATORS_PIVOTS',
+    granularity: 'GRANULAR',
+    description: 'Computes Simple Moving Average (SMA) and Exponential Moving Average (EMA) series over OHLCV candles.',
+    engineSource: 'src/engine/chartToolsEngine.ts',
+    sampleInput: {
+      smaPeriod: 3,
+      emaPeriod: 3,
+      candles: [
+        { timestamp: 1700000000000, open: 100, high: 105, low: 98, close: 103, volume: 1000 },
+        { timestamp: 1700086400000, open: 103, high: 108, low: 101, close: 107, volume: 1200 },
+        { timestamp: 1700172800000, open: 107, high: 112, low: 106, close: 110, volume: 1500 },
+        { timestamp: 1700259200000, open: 110, high: 115, low: 109, close: 114, volume: 1600 }
+      ]
+    }
+  },
+  {
+    name: 'chart_compute_bollinger_bands',
+    title: 'Compute Bollinger Bands (Upper / Middle / Lower)',
+    domain: 'INDICATORS_PIVOTS',
+    granularity: 'GRANULAR',
+    description: 'Computes Bollinger Bands over candle closes for volatility & Wave 4/5 exhaustion.',
+    engineSource: 'src/engine/chartToolsEngine.ts',
+    sampleInput: {
+      period: 3,
+      stdDevMult: 2,
+      candles: [
+        { timestamp: 1700000000000, open: 100, high: 105, low: 98, close: 103, volume: 1000 },
+        { timestamp: 1700086400000, open: 103, high: 108, low: 101, close: 107, volume: 1200 },
+        { timestamp: 1700172800000, open: 107, high: 112, low: 106, close: 110, volume: 1500 },
+        { timestamp: 1700259200000, open: 110, high: 115, low: 109, close: 114, volume: 1600 }
+      ]
+    }
+  },
+  {
+    name: 'chart_compute_rsi',
+    title: 'Compute Wilder RSI Oscillator',
+    domain: 'INDICATORS_PIVOTS',
+    granularity: 'GRANULAR',
+    description: 'Computes Wilder Relative Strength Index (RSI) to evaluate Wave 3 vs Wave 5 divergence.',
+    engineSource: 'src/engine/chartToolsEngine.ts',
+    sampleInput: {
+      period: 3,
+      candles: [
+        { timestamp: 1700000000000, open: 100, high: 105, low: 98, close: 103, volume: 1000 },
+        { timestamp: 1700086400000, open: 103, high: 108, low: 101, close: 107, volume: 1200 },
+        { timestamp: 1700172800000, open: 107, high: 112, low: 106, close: 110, volume: 1500 },
+        { timestamp: 1700259200000, open: 110, high: 115, low: 109, close: 114, volume: 1600 },
+        { timestamp: 1700345600000, open: 114, high: 116, low: 110, close: 111, volume: 1400 }
+      ]
+    }
+  },
+  {
+    name: 'chart_compute_macd',
+    title: 'Compute MACD (Line / Signal / Histogram)',
+    domain: 'INDICATORS_PIVOTS',
+    granularity: 'GRANULAR',
+    description: 'Computes MACD line, signal line, and histogram for momentum peaks and divergence.',
+    engineSource: 'src/engine/chartToolsEngine.ts',
+    sampleInput: {
+      fastPeriod: 2,
+      slowPeriod: 4,
+      signalPeriod: 2,
+      candles: [
+        { timestamp: 1700000000000, open: 100, high: 105, low: 98, close: 103, volume: 1000 },
+        { timestamp: 1700086400000, open: 103, high: 108, low: 101, close: 107, volume: 1200 },
+        { timestamp: 1700172800000, open: 107, high: 112, low: 106, close: 110, volume: 1500 },
+        { timestamp: 1700259200000, open: 110, high: 115, low: 109, close: 114, volume: 1600 },
+        { timestamp: 1700345600000, open: 114, high: 116, low: 110, close: 111, volume: 1400 },
+        { timestamp: 1700432000000, open: 111, high: 118, low: 110, close: 117, volume: 1800 }
+      ]
+    }
+  },
+  {
+    name: 'chart_compute_vwap',
+    title: 'Compute Anchored Cumulative VWAP',
+    domain: 'INDICATORS_PIVOTS',
+    granularity: 'GRANULAR',
+    description: 'Computes cumulative Volume-Weighted Average Price anchored at the first candle.',
+    engineSource: 'src/engine/chartToolsEngine.ts',
+    sampleInput: {
+      candles: [
+        { timestamp: 1700000000000, open: 100, high: 105, low: 98, close: 103, volume: 1000 },
+        { timestamp: 1700086400000, open: 103, high: 108, low: 101, close: 107, volume: 1200 },
+        { timestamp: 1700172800000, open: 107, high: 112, low: 106, close: 110, volume: 1500 }
+      ]
+    }
+  },
+  {
+    name: 'chart_convert_heikin_ashi',
+    title: 'Convert OHLCV Candles to Heikin-Ashi',
+    domain: 'INDICATORS_PIVOTS',
+    granularity: 'GRANULAR',
+    description: 'Smooths raw candlestick noise into Heikin-Ashi candles for trend clarity.',
+    engineSource: 'src/engine/chartToolsEngine.ts',
+    sampleInput: {
+      candles: [
+        { timestamp: 1700000000000, open: 100, high: 105, low: 98, close: 103, volume: 1000 },
+        { timestamp: 1700086400000, open: 103, high: 108, low: 101, close: 107, volume: 1200 }
+      ]
+    }
+  },
+  {
+    name: 'drawing_compute_ratio_annotations',
+    title: 'Compute Live Fibonacci / Elliott / Harmonic Ratio Annotations',
+    domain: 'FRACTAL_WORKSPACE',
+    granularity: 'GRANULAR',
+    description: 'Computes leg-to-leg Fibonacci ratios (AB/XA, W2/W1, W3/W1, etc.) for drawn points.',
+    engineSource: 'src/engine/patternDrawingTools.ts',
+    sampleInput: {
+      kind: 'ELLIOTT_IMPULSE',
+      points: [
+        { candleIndex: 0, price: 100 },
+        { candleIndex: 10, price: 130 },
+        { candleIndex: 18, price: 112 },
+        { candleIndex: 35, price: 160 }
+      ]
+    }
+  },
+  {
+    name: 'drawing_adapt_pattern_transition',
+    title: 'Adapt Vertices When Switching Elliott Pattern Family',
+    domain: 'FRACTAL_WORKSPACE',
+    granularity: 'GRANULAR',
+    description: 'Safely adapts wave vertices and labels when converting between pattern families.',
+    engineSource: 'src/engine/patternDrawingTools.ts',
+    sampleInput: {
+      fromPattern: 'IDEAL_CYCLE',
+      toPattern: 'TERMINAL',
+      parentRole: 'ROOT',
+      vertices: [
+        { label: '0', price: 100, timestamp: 1700000000000, candleIndex: 0, isConfirmed: true },
+        { label: '1', price: 130, timestamp: 1701000000000, candleIndex: 10, isConfirmed: true },
+        { label: '2', price: 112, timestamp: 1702000000000, candleIndex: 20, isConfirmed: true },
+        { label: '3', price: 160, timestamp: 1703000000000, candleIndex: 35, isConfirmed: true }
+      ]
+    }
+  },
+  {
+    name: 'scenario_audit_batch_invalidity',
+    title: 'Batch Audit Multiple Scenarios for Rule Invalidity',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'COMPOSITE',
+    description: 'Audits scenarios against RulesEngine, Excluded Flat & Invalid Triangle checks; groups invalid IDs.',
+    engineSource: 'src/engine/scenarioBatchUtils.ts',
+    sampleInput: {
+      parentRole: 'ROOT',
+      parentWaveLabel: '',
+      scenarios: [
+        {
+          id: 'sc_valid',
+          name: 'Valid Impulse',
+          patternType: 'IDEAL_CYCLE',
+          direction: 'BULLISH',
+          timeframe: '1D',
+          vertices: [
+            { label: '0', price: 100, timestamp: 1700000000000, candleIndex: 0, isConfirmed: true },
+            { label: '1', price: 120, timestamp: 1701000000000, candleIndex: 10, isConfirmed: true },
+            { label: '2', price: 108, timestamp: 1702000000000, candleIndex: 20, isConfirmed: true },
+            { label: '3', price: 150, timestamp: 1703000000000, candleIndex: 35, isConfirmed: true }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    name: 'extension_tmv_quick_calculator',
+    title: 'Session 18-19 TMV Prime / Ideal / Alternate Calculator',
+    domain: 'PROJECTIONS_GEOMETRY',
+    granularity: 'GRANULAR',
+    description: 'Computes exact TMV Prime, Ideal, and Alternate price targets from Wave 0, 1, and 2 pivots.',
+    engineSource: 'src/engine/extensionEngine.ts',
+    sampleInput: { wave0Price: 100, wave1Price: 150, wave2Price: 120, direction: 'BULLISH' }
   }
 ];
 
@@ -626,7 +870,7 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     isTemplate: false,
     mimeType: 'application/json',
     title: 'FEI MCP Full Registry Manifest',
-    description: 'Complete structured JSON manifest of all 46 Tools, 13 Resources, 12 Skills/Prompts & Step Invariants.'
+    description: 'Complete structured JSON manifest of all 62 Tools, 18 Resources, 18 Skills/Prompts & Step Invariants.'
   },
   {
     name: 'sdd-concepts',
@@ -723,6 +967,46 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     mimeType: 'application/json',
     title: 'Executable MCP Skill Specification & Playbook',
     description: 'Returns step-by-step tool invocation recipe and invariants for any FEI skill ID.'
+  },
+  {
+    name: 'rules-tolerance-layer',
+    uri: 'fei://rules/tolerance-layer',
+    isTemplate: false,
+    mimeType: 'application/json',
+    title: 'Cardinal Rule Tolerance Layer (0.1% Boundary Spec)',
+    description: 'Official FEI 0.1% float-safe tolerance cushion for Wave 2, 3, 4, Zigzag B, Flat B & edit guards.'
+  },
+  {
+    name: 'reference-extension-tmv',
+    uri: 'fei://reference/extension-tmv',
+    isTemplate: false,
+    mimeType: 'application/json',
+    title: 'Sessions 15–19 Extension & TMV Target Formulas',
+    description: 'Exact formulas for TMV Prime, Ideal, Alternate, extensions, and Failure Wave 5.'
+  },
+  {
+    name: 'reference-drawing-tools',
+    uri: 'fei://reference/drawing-tools',
+    isTemplate: false,
+    mimeType: 'application/json',
+    title: 'Pattern Drawing Ratio Annotations & Transition Matrix',
+    description: 'Reference guide for live ratio annotations, drawing kinds, and safe pattern transitions.'
+  },
+  {
+    name: 'reference-angle-and-confluence',
+    uri: 'fei://reference/angle-and-confluence',
+    isTemplate: false,
+    mimeType: 'application/json',
+    title: 'Scale-Invariant Angle, Divergence & PRZ Confluence Reference',
+    description: 'Reference spec for multi-wave PRZ confluence clustering, slope divergence, and penetration depth.'
+  },
+  {
+    name: 'docs-audit-workspace-guide',
+    uri: 'fei://docs/audit-workspace-guide',
+    isTemplate: false,
+    mimeType: 'application/json',
+    title: 'Independent Audit Workspace Guide (ممیزی و ارزیابی تغییرات)',
+    description: 'Architecture, window modes, smooth animations, and validation tools for the separate Audit workspace.'
   }
 ];
 
@@ -831,6 +1115,66 @@ export const MCP_PROMPTS_SKILLS_CATALOG: readonly McpPromptSkillCatalogItem[] = 
     description: 'Coordinates subwave edits across timeframes without endpoint drift or parent-child role mismatch.',
     args: [{ name: 'assetId', required: true, description: 'Asset identifier' }],
     sampleArgs: { assetId: 'BTCUSDT' }
+  },
+  {
+    name: 'skill_tolerance_boundary_audit',
+    title: 'Cardinal Rule 0.1% Boundary & Manual Edit Guard Specialist',
+    category: 'SEPARATE_AUDIT',
+    description: 'Audits exact float-drift boundaries on Wave 2, Wave 3, Wave 4, Zigzag B, and Flat B rules.',
+    args: [{ name: 'assetId', required: true, description: 'Asset identifier' }],
+    sampleArgs: { assetId: 'BTCUSDT' }
+  },
+  {
+    name: 'skill_pattern_conversion_wizard',
+    title: 'Pattern Transition & Live Ratio Annotation Wizard',
+    category: 'PATTERN_SKILL',
+    description: 'Safely converts wave labels between Elliott pattern families and refreshes ratio annotations.',
+    args: [
+      { name: 'fromPattern', required: true, description: 'Source pattern family' },
+      { name: 'toPattern', required: true, description: 'Target pattern family' }
+    ],
+    sampleArgs: { fromPattern: 'IDEAL_CYCLE', toPattern: 'TERMINAL' }
+  },
+  {
+    name: 'skill_tmv_extension_forecast',
+    title: 'Sessions 18–19 TMV Prime / Ideal / Alternate Target Forecaster',
+    category: 'PROJECTION_SKILL',
+    description: 'Computes quick TMV targets from W0/W1/W2 pivots and cross-checks with extension & PRZ confluence.',
+    args: [
+      { name: 'assetId', required: true, description: 'Asset identifier' },
+      { name: 'direction', required: false, description: 'BULLISH or BEARISH' }
+    ],
+    sampleArgs: { assetId: 'BTCUSDT', direction: 'BULLISH' }
+  },
+  {
+    name: 'skill_batch_scenario_cleanup',
+    title: 'Batch Scenario Invalidity Audit & Cleanup Playbook',
+    category: 'SEPARATE_AUDIT',
+    description: 'Scans multiple scenarios simultaneously to flag invalid motive, corrective, and sequential counts.',
+    args: [{ name: 'assetId', required: true, description: 'Asset identifier' }],
+    sampleArgs: { assetId: 'BTCUSDT' }
+  },
+  {
+    name: 'skill_indicator_confluence_scan',
+    title: 'Technical Indicator Confluence Scan (SMA/EMA, Bollinger, RSI, MACD, VWAP)',
+    category: 'PROJECTION_SKILL',
+    description: 'Confirms Elliott wave exhaustion, Wave 3 peaks, and Wave 5 divergence across 5 core indicators.',
+    args: [
+      { name: 'assetId', required: true, description: 'Asset identifier' },
+      { name: 'timeframe', required: false, description: 'Timeframe (e.g. 1D, 4H)' }
+    ],
+    sampleArgs: { assetId: 'BTCUSDT', timeframe: '1D' }
+  },
+  {
+    name: 'skill_heikin_ashi_trend_filter',
+    title: 'Heikin-Ashi Impulsive vs Corrective Noise Filter',
+    category: 'PROJECTION_SKILL',
+    description: 'Smooths raw candlestick volatility into Heikin-Ashi bars to clarify Elliott impulse legs.',
+    args: [
+      { name: 'assetId', required: true, description: 'Asset identifier' },
+      { name: 'timeframe', required: false, description: 'Timeframe (e.g. 4H, 1D)' }
+    ],
+    sampleArgs: { assetId: 'ETHUSDT', timeframe: '4H' }
   }
 ];
 

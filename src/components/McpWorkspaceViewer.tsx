@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * Interactive In-App Model Context Protocol (MCP) Inspector & Runner
- * Browses and executes real FEI MCP Tools (46), Resources (13), Prompts/Skills (12),
+ * Browses and executes real FEI MCP Tools (62), Resources (18), Prompts/Skills (18),
  * and Client Transport Configs via `/api/mcp/manifest` & `/api/mcp/execute`.
  */
 
@@ -20,6 +20,8 @@ import {
   McpToolCatalogItem
 } from '../mcp/catalog';
 import {
+  BookOpen,
+  Braces,
   Check,
   CheckCircle2,
   Code2,
@@ -36,8 +38,11 @@ import {
   Wrench,
   XCircle
 } from 'lucide-react';
+import { buildToolParameterSummary } from '../mcp/openapi';
+import { McpSwaggerExplorer } from './McpSwaggerExplorer';
+import { McpDocsReference } from './McpDocsReference';
 
-type InspectorKind = 'TOOLS' | 'RESOURCES' | 'PROMPTS' | 'CONFIG';
+type InspectorKind = 'TOOLS' | 'RESOURCES' | 'PROMPTS' | 'SWAGGER' | 'DOCS' | 'CONFIG';
 
 interface ExecutionResultState {
   ok: boolean;
@@ -446,6 +451,32 @@ export const McpWorkspaceViewer: React.FC = () => {
           </button>
           <button
             type="button"
+            data-testid="mcp-tab-swagger"
+            onClick={() => setSection('SWAGGER')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              section === 'SWAGGER'
+                ? 'bg-emerald-700 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Braces className="w-3.5 h-3.5" />
+            <span>API و Swagger</span>
+          </button>
+          <button
+            type="button"
+            data-testid="mcp-tab-docs"
+            onClick={() => setSection('DOCS')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              section === 'DOCS'
+                ? 'bg-cyan-700 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>مستندات کامل</span>
+          </button>
+          <button
+            type="button"
             data-testid="mcp-tab-config"
             onClick={() => setSection('CONFIG')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
@@ -459,7 +490,7 @@ export const McpWorkspaceViewer: React.FC = () => {
           </button>
         </div>
 
-        {section !== 'CONFIG' && (
+        {section !== 'CONFIG' && section !== 'SWAGGER' && section !== 'DOCS' && (
           <div className="relative w-full sm:w-64 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -534,7 +565,11 @@ export const McpWorkspaceViewer: React.FC = () => {
       )}
 
       {/* Main Content Area */}
-      {section === 'CONFIG' ? (
+      {section === 'SWAGGER' ? (
+        <McpSwaggerExplorer origin={origin} />
+      ) : section === 'DOCS' ? (
+        <McpDocsReference />
+      ) : section === 'CONFIG' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -760,6 +795,40 @@ export const McpWorkspaceViewer: React.FC = () => {
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                     {activeTool.description}
                   </p>
+                  {(() => {
+                    const params = buildToolParameterSummary(activeTool);
+                    if (params.length === 0) return null;
+                    return (
+                      <div className="pt-1.5 flex flex-wrap items-center gap-1.5">
+                        {params.map(p => (
+                          <span
+                            key={p.name}
+                            dir="ltr"
+                            className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-[10px] text-slate-700 dark:text-slate-300"
+                          >
+                            <strong className="text-cyan-700 dark:text-cyan-300">{p.name}</strong>: {p.type}
+                          </span>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopy(
+                              `tool-curl-${activeTool.name}`,
+                              `curl -sS -X POST "${origin}/api/mcp/tools/${activeTool.name}" -H "Content-Type: application/json" -d '${toolArgsJson}'`
+                            )
+                          }
+                          className="mr-auto inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[10px] text-slate-700 dark:text-slate-300 hover:border-cyan-400"
+                        >
+                          {copiedKey === `tool-curl-${activeTool.name}` ? (
+                            <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedKey === `tool-curl-${activeTool.name}` ? 'کپی شد' : 'کپی cURL'}</span>
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="space-y-1.5">
