@@ -1,11 +1,13 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * FEI MCP Extended Elliott Wave Tools (16 real tools -> total 62 tools!)
+ * FEI MCP Extended Elliott Wave Tools (26 real tools -> total 72 tools!)
  * Exposes Tolerance Layer (0.1% cardinal rule boundaries & manual edit guard),
  * Chart Indicators (SMA, EMA, Bollinger Bands, RSI, MACD, VWAP, Heikin-Ashi),
  * Pattern Drawing Ratio Annotations & Pattern Transition Adapter,
- * Batch Invalidity Scenario Audit, and Session 18-19 TMV Calculator.
+ * Batch Invalidity Scenario Audit, Session 18-19 TMV Calculator,
+ * Audit Report Snapshots & Comparison, Invalidation Price Alerts, Smart Auto-Fix Plans,
+ * and Complete Neutral Triangle & Complex Corrective Evaluators.
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -27,6 +29,13 @@ import {
   getPatternLabelShort
 } from '../../../engine/patternDrawingTools.ts';
 import { auditScenariosForInvalidity } from '../../../engine/scenarioBatchUtils.ts';
+import {
+  buildAuditSnapshot,
+  compareAuditSnapshots
+} from '../../../engine/auditReportHistory.ts';
+import { evaluateInvalidationAlert } from '../../../engine/invalidationAlertEngine.ts';
+import { PATTERN_LABELS_FA, RulesEngine } from '../../../engine/rulesEngine.ts';
+import { PatternEngines } from '../../../engine/patternEngines.ts';
 import {
   WAVE_NUMERIC_TOLERANCE,
   evaluateFlatWaveB,
@@ -529,6 +538,426 @@ export function registerExtendedElliottTools(server: McpServer): void {
         inputs: { wave0Price, wave1Price, wave2Price },
         tmv: calculateTMVTargets(v0, v1, v2)
       });
+    }
+  );
+
+  // 17. Audit Report Snapshot Builder (matches localStorage auto-save format)
+  server.registerTool(
+    'audit_snapshot_build',
+    {
+      title: 'Build Fingerprinted Audit Report Snapshot',
+      description:
+        'Validates a scenario and produces a structured, fingerprinted AuditReportSnapshot ready for local history persistence and comparison.',
+      inputSchema: {
+        scenarioId: z.string().min(1).default('sc_active'),
+        scenarioName: z.string().min(1).default('Active Scenario'),
+        scenarioColor: z.string().default('#06b6d4'),
+        patternType: PatternFamilySchema,
+        direction: WaveDirectionSchema.default('BULLISH'),
+        timeframe: z.string().default('1D'),
+        parentRole: WaveRoleSchema.default('ROOT'),
+        parentWaveLabel: z.string().default(''),
+        vertices: z.array(WaveVertexSchema).min(2),
+        candles: z.array(CandleSchema).optional()
+      }
+    },
+    async ({
+      scenarioId,
+      scenarioName,
+      scenarioColor,
+      patternType,
+      direction,
+      timeframe,
+      parentRole,
+      parentWaveLabel,
+      vertices,
+      candles
+    }) => {
+      const normVerts = normalizeVertices(vertices);
+      const normCandles = candles ? normalizeCandles(candles) : [];
+      const summary = RulesEngine.validateStructure(
+        patternType as PatternFamily,
+        normVerts,
+        direction,
+        parentRole as WaveRole,
+        parentWaveLabel,
+        normCandles
+      );
+      const snapshot = buildAuditSnapshot({
+        scenarioId,
+        scenarioName,
+        scenarioColor,
+        patternType: patternType as PatternFamily,
+        direction,
+        timeframe,
+        summary
+      });
+      return okToolResult('Audit report snapshot built.', snapshot);
+    }
+  );
+
+  // 18. Side-by-Side Audit Snapshot / Scenario Comparison
+  server.registerTool(
+    'audit_snapshots_compare',
+    {
+      title: 'Compare Two Scenario Audit Results Side by Side',
+      description:
+        'Evaluates two scenarios (or two versions of the same scenario) and returns validity/confidence/error deltas, winner selection, and rule-by-rule diffs.',
+      inputSchema: {
+        scenarioA: z.object({
+          id: z.string().default('sc_a'),
+          name: z.string().default('Scenario A'),
+          color: z.string().default('#06b6d4'),
+          patternType: PatternFamilySchema,
+          direction: WaveDirectionSchema.default('BULLISH'),
+          timeframe: z.string().default('1D'),
+          vertices: z.array(WaveVertexSchema).min(2)
+        }),
+        scenarioB: z.object({
+          id: z.string().default('sc_b'),
+          name: z.string().default('Scenario B'),
+          color: z.string().default('#8b5cf6'),
+          patternType: PatternFamilySchema,
+          direction: WaveDirectionSchema.default('BULLISH'),
+          timeframe: z.string().default('1D'),
+          vertices: z.array(WaveVertexSchema).min(2)
+        }),
+        parentRole: WaveRoleSchema.default('ROOT'),
+        parentWaveLabel: z.string().default(''),
+        candles: z.array(CandleSchema).optional()
+      }
+    },
+    async ({ scenarioA, scenarioB, parentRole, parentWaveLabel, candles }) => {
+      const normCandles = candles ? normalizeCandles(candles) : [];
+      const sumA = RulesEngine.validateStructure(
+        scenarioA.patternType as PatternFamily,
+        normalizeVertices(scenarioA.vertices),
+        scenarioA.direction,
+        parentRole as WaveRole,
+        parentWaveLabel,
+        normCandles
+      );
+      const sumB = RulesEngine.validateStructure(
+        scenarioB.patternType as PatternFamily,
+        normalizeVertices(scenarioB.vertices),
+        scenarioB.direction,
+        parentRole as WaveRole,
+        parentWaveLabel,
+        normCandles
+      );
+      const snapA = buildAuditSnapshot({
+        scenarioId: scenarioA.id,
+        scenarioName: scenarioA.name,
+        scenarioColor: scenarioA.color,
+        patternType: scenarioA.patternType as PatternFamily,
+        direction: scenarioA.direction,
+        timeframe: scenarioA.timeframe,
+        summary: sumA
+      });
+      const snapB = buildAuditSnapshot({
+        scenarioId: scenarioB.id,
+        scenarioName: scenarioB.name,
+        scenarioColor: scenarioB.color,
+        patternType: scenarioB.patternType as PatternFamily,
+        direction: scenarioB.direction,
+        timeframe: scenarioB.timeframe,
+        summary: sumB
+      });
+      return okToolResult(
+        'Side-by-side audit comparison completed.',
+        compareAuditSnapshots(snapA, snapB)
+      );
+    }
+  );
+
+  // 19. Invalidation Price Alert Evaluator
+  server.registerTool(
+    'invalidation_alert_evaluate',
+    {
+      title: 'Evaluate Invalidation Price Alert Status',
+      description:
+        'Checks whether a live price is SAFE, APPROACHING (within 1% or 2%), or BREACHED relative to a scenario invalidation price.',
+      inputSchema: {
+        scenarioName: z.string().default('Active Scenario'),
+        direction: WaveDirectionSchema.default('BULLISH'),
+        invalidationPrice: z.number().positive(),
+        currentPrice: z.number().positive(),
+        triggerMode: z.enum(['BREAK', 'APPROACH_1PCT', 'APPROACH_2PCT']).default('APPROACH_1PCT')
+      }
+    },
+    async ({ scenarioName, direction, invalidationPrice, currentPrice, triggerMode }) => {
+      const result = evaluateInvalidationAlert(
+        { scenarioName, direction, invalidationPrice, triggerMode },
+        currentPrice
+      );
+      return okToolResult('Invalidation price alert evaluated.', result);
+    }
+  );
+
+  // 20. Smart Auto-Fix Plan (Engine Fixes + Synthesized Better Alternative Patterns)
+  server.registerTool(
+    'audit_smart_autofix_plan',
+    {
+      title: 'Generate Smart Auto-Fix & Alternative Pattern Morph Plans',
+      description:
+        'Combines RulesEngine.generateFixSuggestions with top valid higher-scoring or error-reducing hypotheses from evaluateAllPatterns to guarantee actionable corrective suggestions.',
+      inputSchema: {
+        patternType: PatternFamilySchema,
+        direction: WaveDirectionSchema.default('BULLISH'),
+        parentRole: WaveRoleSchema.default('ROOT'),
+        parentWaveLabel: z.string().default(''),
+        vertices: z.array(WaveVertexSchema).min(2),
+        candles: z.array(CandleSchema).optional()
+      }
+    },
+    async ({ patternType, direction, parentRole, parentWaveLabel, vertices, candles }) => {
+      const normVerts = normalizeVertices(vertices);
+      const normCandles = candles ? normalizeCandles(candles) : [];
+      const summary = RulesEngine.validateStructure(
+        patternType as PatternFamily,
+        normVerts,
+        direction,
+        parentRole as WaveRole,
+        parentWaveLabel,
+        normCandles
+      );
+      const beforeHardFails = summary.rules.filter(r => r.type === 'HARD' && !r.passed).length;
+      const allEvals = RulesEngine.evaluateAllPatterns(
+        normVerts,
+        direction,
+        parentRole as WaveRole,
+        parentWaveLabel,
+        normCandles,
+        patternType as PatternFamily
+      );
+      const rawFixes = RulesEngine.generateFixSuggestions(
+        patternType as PatternFamily,
+        normVerts,
+        direction,
+        normCandles,
+        parentRole as WaveRole,
+        parentWaveLabel
+      );
+
+      const seenPatterns = new Set<PatternFamily>();
+      const actions: Array<{
+        id: string;
+        kind: 'MORPH_PATTERN' | 'ADJUST_VERTICES';
+        titleFa: string;
+        descriptionFa: string;
+        targetPattern?: PatternFamily;
+        projectedScore: number;
+        projectedValid: boolean;
+        resolvedErrorCount: number;
+      }> = [];
+
+      for (const fix of rawFixes) {
+        const nextPattern = (fix.targetPattern || patternType) as PatternFamily;
+        const nextVerts =
+          fix.updatedVertices ||
+          (nextPattern !== patternType
+            ? adaptVerticesForPatternTransition(
+                normVerts,
+                patternType as PatternFamily,
+                nextPattern,
+                parentRole as WaveRole
+              )
+            : normVerts);
+        const sim = RulesEngine.validateStructure(
+          nextPattern,
+          nextVerts,
+          direction,
+          parentRole as WaveRole,
+          parentWaveLabel,
+          normCandles
+        );
+        const afterHard = sim.rules.filter(r => r.type === 'HARD' && !r.passed).length;
+        if (sim.validityScore < summary.validityScore && afterHard >= beforeHardFails) continue;
+        if (fix.targetPattern) seenPatterns.add(fix.targetPattern);
+        actions.push({
+          id: fix.id,
+          kind: fix.kind,
+          titleFa: fix.titleFa,
+          descriptionFa: fix.descriptionFa,
+          targetPattern: fix.targetPattern,
+          projectedScore: sim.validityScore,
+          projectedValid: sim.isValid && afterHard === 0,
+          resolvedErrorCount: Math.max(0, beforeHardFails - afterHard)
+        });
+      }
+
+      const synthesized = allEvals
+        .filter(ev => {
+          if (ev.isCurrent || ev.status === 'INVALID' || seenPatterns.has(ev.patternType)) {
+            return false;
+          }
+          const altHard = ev.hardTotalCount - ev.hardPassCount;
+          return ev.validityScore > summary.validityScore || altHard < beforeHardFails;
+        })
+        .sort((a, b) => b.validityScore - a.validityScore)
+        .slice(0, actions.length === 0 ? 3 : 2);
+
+      for (const ev of synthesized) {
+        const altHard = ev.hardTotalCount - ev.hardPassCount;
+        actions.push({
+          id: `fix_alt_morph_${ev.patternType}`,
+          kind: 'MORPH_PATTERN',
+          titleFa: `تبدیل به ${ev.shortLabelFa}`,
+          descriptionFa:
+            ev.primaryReasonFa ||
+            `تبدیل به ${PATTERN_LABELS_FA[ev.patternType]} روی نقاط فعلی اعتبار بالاتری دارد.`,
+          targetPattern: ev.patternType,
+          projectedScore: ev.validityScore,
+          projectedValid: ev.status === 'VALID' && altHard === 0,
+          resolvedErrorCount: Math.max(0, beforeHardFails - altHard)
+        });
+      }
+
+      actions.sort((a, b) => {
+        if (a.projectedValid !== b.projectedValid) return a.projectedValid ? -1 : 1;
+        if (b.resolvedErrorCount !== a.resolvedErrorCount) {
+          return b.resolvedErrorCount - a.resolvedErrorCount;
+        }
+        return b.projectedScore - a.projectedScore;
+      });
+
+      return okToolResult('Smart auto-fix plan generated.', {
+        currentPattern: patternType,
+        currentScore: summary.validityScore,
+        currentHardFails: beforeHardFails,
+        actionCount: actions.length,
+        actions
+      });
+    }
+  );
+
+  // 21. Neutral / Indecision Triangle Market-State Evaluator
+  server.registerTool(
+    'triangle_market_indecision_eval',
+    {
+      title: 'Evaluate Neutral Triangle Market Indecision',
+      description:
+        'Evaluates whether market state (INDECISIVE vs CONFIDENT_TREND) and subwave counts confirm a neutral/horizontal triangle or keep diagonal alternative open.',
+      inputSchema: {
+        marketState: z.enum(['CONFIDENT_TREND', 'INDECISIVE']).default('INDECISIVE'),
+        subwaves: z.array(z.number().int().min(1).max(9)).max(7).optional(),
+        diagonalPossible: z.boolean().default(false)
+      }
+    },
+    async ({ marketState, subwaves, diagonalPossible }) => {
+      return okToolResult(
+        'Triangle market indecision evaluated.',
+        PatternEngines.evaluateTriangleMarketIndecision({
+          marketState,
+          subwaves,
+          diagonalPossible
+        })
+      );
+    }
+  );
+
+  // 22. Triangle Largest-Wave Classification (Counter / Irregular / Limited / Unlimited)
+  server.registerTool(
+    'triangle_largest_wave_classify',
+    {
+      title: 'Classify Neutral/Horizontal Triangle by Largest Wave',
+      description:
+        'Classifies a triangle into COUNTER (A largest), IRREGULAR (B largest), LIMITED (C largest), or UNLIMITED (D largest).',
+      inputSchema: {
+        legA: z.number().positive(),
+        legB: z.number().positive(),
+        legC: z.number().positive(),
+        legD: z.number().positive()
+      }
+    },
+    async ({ legA, legB, legC, legD }) => {
+      return okToolResult(
+        'Triangle classified by largest wave.',
+        PatternEngines.classifyTriangleByLargestWave({ legA, legB, legC, legD })
+      );
+    }
+  );
+
+  // 23. Triangle Trendline Touch Credibility Evaluator
+  server.registerTool(
+    'triangle_trendline_credibility',
+    {
+      title: 'Evaluate Triangle Trendline Touch Credibility',
+      description:
+        'Scores triangle trendline credibility based on touch count (3+ VALID, 2 MODERATE, 1 WEAK, 0 INVALID).',
+      inputSchema: {
+        touches: z.number().int().min(0).max(20)
+      }
+    },
+    async ({ touches }) => {
+      return okToolResult(
+        'Triangle trendline credibility evaluated.',
+        PatternEngines.evaluateTriangleTrendlineCredibility(touches)
+      );
+    }
+  );
+
+  // 24. Wave 5 Ending Triangle Evaluator
+  server.registerTool(
+    'triangle_wave5_ending_eval',
+    {
+      title: 'Evaluate Ending Triangle in Wave 5',
+      description:
+        'Classifies Wave 5 ending structure (TRIANGLE vs DIAGONAL vs IDEAL) and warns on sharp post-pattern reversals.',
+      inputSchema: {
+        wave5Structure: z.enum(['TRIANGLE', 'DIAGONAL', 'IDEAL']).default('TRIANGLE')
+      }
+    },
+    async ({ wave5Structure }) => {
+      return okToolResult(
+        'Wave 5 ending structure evaluated.',
+        PatternEngines.evaluateWave5EndingTriangle(wave5Structure)
+      );
+    }
+  );
+
+  // 25. Complex Corrective Credibility & Public Visibility Evaluator
+  server.registerTool(
+    'complex_credibility_eval',
+    {
+      title: 'Evaluate Complex Corrective Pattern Credibility',
+      description:
+        'Evaluates credibility tier and estimated public analyst visibility for complex combinations vs simple counts.',
+      inputSchema: {
+        isComplex: z.boolean().default(true),
+        hasSimpleConfirmation: z.boolean().default(false)
+      }
+    },
+    async ({ isComplex, hasSimpleConfirmation }) => {
+      return okToolResult(
+        'Complex pattern credibility evaluated.',
+        PatternEngines.evaluateComplexCredibility({ isComplex, hasSimpleConfirmation })
+      );
+    }
+  );
+
+  // 26. Complex Corrective Market-End Restriction Check
+  server.registerTool(
+    'complex_market_end_restriction',
+    {
+      title: 'Evaluate Complex Corrective Market-End Restriction',
+      description:
+        'Checks Bahari Session 16 rules for whether a complex combination is permitted at the live edge of the market or in past structure.',
+      inputSchema: {
+        isMarketEnd: z.boolean().default(true),
+        simplePatternPossible: z.boolean().default(false),
+        hasStrongConfirmation: z.boolean().default(false)
+      }
+    },
+    async ({ isMarketEnd, simplePatternPossible, hasStrongConfirmation }) => {
+      return okToolResult(
+        'Complex market-end restriction evaluated.',
+        PatternEngines.evaluateComplexMarketEndRestriction({
+          isMarketEnd,
+          simplePatternPossible,
+          hasStrongConfirmation
+        })
+      );
     }
   );
 }

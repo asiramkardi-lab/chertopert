@@ -13,6 +13,12 @@ import {
   SwaggerEndpointDoc
 } from '../mcp/openapi';
 import {
+  MCP_PROMPTS_SKILLS_CATALOG,
+  MCP_RESOURCES_CATALOG,
+  MCP_TOOLS_CATALOG
+} from '../mcp/catalog';
+import { buildSwaggerSampleResponse } from '../mcp/samplePayloads';
+import {
   Check,
   CheckCircle2,
   ChevronDown,
@@ -32,7 +38,7 @@ const TAG_LABELS: Record<TagFilter, string> = {
   System: 'سیستم و OpenAPI',
   'Market Data': 'داده بازار',
   'MCP Protocol': 'پروتکل MCP',
-  'MCP Tools (62)': 'ابزارهای REST (۶۲)',
+  'MCP Tools (72)': 'ابزارهای REST (۷۲)',
   'MCP Resources (18)': 'منابع (۱۸)',
   'MCP Skills & Prompts (18)': 'اسکیل‌ها (۱۸)'
 };
@@ -183,7 +189,7 @@ export const McpSwaggerExplorer: React.FC<{ origin: string }> = ({ origin }) => 
             </h4>
           </div>
           <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-            تمام مسیرهای REST بازار، پروتکل رسمی Streamable HTTP و فراخوانی مستقیم همه ۴۶ ابزار MCP با قابلیت اجرای زنده (Try it out).
+            تمام مسیرهای REST بازار، پروتکل رسمی Streamable HTTP و فراخوانی مستقیم همه ۷۲ ابزار MCP با قابلیت اجرای زنده (Try it out).
           </p>
         </div>
 
@@ -435,6 +441,89 @@ export const McpSwaggerExplorer: React.FC<{ origin: string }> = ({ origin }) => 
                       ))}
                     </div>
                   </div>
+
+                  {/* Complete Sample Request & Response JSON */}
+                  {(() => {
+                    const sampleReqJson = JSON.stringify(
+                      ep.method === 'POST'
+                        ? ep.sampleBody ?? {}
+                        : {
+                            method: ep.method,
+                            url: buildRequestUrl(ep),
+                            headers: ep.parameters?.some(p => p.in === 'header')
+                              ? { 'Mcp-Session-Id': '<SESSION_ID>' }
+                              : {}
+                          },
+                      null,
+                      2
+                    );
+                    const sampleResJson = JSON.stringify(
+                      buildSwaggerSampleResponse(
+                        ep.method,
+                        ep.path,
+                        MCP_TOOLS_CATALOG,
+                        MCP_RESOURCES_CATALOG,
+                        MCP_PROMPTS_SKILLS_CATALOG
+                      ),
+                      null,
+                      2
+                    );
+                    return (
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 pt-1">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="font-bold text-cyan-800 dark:text-cyan-300">
+                              نمونه درخواست (Request JSON)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(`req-${ep.id}`, sampleReqJson)}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[9.5px] text-slate-600 dark:text-slate-300"
+                            >
+                              {copiedKey === `req-${ep.id}` ? (
+                                <Check className="w-3 h-3 text-emerald-500" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              <span>{copiedKey === `req-${ep.id}` ? 'کپی شد' : 'کپی'}</span>
+                            </button>
+                          </div>
+                          <pre
+                            dir="ltr"
+                            className="max-h-44 overflow-auto rounded-lg bg-white dark:bg-[#060b16] border border-slate-200 dark:border-slate-800 p-2 font-mono text-[10px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"
+                          >
+                            {sampleReqJson}
+                          </pre>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10.5px]">
+                            <span className="font-bold text-emerald-800 dark:text-emerald-300">
+                              نمونه پاسخ (Response JSON)
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(`res-${ep.id}`, sampleResJson)}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[9.5px] text-slate-600 dark:text-slate-300"
+                            >
+                              {copiedKey === `res-${ep.id}` ? (
+                                <Check className="w-3 h-3 text-emerald-500" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              <span>{copiedKey === `res-${ep.id}` ? 'کپی شد' : 'کپی'}</span>
+                            </button>
+                          </div>
+                          <pre
+                            dir="ltr"
+                            className="max-h-44 overflow-auto rounded-lg bg-white dark:bg-[#060b16] border border-slate-200 dark:border-slate-800 p-2 font-mono text-[10px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"
+                          >
+                            {sampleResJson}
+                          </pre>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Live Response Output */}
                   {res && (

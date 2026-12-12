@@ -13,6 +13,7 @@ import {
 import { getPatternLabelShort } from '../engine/patternDrawingTools';
 import {
   ArrowLeftRight,
+  BarChart3,
   CheckCircle2,
   Clock,
   HardDrive,
@@ -104,6 +105,38 @@ export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> =
   const [selectedKeyB, setSelectedKeyB] = useState<string>(defaultKeyB);
   const [onlyDiffs, setOnlyDiffs] = useState<boolean>(true);
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
+  const [sortBy, setSortBy] = useState<'VALIDITY' | 'PROGRESS' | 'ERRORS'>('VALIDITY');
+
+  const comparativeRows = useMemo(() => {
+    const rows = liveSnapshots.map(snap => {
+      const progressPct =
+        snap.totalRulesCount > 0
+          ? Math.round((snap.passedRulesCount / snap.totalRulesCount) * 100)
+          : 0;
+      return {
+        snap,
+        progressPct,
+        isActive: snap.scenarioId === activeScenarioId
+      };
+    });
+    rows.sort((a, b) => {
+      if (sortBy === 'PROGRESS') {
+        if (b.progressPct !== a.progressPct) return b.progressPct - a.progressPct;
+        return b.snap.validityScore - a.snap.validityScore;
+      }
+      if (sortBy === 'ERRORS') {
+        if (a.snap.hardFailsCount !== b.snap.hardFailsCount) {
+          return a.snap.hardFailsCount - b.snap.hardFailsCount;
+        }
+        return b.snap.validityScore - a.snap.validityScore;
+      }
+      if (b.snap.validityScore !== a.snap.validityScore) {
+        return b.snap.validityScore - a.snap.validityScore;
+      }
+      return b.progressPct - a.progressPct;
+    });
+    return rows;
+  }, [liveSnapshots, activeScenarioId, sortBy]);
 
   const resolvedA = useMemo(
     () =>
@@ -144,10 +177,10 @@ export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> =
           <HardDrive className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
           <div className="min-w-0">
             <h4 className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              مقایسه سناریوها و تاریخچه ذخیره‌شده
+              تاریخچه و مقایسه وضعیت سناریوی جاری
             </h4>
             <p className="text-[10px] text-slate-500 dark:text-slate-400">
-              گزارش‌های ممیزی به‌صورت خودکار در حافظه محلی ذخیره می‌شوند ({snapshots.length} گزارش).
+              مقایسه وضعیت فعلی با گزارش‌های ذخیره‌شده همین سناریو در حافظه محلی ({snapshots.length} گزارش).
             </p>
           </div>
         </div>
@@ -186,6 +219,161 @@ export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> =
           )}
         </div>
       </div>
+
+      {/* Comparative Validity & Progress Table across all Live Scenarios */}
+      {comparativeRows.length > 0 && (
+        <div
+          data-testid="audit-comparative-table"
+          className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 overflow-hidden"
+        >
+          <div className="px-3 py-2 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <BarChart3 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+              <span>جدول مقایسه تطبیقی اعتبار و پیشرفت</span>
+            </span>
+            <div className="flex items-center gap-1 text-[9.5px]">
+              {(
+                [
+                  ['VALIDITY', 'اعتبار'],
+                  ['PROGRESS', 'پیشرفت'],
+                  ['ERRORS', 'کمترین خطا']
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSortBy(key)}
+                  className={`px-2 py-0.5 rounded font-semibold transition-colors ${
+                    sortBy === key
+                      ? 'bg-cyan-600 text-white'
+                      : 'bg-slate-200/70 dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-[10.5px] border-collapse">
+              <thead>
+                <tr className="bg-slate-50/70 dark:bg-slate-950/40 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <th className="py-1.5 px-2.5 font-semibold">سناریو</th>
+                  <th className="py-1.5 px-2 font-semibold text-center">اعتبار</th>
+                  <th className="py-1.5 px-2 font-semibold text-center">پیشرفت قوانین</th>
+                  <th className="py-1.5 px-2 font-semibold text-center">وضعیت</th>
+                  <th className="py-1.5 px-2 font-semibold text-center">مقایسه</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/75">
+                {comparativeRows.map(({ snap, progressPct, isActive }) => (
+                  <tr
+                    key={snap.scenarioId}
+                    className={`transition-colors ${
+                      isActive
+                        ? 'bg-cyan-50/50 dark:bg-cyan-950/20'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                    }`}
+                  >
+                    <td className="py-2 px-2.5 max-w-[140px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: snap.scenarioColor }}
+                        />
+                        <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {snap.scenarioName}
+                        </span>
+                      </div>
+                      <div className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        {getPatternLabelShort(snap.patternType)}
+                        {isActive ? ' · فعال' : ''}
+                      </div>
+                    </td>
+
+                    <td className="py-2 px-2 text-center font-mono tabular-nums min-w-[74px]">
+                      <div
+                        className={`font-bold ${
+                          snap.validityScore >= 75
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : snap.validityScore >= 50
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {snap.validityScore}٪
+                      </div>
+                      <div className="h-1.5 mt-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            snap.validityScore >= 75
+                              ? 'bg-emerald-500'
+                              : snap.validityScore >= 50
+                              ? 'bg-amber-400'
+                              : 'bg-rose-500'
+                          }`}
+                          style={{ width: `${Math.max(4, Math.min(100, snap.validityScore))}%` }}
+                        />
+                      </div>
+                    </td>
+
+                    <td className="py-2 px-2 text-center font-mono tabular-nums min-w-[80px]">
+                      <div className="font-bold text-slate-800 dark:text-slate-200">
+                        {progressPct}٪{' '}
+                        <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">
+                          ({snap.passedRulesCount}/{snap.totalRulesCount})
+                        </span>
+                      </div>
+                      <div className="h-1.5 mt-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-cyan-500"
+                          style={{ width: `${Math.max(4, Math.min(100, progressPct))}%` }}
+                        />
+                      </div>
+                    </td>
+
+                    <td className="py-2 px-2 text-center whitespace-nowrap">
+                      {snap.hardFailsCount > 0 ? (
+                        <span className="font-mono text-[10px] font-bold text-rose-700 dark:text-rose-400">
+                          {snap.hardFailsCount} خطا
+                        </span>
+                      ) : snap.warningsCount > 0 ? (
+                        <span className="font-mono text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          {snap.warningsCount} هشدار
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                          معتبر
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="py-2 px-2 text-center whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedKeyA(`live::${snap.scenarioId}`)}
+                          className="px-1.5 py-0.5 rounded bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/50 dark:hover:bg-cyan-900/60 border border-cyan-300/70 dark:border-cyan-500/30 text-cyan-800 dark:text-cyan-300 text-[9.5px] font-bold"
+                        >
+                          A
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedKeyB(`live::${snap.scenarioId}`)}
+                          className="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-300/70 dark:border-indigo-500/30 text-indigo-800 dark:text-indigo-300 text-[9.5px] font-bold"
+                        >
+                          B
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Dual Scenario Selector */}
       <div className="rounded-xl bg-white dark:bg-[#0b1222] border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">

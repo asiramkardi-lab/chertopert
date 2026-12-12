@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * Complete Persian & Technical Reference Documentation for FEI Studio MCP Server,
  * covering Protocol Architecture, Step 1 -> Step 2 -> Step 3 Workflow Invariant,
- * Separate Audit Panel, all 62 Tools, 18 Resources, and 18 Prompts/Skills.
+ * Separate Audit Panel, all 72 Tools, 18 Resources, and 18 Prompts/Skills.
  */
 
 import React, { useMemo, useState } from 'react';

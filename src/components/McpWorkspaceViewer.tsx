@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * Interactive In-App Model Context Protocol (MCP) Inspector & Runner
- * Browses and executes real FEI MCP Tools (62), Resources (18), Prompts/Skills (18),
+ * Browses and executes real FEI MCP Tools (72), Resources (18), Prompts/Skills (18),
  * and Client Transport Configs via `/api/mcp/manifest` & `/api/mcp/execute`.
  */
 
@@ -20,6 +20,7 @@ import {
   McpToolCatalogItem
 } from '../mcp/catalog';
 import {
+  Activity,
   BookOpen,
   Braces,
   Check,
@@ -39,10 +40,16 @@ import {
   XCircle
 } from 'lucide-react';
 import { buildToolParameterSummary } from '../mcp/openapi';
+import {
+  buildMcpPromptSampleEnvelope,
+  buildMcpResourceSampleEnvelope,
+  buildMcpToolSampleEnvelope
+} from '../mcp/samplePayloads';
 import { McpSwaggerExplorer } from './McpSwaggerExplorer';
 import { McpDocsReference } from './McpDocsReference';
+import { McpBatchValidatorPanel } from './McpBatchValidatorPanel';
 
-type InspectorKind = 'TOOLS' | 'RESOURCES' | 'PROMPTS' | 'SWAGGER' | 'DOCS' | 'CONFIG';
+type InspectorKind = 'TOOLS' | 'RESOURCES' | 'PROMPTS' | 'SWAGGER' | 'BATCH_TEST' | 'DOCS' | 'CONFIG';
 
 interface ExecutionResultState {
   ok: boolean;
@@ -464,6 +471,19 @@ export const McpWorkspaceViewer: React.FC = () => {
           </button>
           <button
             type="button"
+            data-testid="mcp-tab-batch-test"
+            onClick={() => setSection('BATCH_TEST')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+              section === 'BATCH_TEST'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>تست دسته‌ای و پایداری</span>
+          </button>
+          <button
+            type="button"
             data-testid="mcp-tab-docs"
             onClick={() => setSection('DOCS')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
@@ -567,6 +587,8 @@ export const McpWorkspaceViewer: React.FC = () => {
       {/* Main Content Area */}
       {section === 'SWAGGER' ? (
         <McpSwaggerExplorer origin={origin} />
+      ) : section === 'BATCH_TEST' ? (
+        <McpBatchValidatorPanel />
       ) : section === 'DOCS' ? (
         <McpDocsReference />
       ) : section === 'CONFIG' ? (
@@ -990,6 +1012,78 @@ export const McpWorkspaceViewer: React.FC = () => {
                 <span>{execError}</span>
               </div>
             )}
+
+            {/* Sample Request & Response JSON-RPC 2.0 Snippets */}
+            {(() => {
+              const sampleEnv =
+                section === 'TOOLS' && activeTool
+                  ? buildMcpToolSampleEnvelope(activeTool)
+                  : section === 'RESOURCES' && activeResource
+                  ? buildMcpResourceSampleEnvelope(activeResource)
+                  : section === 'PROMPTS' && activePrompt
+                  ? buildMcpPromptSampleEnvelope(activePrompt)
+                  : null;
+              if (!sampleEnv) return null;
+              const reqText = JSON.stringify(sampleEnv.jsonRpcRequest, null, 2);
+              const resText = JSON.stringify(sampleEnv.jsonRpcResponse, null, 2);
+              return (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2" data-testid="mcp-sample-json-pair">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="font-bold text-cyan-800 dark:text-cyan-300 flex items-center gap-1">
+                        <Code2 className="w-3 h-3" />
+                        <span>نمونه درخواست JSON-RPC 2.0</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('sample-req', reqText)}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[9.5px] text-slate-600 dark:text-slate-300"
+                      >
+                        {copiedKey === 'sample-req' ? (
+                          <Check className="w-3 h-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedKey === 'sample-req' ? 'کپی شد' : 'کپی'}</span>
+                      </button>
+                    </div>
+                    <pre
+                      dir="ltr"
+                      className="max-h-40 overflow-auto rounded-lg bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 p-2 font-mono text-[10px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"
+                    >
+                      {reqText}
+                    </pre>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10.5px]">
+                      <span className="font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
+                        <Code2 className="w-3 h-3" />
+                        <span>نمونه پاسخ JSON-RPC 2.0</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('sample-res', resText)}
+                        className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[9.5px] text-slate-600 dark:text-slate-300"
+                      >
+                        {copiedKey === 'sample-res' ? (
+                          <Check className="w-3 h-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                        <span>{copiedKey === 'sample-res' ? 'کپی شد' : 'کپی'}</span>
+                      </button>
+                    </div>
+                    <pre
+                      dir="ltr"
+                      className="max-h-40 overflow-auto rounded-lg bg-white dark:bg-[#070b14] border border-slate-200 dark:border-slate-800 p-2 font-mono text-[10px] text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words"
+                    >
+                      {resText}
+                    </pre>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Structured Result Console */}
             <div className="flex-1 flex flex-col min-h-[180px] space-y-1.5">

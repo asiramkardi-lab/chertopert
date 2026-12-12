@@ -480,41 +480,35 @@ export const AppAuditWorkspaceHost: React.FC = () => {
   }, [live, liveSummary]);
 
   const liveSnapshots = useMemo<AuditReportSnapshot[]>(() => {
-    if (!live) return [];
+    if (!live || !liveSummary) return [];
     const activeTf = live.timeframe || live.scenario.timeframe || '1D';
-    return scenariosPool.map(sc => {
-      const scSummary =
-        sc.id === live.scenario.id && liveSummary
-          ? liveSummary
-          : RulesEngine.validateStructure(
-              sc.patternType,
-              sc.vertices,
-              sc.direction,
-              live.parentRole,
-              live.parentWaveLabel,
-              live.candles
-            );
-      return buildAuditSnapshot({
-        scenarioId: sc.id,
-        scenarioName: sc.name,
-        scenarioColor: sc.color,
-        patternType: sc.patternType,
-        direction: sc.direction,
-        timeframe: sc.timeframe || activeTf,
-        summary: scSummary
-      });
-    });
-  }, [live, liveSummary, scenariosPool]);
+    return [
+      buildAuditSnapshot({
+        scenarioId: live.scenario.id,
+        scenarioName: live.scenario.name,
+        scenarioColor: live.scenario.color,
+        patternType: live.scenario.patternType,
+        direction: live.scenario.direction,
+        timeframe: live.scenario.timeframe || activeTf,
+        summary: liveSummary
+      })
+    ];
+  }, [live, liveSummary]);
+
+  const activeScenarioHistory = useMemo<AuditReportSnapshot[]>(() => {
+    if (!live) return [];
+    return auditHistory.filter(item => item.scenarioId === live.scenario.id);
+  }, [auditHistory, live]);
+
+  const activeScenarioAlerts = useMemo<InvalidationAlertConfig[]>(() => {
+    if (!live) return [];
+    return alerts.filter(item => item.scenarioId === live.scenario.id);
+  }, [alerts, live]);
 
   const reportScenario = useMemo(() => {
-    if (!reportScenarioId || !live) return null;
-    if (reportScenarioId === live.scenario.id) return live.scenario;
-    return (
-      scenariosPool.find(s => s.id === reportScenarioId) ||
-      live.treeBranches?.find(b => b.scenario.id === reportScenarioId)?.scenario ||
-      live.scenario
-    );
-  }, [reportScenarioId, live, scenariosPool]);
+    if (!live) return null;
+    return live.scenario;
+  }, [live]);
 
   if (!ctx || !ctx.isOpen || !live || !liveSummary) return null;
 
@@ -653,11 +647,11 @@ export const AppAuditWorkspaceHost: React.FC = () => {
             {windowSection === 'SCENARIO_DECK' && (
               <div className="p-2.5 space-y-2.5">
                 <RealtimeScenarioAuditDeck
-                  scenarios={scenariosPool}
+                  scenarios={[live.scenario]}
                   activeScenarioId={live.scenario.id}
                   candles={live.candles}
                   candlesByTf={live.candlesByTf}
-                  treeBranches={live.treeBranches}
+                  treeBranches={live.treeBranches?.filter(b => b.scenario.id === live.scenario.id)}
                   parentRole={live.parentRole}
                   parentWaveLabel={live.parentWaveLabel}
                   timeframe={activeTimeframe}
@@ -686,13 +680,21 @@ export const AppAuditWorkspaceHost: React.FC = () => {
 
             {windowSection === 'COMPARE_HISTORY' && (
               <AuditHistoryComparePanel
-                snapshots={auditHistory}
+                snapshots={activeScenarioHistory}
                 liveSnapshots={liveSnapshots}
                 activeScenarioId={live.scenario.id}
                 onDeleteSnapshot={id => setAuditHistory(deleteAuditSnapshot(id))}
                 onClearHistory={() => {
-                  clearAuditSnapshots();
-                  setAuditHistory([]);
+                  const targetIds = activeScenarioHistory.map(s => s.id);
+                  let next = auditHistory;
+                  targetIds.forEach(id => {
+                    next = deleteAuditSnapshot(id);
+                  });
+                  if (targetIds.length === 0) {
+                    clearAuditSnapshots();
+                    next = [];
+                  }
+                  setAuditHistory(next);
                 }}
               />
             )}
@@ -710,7 +712,7 @@ export const AppAuditWorkspaceHost: React.FC = () => {
                     : null
                 }
                 currentPrice={latestCandlePrice}
-                alerts={alerts}
+                alerts={activeScenarioAlerts}
                 onUpsertAlert={alert => setAlerts(upsertInvalidationAlert(alert))}
                 onRemoveAlert={id => setAlerts(removeInvalidationAlert(id))}
                 onResetAlertTrigger={id => {
@@ -729,7 +731,7 @@ export const AppAuditWorkspaceHost: React.FC = () => {
                   candles={live.candles}
                   candlesByTf={live.candlesByTf}
                   scenario={live.scenario}
-                  scenarios={scenariosPool}
+                  scenarios={[live.scenario]}
                   marketType={live.marketType || 'CRYPTO'}
                   timeframe={activeTimeframe}
                   parentRole={live.parentRole}
@@ -749,7 +751,7 @@ export const AppAuditWorkspaceHost: React.FC = () => {
           isOpen={Boolean(reportScenarioId)}
           onClose={() => setReportScenarioId(null)}
           scenario={reportScenario}
-          scenarios={scenariosPool}
+          scenarios={[live.scenario]}
           onSelectScenario={id => {
             setReportScenarioId(id);
             live.onSelectScenario?.(id);

@@ -220,7 +220,9 @@ describe('Audit Report LocalStorage History & Comparison', () => {
     );
 
     expect(html).toContain('audit-history-compare-panel');
-    expect(html).toContain('مقایسه سناریوها و تاریخچه ذخیره‌شده');
+    expect(html).toContain('audit-comparative-table');
+    expect(html).toContain('جدول مقایسه تطبیقی اعتبار و پیشرفت');
+    expect(html).toContain('تاریخچه و مقایسه وضعیت سناریوی جاری');
     expect(html).toContain('سناریو الف');
     expect(html).toContain('سناریو ب');
   });

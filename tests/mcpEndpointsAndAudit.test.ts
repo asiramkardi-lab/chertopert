@@ -33,9 +33,9 @@ const SAMPLE_CANDLES = [
   { timestamp: 1_700_518_400_000, open: 119, high: 128, low: 118, close: 126, volume: 2300 }
 ];
 
-describe('MCP 62/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
-  it('matches catalog counts (62 tools, 18 resources, 18 skills) with zero duplicates', async () => {
-    expect(MCP_TOOLS_CATALOG).toHaveLength(62);
+describe('MCP 72/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
+  it('matches catalog counts (72 tools, 18 resources, 18 skills) with zero duplicates', async () => {
+    expect(MCP_TOOLS_CATALOG).toHaveLength(72);
     expect(MCP_RESOURCES_CATALOG).toHaveLength(18);
     expect(MCP_PROMPTS_SKILLS_CATALOG).toHaveLength(18);
 
@@ -43,7 +43,7 @@ describe('MCP 62/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
     const resourceUris = MCP_RESOURCES_CATALOG.map(r => r.uri);
     const skillNames = MCP_PROMPTS_SKILLS_CATALOG.map(s => s.name);
 
-    expect(new Set(toolNames).size).toBe(62);
+    expect(new Set(toolNames).size).toBe(72);
     expect(new Set(resourceUris).size).toBe(18);
     expect(new Set(skillNames).size).toBe(18);
 
@@ -78,7 +78,7 @@ describe('MCP 62/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
     expect(spec.openapi).toBe('3.1.0');
     const paths = Object.keys(spec.paths);
 
-    // Every single one of the 62 tools has its own POST /api/mcp/tools/:toolName route
+    // Every single one of the 72 tools has its own POST /api/mcp/tools/:toolName route
     for (const tool of MCP_TOOLS_CATALOG) {
       const expectedPath = `/api/mcp/tools/${tool.name}`;
       expect(paths).toContain(expectedPath);
@@ -97,7 +97,7 @@ describe('MCP 62/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
     expect(paths).toContain('/api/mcp/resources/read');
     expect(paths).toContain('/api/mcp/prompts');
     expect(paths).toContain('/api/openapi.json');
-    expect(spec.tags.some(t => t.name === 'MCP Tools (62)')).toBe(true);
+    expect(spec.tags.some(t => t.name === 'MCP Tools (72)')).toBe(true);
     expect(spec.tags.some(t => t.name === 'MCP Resources (18)')).toBe(true);
     expect(spec.tags.some(t => t.name === 'MCP Skills & Prompts (18)')).toBe(true);
   });

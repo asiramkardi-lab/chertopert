@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * OpenAPI 3.1.0 / Swagger Specification Generator for FEI Studio REST APIs & MCP Server.
  * Browser-safe and Node-safe: derives complete endpoint & tool schemas directly from
- * `src/mcp/catalog.ts` so Swagger UI and the in-app API Explorer stay 100% in sync with all 62 tools.
+ * `src/mcp/catalog.ts` so Swagger UI and the in-app API Explorer stay 100% in sync with all 72 tools.
  */
 
 import {
@@ -30,7 +30,7 @@ export interface SwaggerEndpointDoc {
   id: string;
   method: HttpMethod;
   path: string;
-  tag: 'System' | 'Market Data' | 'MCP Protocol' | 'MCP Tools (62)' | 'MCP Resources (18)' | 'MCP Skills & Prompts (18)';
+  tag: 'System' | 'Market Data' | 'MCP Protocol' | 'MCP Tools (72)' | 'MCP Resources (18)' | 'MCP Skills & Prompts (18)';
   summary: string;
   description: string;
   parameters?: SwaggerParameterDoc[];
@@ -254,7 +254,7 @@ export function buildSwaggerEndpointCatalog(): SwaggerEndpointDoc[] {
     id: `tool-${tool.name}`,
     method: 'POST',
     path: `/api/mcp/tools/${tool.name}`,
-    tag: 'MCP Tools (62)',
+    tag: 'MCP Tools (72)',
     summary: tool.title,
     description: `${tool.description}\n\nمنبع موتور: \`${tool.engineSource}\` · سطح دانه‌بندی: \`${tool.granularity}\``,
     sampleBody: tool.sampleInput,
@@ -399,7 +399,7 @@ export function buildFeiOpenApiSpec(serverOrigin = 'http://localhost:3000') {
       { name: 'System', description: 'بررسی سلامت سرور و دریافت سند OpenAPI' },
       { name: 'Market Data', description: 'دریافت کندل‌های واقعی و جستجوی نمادها' },
       { name: 'MCP Protocol', description: 'پروتکل رسمی Streamable HTTP و پل اجرای زنده MCP' },
-      { name: 'MCP Tools (62)', description: 'دسترسی مستقیم REST به تمام ۶۲ ابزار محاسباتی و تحلیلی الیوت' },
+      { name: 'MCP Tools (72)', description: 'دسترسی مستقیم REST به تمام ۷۲ ابزار محاسباتی و تحلیلی الیوت' },
       { name: 'MCP Resources (18)', description: 'فهرست و خواندن تمام ۱۸ منبع مستندات و قواعد MCP' },
       { name: 'MCP Skills & Prompts (18)', description: 'فهرست و رندر تمام ۱۸ اسکیل و پرامپت تخصصی الیوت' }
     ],

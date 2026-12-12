@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * FEI Model Context Protocol (MCP) Browser-Safe Full-Coverage Manifest & Catalog
- * Lists all 62 Tools, 18 Resources / URI Templates, and 18 Prompts / Skills
+ * Lists all 72 Tools, 18 Resources / URI Templates, and 18 Prompts / Skills
  * strictly aligned with Step 1 -> Step 2 -> Step 3 flow + separate optional Audit panel.
  */
 
@@ -618,7 +618,7 @@ export const MCP_TOOLS_CATALOG: readonly McpToolCatalogItem[] = [
     sampleInput: { assetId: 'BTCUSDT', timeframe: '1D' }
   },
 
-  // 8. EXTENDED ELLIOTT COVERAGE (16 -> total 62 Tools)
+  // 8. EXTENDED ELLIOTT COVERAGE (26 -> total 72 Tools)
   {
     name: 'tolerance_check_wave2_retracement',
     title: 'Check Cardinal Rule 1 (Wave 2 Retracement with 0.1% Tolerance)',
@@ -860,6 +860,159 @@ export const MCP_TOOLS_CATALOG: readonly McpToolCatalogItem[] = [
     description: 'Computes exact TMV Prime, Ideal, and Alternate price targets from Wave 0, 1, and 2 pivots.',
     engineSource: 'src/engine/extensionEngine.ts',
     sampleInput: { wave0Price: 100, wave1Price: 150, wave2Price: 120, direction: 'BULLISH' }
+  },
+  {
+    name: 'audit_snapshot_build',
+    title: 'Build Fingerprinted Audit Report Snapshot',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Validates a scenario and outputs a fingerprinted AuditReportSnapshot matching localStorage audit history.',
+    engineSource: 'src/engine/auditReportHistory.ts',
+    sampleInput: {
+      scenarioId: 'sc_main',
+      scenarioName: 'Primary Impulse',
+      patternType: 'IDEAL_CYCLE',
+      direction: 'BULLISH',
+      timeframe: '1D',
+      vertices: [
+        { label: '0', price: 100, timestamp: 1700000000000, candleIndex: 0, isConfirmed: true },
+        { label: '1', price: 150, timestamp: 1701000000000, candleIndex: 10, isConfirmed: true },
+        { label: '2', price: 120, timestamp: 1702000000000, candleIndex: 20, isConfirmed: true },
+        { label: '3', price: 220, timestamp: 1703000000000, candleIndex: 35, isConfirmed: true },
+        { label: '4', price: 185, timestamp: 1704000000000, candleIndex: 45, isConfirmed: true },
+        { label: '5', price: 260, timestamp: 1705000000000, candleIndex: 60, isConfirmed: true }
+      ]
+    }
+  },
+  {
+    name: 'audit_snapshots_compare',
+    title: 'Compare Two Scenario Audit Results Side by Side',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'COMPOSITE',
+    description: 'Compares two scenarios or historical snapshots, computing score/error deltas, winner, and rule-by-rule diffs.',
+    engineSource: 'src/engine/auditReportHistory.ts',
+    sampleInput: {
+      scenarioA: {
+        id: 'sc_a',
+        name: 'Scenario A',
+        patternType: 'IDEAL_CYCLE',
+        direction: 'BULLISH',
+        timeframe: '1D',
+        vertices: [
+          { label: '0', price: 100, timestamp: 1700000000000, candleIndex: 0, isConfirmed: true },
+          { label: '1', price: 150, timestamp: 1701000000000, candleIndex: 10, isConfirmed: true },
+          { label: '2', price: 120, timestamp: 1702000000000, candleIndex: 20, isConfirmed: true },
+          { label: '3', price: 220, timestamp: 1703000000000, candleIndex: 35, isConfirmed: true },
+          { label: '4', price: 185, timestamp: 1704000000000, candleIndex: 45, isConfirmed: true },
+          { label: '5', price: 260, timestamp: 1705000000000, candleIndex: 60, isConfirmed: true }
+        ]
+      },
+      scenarioB: {
+        id: 'sc_b',
+        name: 'Scenario B (Overlap)',
+        patternType: 'IDEAL_CYCLE',
+        direction: 'BULLISH',
+        timeframe: '1D',
+        vertices: [
+          { label: '0', price: 100, timestamp: 1700000000000, candleIndex: 0, isConfirmed: true },
+          { label: '1', price: 160, timestamp: 1701000000000, candleIndex: 10, isConfirmed: true },
+          { label: '2', price: 125, timestamp: 1702000000000, candleIndex: 20, isConfirmed: true },
+          { label: '3', price: 215, timestamp: 1703000000000, candleIndex: 35, isConfirmed: true },
+          { label: '4', price: 145, timestamp: 1704000000000, candleIndex: 45, isConfirmed: true },
+          { label: '5', price: 250, timestamp: 1705000000000, candleIndex: 60, isConfirmed: true }
+        ]
+      }
+    }
+  },
+  {
+    name: 'invalidation_alert_evaluate',
+    title: 'Evaluate Invalidation Price Alert Status',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Evaluates live price against a scenario invalidation level (SAFE / APPROACHING / BREACHED).',
+    engineSource: 'src/engine/invalidationAlertEngine.ts',
+    sampleInput: {
+      scenarioName: 'Primary Impulse',
+      direction: 'BULLISH',
+      invalidationPrice: 100,
+      currentPrice: 101.2,
+      triggerMode: 'APPROACH_2PCT'
+    }
+  },
+  {
+    name: 'audit_smart_autofix_plan',
+    title: 'Generate Smart Auto-Fix & Alternative Pattern Morph Plans',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'COMPOSITE',
+    description: 'Combines RulesEngine.generateFixSuggestions with top valid alternative pattern hypotheses for guaranteed actionable fixes.',
+    engineSource: 'src/engine/rulesEngine.ts',
+    sampleInput: {
+      patternType: 'IDEAL_CYCLE',
+      direction: 'BULLISH',
+      parentRole: 'ROOT',
+      vertices: [
+        { label: '0', price: 100, timestamp: 1700000000000, candleIndex: 0, isConfirmed: true },
+        { label: '1', price: 160, timestamp: 1701000000000, candleIndex: 10, isConfirmed: true },
+        { label: '2', price: 125, timestamp: 1702000000000, candleIndex: 20, isConfirmed: true },
+        { label: '3', price: 215, timestamp: 1703000000000, candleIndex: 35, isConfirmed: true },
+        { label: '4', price: 145, timestamp: 1704000000000, candleIndex: 45, isConfirmed: true },
+        { label: '5', price: 250, timestamp: 1705000000000, candleIndex: 60, isConfirmed: true }
+      ]
+    }
+  },
+  {
+    name: 'triangle_market_indecision_eval',
+    title: 'Evaluate Neutral Triangle Market Indecision',
+    domain: 'PATTERN_ENGINES',
+    granularity: 'GRANULAR',
+    description: 'Evaluates market indecision state and subwave counts to confirm neutral/horizontal triangles vs diagonals.',
+    engineSource: 'src/engine/patternEngines.ts',
+    sampleInput: { marketState: 'INDECISIVE', subwaves: [3, 3, 3, 3, 3], diagonalPossible: false }
+  },
+  {
+    name: 'triangle_largest_wave_classify',
+    title: 'Classify Neutral/Horizontal Triangle by Largest Wave',
+    domain: 'PATTERN_ENGINES',
+    granularity: 'GRANULAR',
+    description: 'Classifies a triangle into COUNTER (A), IRREGULAR (B), LIMITED (C), or UNLIMITED (D) by largest leg.',
+    engineSource: 'src/engine/patternEngines.ts',
+    sampleInput: { legA: 42, legB: 55, legC: 31, legD: 24 }
+  },
+  {
+    name: 'triangle_trendline_credibility',
+    title: 'Evaluate Triangle Trendline Touch Credibility',
+    domain: 'PATTERN_ENGINES',
+    granularity: 'GRANULAR',
+    description: 'Rates triangle boundary trendline credibility by touch count (0 to 3+).',
+    engineSource: 'src/engine/patternEngines.ts',
+    sampleInput: { touches: 3 }
+  },
+  {
+    name: 'triangle_wave5_ending_eval',
+    title: 'Evaluate Ending Triangle in Wave 5',
+    domain: 'PATTERN_ENGINES',
+    granularity: 'GRANULAR',
+    description: 'Evaluates Wave 5 ending triangle/diagonal/ideal structure and sharp reversal risk.',
+    engineSource: 'src/engine/patternEngines.ts',
+    sampleInput: { wave5Structure: 'TRIANGLE' }
+  },
+  {
+    name: 'complex_credibility_eval',
+    title: 'Evaluate Complex Corrective Pattern Credibility',
+    domain: 'PATTERN_ENGINES',
+    granularity: 'GRANULAR',
+    description: 'Scores credibility tier and public market visibility for complex combinations vs simple counts.',
+    engineSource: 'src/engine/patternEngines.ts',
+    sampleInput: { isComplex: true, hasSimpleConfirmation: false }
+  },
+  {
+    name: 'complex_market_end_restriction',
+    title: 'Evaluate Complex Corrective Market-End Restriction',
+    domain: 'PATTERN_ENGINES',
+    granularity: 'GRANULAR',
+    description: 'Checks Bahari Session 16 market-end restriction rules for complex corrective patterns.',
+    engineSource: 'src/engine/patternEngines.ts',
+    sampleInput: { isMarketEnd: true, simplePatternPossible: false, hasStrongConfirmation: false }
   }
 ];
 
@@ -870,7 +1023,7 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     isTemplate: false,
     mimeType: 'application/json',
     title: 'FEI MCP Full Registry Manifest',
-    description: 'Complete structured JSON manifest of all 62 Tools, 18 Resources, 18 Skills/Prompts & Step Invariants.'
+    description: 'Complete structured JSON manifest of all 72 Tools, 18 Resources, 18 Skills/Prompts & Step Invariants.'
   },
   {
     name: 'sdd-concepts',
