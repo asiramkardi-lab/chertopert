@@ -89,6 +89,8 @@ import {
   useRegisterAppAuditBinding
 } from './components/AuditWorkspaceContext';
 import { McpWorkspaceViewer } from './components/McpWorkspaceViewer';
+import { ProCommandPalette } from './components/ProCommandPalette';
+import { PositionSizeModal } from './components/PositionSizeModal';
 import {
   BrainCircuit,
   Compass,
@@ -108,7 +110,10 @@ import {
   Crosshair,
   Sun,
   Moon,
-  PlugZap
+  PlugZap,
+  Search,
+  Calculator,
+  AlertTriangle
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API';
@@ -170,6 +175,9 @@ function AppWorkspaceShell() {
   const [studioMobileView, setStudioMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('CHART');
   const [studioSidebarTab, setStudioSidebarTab] = useState<SidebarTab>('DASHBOARD');
   const studioDock = useDockablePanelState('fei-studio-dock-v1', 'LEFT');
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isPositionCalcOpen, setIsPositionCalcOpen] = useState(false);
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
 
   const handleChangeStudioInteractionMode = useCallback((mode: ChartInteractionMode) => {
     setStudioInteractionMode(mode);
@@ -1330,7 +1338,6 @@ function AppWorkspaceShell() {
   };
 
   const handleReset = () => {
-    clearDraft();
     setRestoredDraftNotice(null);
     if (appMode === 'WIZARD') {
       clearScenarioOverlayFlagsStore(`wizard::${selectedAssetId}::`);
@@ -1356,6 +1363,7 @@ function AppWorkspaceShell() {
       setStudioSubScenariosByKey({});
       setStudioActiveSubIdByKey({});
     }
+    setIsResetConfirmOpen(false);
   };
 
   const handleSelectDegree = (degree: WaveDegree) => {
@@ -1918,6 +1926,70 @@ function AppWorkspaceShell() {
     auditCtx?.isOpen &&
     (auditCtx.prefs.mode === 'DOCK_TOP' || auditCtx.prefs.mode === 'DOCK_BOTTOM');
 
+  const handleToggleAuditPanel = useCallback(() => {
+    auditCtx?.toggleAudit();
+  }, [auditCtx]);
+
+  // Global Pro Trader Keyboard Shortcuts (ignored while typing inside form inputs)
+  useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen(prev => !prev);
+        return;
+      }
+
+      if (isEditable || e.ctrlKey || e.metaKey) return;
+
+      if (e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === '1') {
+          e.preventDefault();
+          setAppMode('WIZARD');
+        } else if (k === '2') {
+          e.preventDefault();
+          setAppMode('STUDIO');
+        } else if (k === '3') {
+          e.preventDefault();
+          setAppMode('SDD');
+        } else if (k === '4') {
+          e.preventDefault();
+          setAppMode('MCP_API');
+        } else if (k === 'a') {
+          e.preventDefault();
+          handleToggleAuditPanel();
+        } else if (k === 't') {
+          e.preventDefault();
+          toggleColorMode();
+        } else if (k === 'r') {
+          e.preventDefault();
+          setIsPositionCalcOpen(prev => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, [handleToggleAuditPanel, toggleColorMode]);
+
+  const calcSeedPrices = useMemo(() => {
+    const latestClose = effectiveCandles[effectiveCandles.length - 1]?.close;
+    const invPrice = effectiveActiveScenario?.invalidationPrice;
+    const firstTarget = effectiveActiveScenario?.targets?.find(t => !t.isInvalidation)?.price;
+    return {
+      entry: latestClose && latestClose > 0 ? latestClose : undefined,
+      stop: invPrice && invPrice > 0 ? invPrice : undefined,
+      target: firstTarget && firstTarget > 0 ? firstTarget : undefined
+    };
+  }, [effectiveCandles, effectiveActiveScenario]);
+
   return (
     <div
       className="min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200"
@@ -1987,14 +2059,36 @@ function AppWorkspaceShell() {
           </button>
         </nav>
 
-        {/* Zone 3: Global Theme Switcher + Reset Action */}
+        {/* Zone 3: Quick Command Palette + R:R Calc + Global Theme + Safe Reset */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="command-palette-trigger"
+            onClick={() => setIsCommandPaletteOpen(true)}
+            aria-label="جستجو و فرمان سریع (Ctrl+K)"
+            title="فرمان سریع تریدر (Ctrl+K)"
+            className="hidden sm:flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <kbd dir="ltr" className="hidden lg:inline font-mono text-[10px] opacity-80">Ctrl+K</kbd>
+          </button>
+          <button
+            type="button"
+            data-testid="position-calc-trigger"
+            onClick={() => setIsPositionCalcOpen(true)}
+            aria-label="ماشین‌حساب مدیریت سرمایه و R:R"
+            title="ماشین‌حساب مدیریت سرمایه و R:R (Alt+R)"
+            className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 transition-colors"
+          >
+            <Calculator className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">R:R</span>
+          </button>
           <button
             type="button"
             data-testid="global-theme-toggle"
             onClick={toggleColorMode}
             aria-label={isDark ? 'تغییر به تم روشن' : 'تغییر به تم تیره'}
-            title={isDark ? 'تغییر تم برنامه به روشن (Light)' : 'تغییر تم برنامه به تیره (Dark)'}
+            title={isDark ? 'تغییر تم برنامه به روشن (Light) — Alt+T' : 'تغییر تم برنامه به تیره (Dark) — Alt+T'}
             className="flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
           >
             {isDark ? (
@@ -2006,10 +2100,10 @@ function AppWorkspaceShell() {
           </button>
           <button
             type="button"
-            onClick={handleReset}
+            onClick={() => setIsResetConfirmOpen(true)}
             aria-label="شروع مجدد تحلیل"
-            title="شروع مجدد تحلیل"
-            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+            title="شروع مجدد تحلیل نماد جاری"
+            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 dark:bg-slate-900 dark:hover:bg-rose-950/50 border border-slate-300 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-500/40 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-200 whitespace-nowrap shrink-0 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">شروع مجدد تحلیل</span>
@@ -2017,8 +2111,8 @@ function AppWorkspaceShell() {
         </div>
       </header>
 
-      {/* Market-First Context Bar & Symbol Explorer */}
-      {appMode !== 'SDD' && (
+      {/* Market-First Context Bar & Symbol Explorer (only in chart/analysis modes) */}
+      {(appMode === 'WIZARD' || appMode === 'STUDIO') && (
         <MarketSymbolSelector
           currentAsset={currentAsset}
           allAssets={allAvailableAssets}
@@ -2464,6 +2558,90 @@ function AppWorkspaceShell() {
       )}
         </div>
       </div>
+
+      {/* Pro Trader Command Palette (Ctrl/Cmd + K) */}
+      <ProCommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        isDark={isDark}
+        appMode={appMode}
+        currentTimeframes={currentAsset.timeframes}
+        quickAssets={allAvailableAssets}
+        onNavigateMode={mode => setAppMode(mode)}
+        onToggleAudit={handleToggleAuditPanel}
+        onToggleTheme={toggleColorMode}
+        onOpenCalculator={() => setIsPositionCalcOpen(true)}
+        onSelectTimeframe={tf => {
+          setStudioDrillStack([]);
+          setSelectedTimeframe(tf);
+        }}
+        onSelectAsset={asset => {
+          registerCustomMarketAsset(asset);
+          setSelectedAssetId(asset.id);
+          if (asset.marketType === 'TSE_IRAN' && (selectedTimeframe === '1H' || selectedTimeframe === '15M')) {
+            setSelectedTimeframe('1D');
+          }
+          setStudioDrillStack([]);
+        }}
+      />
+
+      {/* Live Position Sizing & R:R Calculator Modal (Alt + R) */}
+      <PositionSizeModal
+        isOpen={isPositionCalcOpen}
+        onClose={() => setIsPositionCalcOpen(false)}
+        assetSymbol={currentAsset.symbol}
+        initialEntryPrice={calcSeedPrices.entry}
+        initialStopPrice={calcSeedPrices.stop}
+        initialTargetPrice={calcSeedPrices.target}
+      />
+
+      {/* Safe In-App Confirmation Modal for Single-Asset Reset */}
+      {isResetConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[1110] flex items-center justify-center p-3 bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-xs fei-audit-backdrop-in"
+          onClick={() => setIsResetConfirmOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="تأیید شروع مجدد تحلیل"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-700 shadow-2xl p-4 sm:p-5 space-y-4 fei-audit-enter-float"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                  شروع مجدد تحلیل نماد «{currentAsset.symbol}»؟
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  سناریوها و موج‌شماری ذخیره‌شده‌ی این نماد در حالت فعلی ({appMode === 'WIZARD' ? 'ویزارد' : 'میزکار آزاد'}) بازنشانی می‌شود.
+                  <br />
+                  پیش‌نویس سایر نمادها بدون تغییر باقی می‌ماند.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsResetConfirmOpen(false)}
+                className="px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition-colors"
+              >
+                بله، بازنشانی شود
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
