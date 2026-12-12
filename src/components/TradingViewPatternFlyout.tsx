@@ -308,13 +308,13 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
     <>
       <div
         onClick={onClose}
-        className="sm:hidden fixed inset-0 z-40 bg-slate-900/50 dark:bg-slate-950/70 backdrop-blur-[2px]"
+        className="sm:hidden fixed inset-0 z-40 bg-slate-900/45 dark:bg-slate-950/65 backdrop-blur-sm fei-audit-backdrop-in"
       />
       <div
         data-testid="tv-pattern-flyout-menu"
         onClick={e => e.stopPropagation()}
         onWheel={e => e.stopPropagation()}
-        className="fixed inset-x-0 bottom-0 max-h-[84dvh] rounded-t-3xl pb-safe fei-sheet-up z-50 sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-12 sm:top-1 sm:max-h-[min(560px,calc(100%-0.5rem))] sm:w-[min(325px,calc(100vw-3.5rem))] sm:rounded-xl sm:z-40 bg-white dark:bg-[#0a1120] border border-slate-200 dark:border-slate-700/90 shadow-2xl flex flex-col overflow-hidden"
+        className="fixed inset-x-0 bottom-0 max-h-[84dvh] rounded-t-3xl pb-safe fei-sheet-up sm:fei-menu-drawer-enter z-50 sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:right-12 sm:top-1 sm:max-h-[min(560px,calc(100%-0.5rem))] sm:w-[min(325px,calc(100vw-3.5rem))] sm:rounded-xl sm:z-40 fei-menu-glass flex flex-col overflow-hidden"
       >
         <div className="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
         {/* Header + Search */}

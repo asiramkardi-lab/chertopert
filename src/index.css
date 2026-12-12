@@ -360,44 +360,253 @@ html:not(.dark) .fei-validity-badge-invalid {
   }
 }
 
+@keyframes feiAuditBackdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes feiAuditExitRight {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(22px, 0, 0) scale(0.985);
+  }
+}
+
+@keyframes feiAuditExitLeft {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-22px, 0, 0) scale(0.985);
+  }
+}
+
+@keyframes feiAuditExitTop {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -20px, 0) scale(0.985);
+  }
+}
+
+@keyframes feiAuditExitBottom {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.985);
+  }
+}
+
+@keyframes feiAuditExitFloat {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.945);
+  }
+}
+
+@keyframes feiAuditExitFullscreen {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.95);
+  }
+}
+
+@keyframes feiAuditChipExit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.9);
+  }
+}
+
+/* Deep multi-layer Frosted Glassmorphism surface tuned for Light and Dark modes */
+.fei-audit-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(241, 245, 249, 0.72) 100%
+  );
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  box-shadow:
+    0 24px 64px rgba(15, 23, 42, 0.16),
+    0 4px 16px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.16);
+}
+
+.dark .fei-audit-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(10, 17, 34, 0.82) 0%,
+    rgba(6, 10, 22, 0.72) 100%
+  );
+  backdrop-filter: blur(30px) saturate(195%);
+  -webkit-backdrop-filter: blur(30px) saturate(195%);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(34, 211, 238, 0.06),
+    inset 0 1px 0 rgba(226, 232, 240, 0.16),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.45);
+}
+
+/* Deep Frosted Glassmorphism for tools menus, flyouts, and popovers */
+.fei-menu-glass {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(241, 245, 249, 0.76) 100%
+  );
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    0 20px 52px rgba(15, 23, 42, 0.15),
+    0 4px 14px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.dark .fei-menu-glass {
+  background: linear-gradient(
+    160deg,
+    rgba(11, 18, 36, 0.82) 0%,
+    rgba(6, 11, 24, 0.74) 100%
+  );
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.66),
+    0 0 0 1px rgba(34, 211, 238, 0.08),
+    inset 0 1px 0 rgba(226, 232, 240, 0.15);
+}
+
+@keyframes feiMenuDrawerEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(10px, -4px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.fei-menu-drawer-enter {
+  animation: feiMenuDrawerEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 .fei-audit-backdrop-in {
   animation: feiAuditBackdropIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: opacity;
 }
 
+.fei-audit-backdrop-out {
+  animation: feiAuditBackdropOut 240ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: opacity;
+}
+
 .fei-audit-enter-right {
-  animation: feiAuditEnterRight 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: feiAuditEnterRight 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .fei-audit-enter-left {
-  animation: feiAuditEnterLeft 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: feiAuditEnterLeft 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .fei-audit-enter-top {
-  animation: feiAuditEnterTop 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: feiAuditEnterTop 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .fei-audit-enter-bottom {
-  animation: feiAuditEnterBottom 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: feiAuditEnterBottom 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .fei-audit-enter-float {
-  animation: feiAuditEnterFloat 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: feiAuditEnterFloat 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .fei-audit-enter-fullscreen {
-  animation: feiAuditEnterFullscreen 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: feiAuditEnterFullscreen 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 
 .fei-audit-chip-enter {
   animation: feiAuditChipEnter 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
+}
+
+.fei-audit-exit-right {
+  animation: feiAuditExitRight 230ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.fei-audit-exit-left {
+  animation: feiAuditExitLeft 230ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.fei-audit-exit-top {
+  animation: feiAuditExitTop 230ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.fei-audit-exit-bottom {
+  animation: feiAuditExitBottom 230ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.fei-audit-exit-float {
+  animation: feiAuditExitFloat 220ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.fei-audit-exit-fullscreen {
+  animation: feiAuditExitFullscreen 230ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.fei-audit-chip-exit {
+  animation: feiAuditChipExit 210ms cubic-bezier(0.4, 0, 1, 1) both;
+  will-change: transform, opacity;
+  pointer-events: none;
 }
 
 .fei-audit-content-settle {
@@ -410,7 +619,9 @@ html:not(.dark) .fei-validity-badge-invalid {
   .fei-validity-badge-valid,
   .fei-validity-badge-warn,
   .fei-validity-badge-invalid,
+  .fei-menu-drawer-enter,
   .fei-audit-backdrop-in,
+  .fei-audit-backdrop-out,
   .fei-audit-enter-right,
   .fei-audit-enter-left,
   .fei-audit-enter-top,
@@ -418,6 +629,13 @@ html:not(.dark) .fei-validity-badge-invalid {
   .fei-audit-enter-float,
   .fei-audit-enter-fullscreen,
   .fei-audit-chip-enter,
+  .fei-audit-exit-right,
+  .fei-audit-exit-left,
+  .fei-audit-exit-top,
+  .fei-audit-exit-bottom,
+  .fei-audit-exit-float,
+  .fei-audit-exit-fullscreen,
+  .fei-audit-chip-exit,
   .fei-audit-content-settle {
     animation: none;
   }

@@ -88,12 +88,12 @@ export const ChartThemeManagerPopover: React.FC<ChartThemeManagerPopoverProps> =
     <>
       <div
         onClick={onClose}
-        className="sm:hidden fixed inset-0 z-[55] bg-slate-900/50 dark:bg-slate-950/70 backdrop-blur-[2px]"
+        className="sm:hidden fixed inset-0 z-[55] bg-slate-900/45 dark:bg-slate-950/65 backdrop-blur-sm fei-audit-backdrop-in"
       />
       <div
         data-testid="chart-theme-manager-popover"
         onClick={e => e.stopPropagation()}
-        className="fixed inset-x-0 bottom-0 max-h-[82dvh] rounded-t-3xl pb-safe fei-sheet-up z-[60] sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-1.5 sm:w-[340px] sm:max-w-[calc(100vw-1rem)] sm:max-h-[min(460px,68vh)] sm:rounded-xl sm:z-50 flex flex-col bg-white dark:bg-[#0b1326] border border-slate-200 dark:border-slate-700/90 shadow-2xl overflow-hidden"
+        className="fixed inset-x-0 bottom-0 max-h-[82dvh] rounded-t-3xl pb-safe fei-sheet-up z-[60] sm:pb-0 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-1.5 sm:w-[340px] sm:max-w-[calc(100vw-1rem)] sm:max-h-[min(460px,68vh)] sm:rounded-xl sm:z-50 sm:fei-menu-drawer-enter flex flex-col fei-menu-glass border border-slate-200/80 dark:border-slate-700/80 overflow-hidden"
       >
         <div className="sm:hidden w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mt-2.5 shrink-0" />
         {/* Header */}

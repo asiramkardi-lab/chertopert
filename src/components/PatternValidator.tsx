@@ -749,15 +749,17 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       parentRole
     );
     onApplyPattern(pattern);
-    const updated = RulesEngine.validateStructure(
-      pattern,
-      adaptedVerts,
-      scenario.direction,
-      parentRole,
-      parentWaveLabel,
-      candles
-    );
-    onValidationComplete?.(updated);
+    if (!onApplyPattern) {
+      const updated = RulesEngine.validateStructure(
+        pattern,
+        adaptedVerts,
+        scenario.direction,
+        parentRole,
+        parentWaveLabel,
+        candles
+      );
+      onValidationComplete?.(updated);
+    }
     onHighlightLeg?.(null);
     setAppliedFlash(`الگو به ${getPatternLabelShort(pattern)} تغییر یافت`);
     setAuditTick(t => t + 1);
@@ -765,27 +767,32 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
   const handleApplyAction = (action: CorrectiveActionPlan | null) => {
     if (!action || scenario.isLocked) return;
-    if (action.targetPattern && onApplyPattern) {
-      onApplyPattern(action.targetPattern);
-    }
-    if (action.updatedVertices && onApplyVertices) {
+    const didUpdateVerts = Boolean(action.updatedVertices && onApplyVertices);
+    const didChangePattern = Boolean(action.targetPattern && onApplyPattern);
+
+    if (didUpdateVerts && action.updatedVertices && onApplyVertices) {
       onApplyVertices(action.updatedVertices);
     }
-    const nextPattern = action.targetPattern || scenario.patternType;
-    const nextVerts =
-      action.updatedVertices ||
-      (nextPattern !== scenario.patternType
-        ? adaptVerticesForPatternTransition(scenario.vertices, scenario.patternType, nextPattern, parentRole)
-        : scenario.vertices);
-    const updatedSummary = RulesEngine.validateStructure(
-      nextPattern,
-      nextVerts,
-      scenario.direction,
-      parentRole,
-      parentWaveLabel,
-      candles
-    );
-    onValidationComplete?.(updatedSummary);
+    if (didChangePattern && action.targetPattern && onApplyPattern) {
+      onApplyPattern(action.targetPattern);
+    }
+    if (!didUpdateVerts && !didChangePattern && onValidationComplete) {
+      const nextPattern = action.targetPattern || scenario.patternType;
+      const nextVerts =
+        action.updatedVertices ||
+        (nextPattern !== scenario.patternType
+          ? adaptVerticesForPatternTransition(scenario.vertices, scenario.patternType, nextPattern, parentRole)
+          : scenario.vertices);
+      const updatedSummary = RulesEngine.validateStructure(
+        nextPattern,
+        nextVerts,
+        scenario.direction,
+        parentRole,
+        parentWaveLabel,
+        candles
+      );
+      onValidationComplete(updatedSummary);
+    }
     onHighlightLeg?.(null);
     setPreviewActionId(null);
     setAppliedFlash(action.titleFa);
@@ -1035,7 +1042,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
 
         {/* Applied Fix Confirmation Banner */}
         {appliedFlash && (
-          <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-500/45 text-emerald-900 dark:text-emerald-100 text-[11px] flex items-center justify-between gap-2">
+          <div className="sticky top-0 z-20 px-3 py-2 rounded-xl bg-emerald-50/95 dark:bg-emerald-950/90 backdrop-blur-md border border-emerald-400/70 dark:border-emerald-500/55 shadow-md text-emerald-900 dark:text-emerald-100 text-[11px] flex items-center justify-between gap-2 fei-menu-drawer-enter">
             <span className="flex items-center gap-1.5 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span className="truncate">انجام شد: «{appliedFlash}» — امتیاز جدید ثبت گردید.</span>
@@ -1385,6 +1392,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                               <button
                                 type="button"
                                 disabled={scenario.isLocked}
+                                title={scenario.isLocked ? 'برای اعمال اصلاح، ابتدا قفل سناریو را باز کنید' : 'اعمال این راهکار اصلاحی'}
                                 onClick={() => handleApplyAction(action)}
                                 className="min-h-[26px] px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                               >
@@ -1437,6 +1445,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
                         <button
                           type="button"
                           disabled={scenario.isLocked}
+                          title={scenario.isLocked ? 'برای تبدیل الگو، ابتدا قفل سناریو را باز کنید' : `تبدیل الگوی فعلی به ${ev.shortLabelFa}`}
                           onClick={() => handleApplyPatternChoice(ev.patternType)}
                           className="min-h-[28px] px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-[10.5px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                         >

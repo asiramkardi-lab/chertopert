@@ -605,7 +605,7 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
           data-testid="draw-catalog-flyout"
           onClick={e => e.stopPropagation()}
           onWheel={e => e.stopPropagation()}
-          className="hidden sm:flex flex-col absolute right-[52px] top-1.5 bottom-1.5 max-h-[min(460px,calc(100%-0.75rem))] z-50 w-72 bg-white dark:bg-[#0a1120] border border-slate-200 dark:border-slate-700/90 rounded-xl shadow-2xl overflow-hidden"
+          className="hidden sm:flex flex-col absolute right-[52px] top-1.5 bottom-1.5 max-h-[min(460px,calc(100%-0.75rem))] z-50 w-72 fei-menu-glass fei-menu-drawer-enter border border-slate-200/80 dark:border-slate-700/80 rounded-xl overflow-hidden"
         >
           <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
             <div>
@@ -683,7 +683,7 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
           role="menu"
           onClick={e => e.stopPropagation()}
           onWheel={e => e.stopPropagation()}
-          className="hidden sm:block absolute right-[52px] bottom-3 z-50 w-44 bg-white dark:bg-[#0b1326] border border-slate-200 dark:border-slate-700/90 rounded-xl shadow-2xl p-2 space-y-1.5"
+          className="hidden sm:block absolute right-[52px] bottom-3 z-50 w-44 fei-menu-glass fei-menu-drawer-enter border border-slate-200/80 dark:border-slate-700/80 rounded-xl p-2 space-y-1.5"
         >
           <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 px-1">رنگ ترسیم فعال</div>
           <div className="grid grid-cols-3 gap-1">
@@ -735,12 +735,12 @@ export const ChartDrawingDock: React.FC<ChartDrawingDockProps> = ({
         <>
           <div
             onClick={onCloseMobileDrawDock}
-            className="sm:hidden fixed inset-0 z-40 bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-[2px]"
+            className="sm:hidden fixed inset-0 z-40 bg-slate-900/45 dark:bg-slate-950/65 backdrop-blur-sm fei-audit-backdrop-in"
           />
           <div
             data-testid="mobile-drawing-sheet"
             onClick={e => e.stopPropagation()}
-            className="sm:hidden fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] flex flex-col bg-white dark:bg-[#091020] border-t border-slate-200 dark:border-slate-700 rounded-t-3xl shadow-2xl fei-sheet-up pb-safe"
+            className="sm:hidden fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] flex flex-col fei-menu-glass border-t rounded-t-3xl fei-sheet-up pb-safe"
           >
             <div className="shrink-0 border-b border-slate-200 dark:border-slate-800 px-4 pt-2.5 pb-2.5">
               <div className="w-10 h-1 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-2.5" />

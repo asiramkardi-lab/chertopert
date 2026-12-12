@@ -46,6 +46,7 @@ export interface AuditLiveBinding {
 
 interface AuditWorkspaceContextValue {
   isOpen: boolean;
+  isClosing: boolean;
   prefs: AuditWindowPrefs;
   setPrefs: React.Dispatch<React.SetStateAction<AuditWindowPrefs>>;
   requestedTab: AuditWorkspaceTab | null;
@@ -74,6 +75,8 @@ export const AuditWorkspaceProvider: React.FC<{
   initialLiveBinding?: AuditLiveBinding | null;
 }> = ({ children, initialIsOpen = false, initialLiveBinding = null }) => {
   const [isOpen, setIsOpen] = useState(initialIsOpen);
+  const [isClosing, setIsClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
   const [prefs, setPrefs] = useState<AuditWindowPrefs>(() => loadAuditWindowPrefs());
   const [requestedTab, setRequestedTab] = useState<AuditWorkspaceTab | null>(null);
   const [requestedTabNonce, setRequestedTabNonce] = useState(0);
@@ -84,6 +87,36 @@ export const AuditWorkspaceProvider: React.FC<{
   const liveBindingRef = useRef(liveBinding);
   liveBindingRef.current = liveBinding;
 
+  const triggerSmoothClose = useCallback(() => {
+    liveBindingRef.current?.onHighlightLeg?.(null);
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setIsClosing(false);
+      setIsOpen(false);
+      return;
+    }
+    setIsClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setIsClosing(false);
+      setIsOpen(false);
+    }, 240);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
   // Escape closes app-wide audit window if open (unless fullscreen, which AuditWorkspaceWindow steps down first)
   useEffect(() => {
     if (!isOpen) return;
@@ -93,13 +126,12 @@ export const AuditWorkspaceProvider: React.FC<{
         if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
           return;
         }
-        setIsOpen(false);
-        liveBindingRef.current?.onHighlightLeg?.(null);
+        triggerSmoothClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, triggerSmoothClose]);
 
   const setLiveBinding = useCallback((binding: AuditLiveBinding) => {
     const nextCandleSig = computeCandlesSignature(binding.candles);
@@ -132,6 +164,11 @@ export const AuditWorkspaceProvider: React.FC<{
   }, []);
 
   const openAudit = useCallback((tab?: AuditWorkspaceTab) => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsClosing(false);
     if (tab) {
       setRequestedTab(tab);
       setRequestedTabNonce(n => n + 1);
@@ -141,30 +178,25 @@ export const AuditWorkspaceProvider: React.FC<{
   }, []);
 
   const closeAudit = useCallback(() => {
-    setIsOpen(false);
-    liveBindingRef.current?.onHighlightLeg?.(null);
-  }, []);
+    triggerSmoothClose();
+  }, [triggerSmoothClose]);
 
   const toggleAudit = useCallback(() => {
-    setIsOpen(prevOpen => {
-      if (!prevOpen) {
-        setPrefs(prev =>
-          prev.mode === 'MINIMIZED' ? { ...prev, mode: prev.lastNonMinMode } : prev
-        );
-        return true;
-      }
-      if (prefsRef.current.mode === 'MINIMIZED') {
-        setPrefs(prev => ({ ...prev, mode: prev.lastNonMinMode }));
-        return true;
-      }
-      liveBindingRef.current?.onHighlightLeg?.(null);
-      return false;
-    });
-  }, []);
+    if (!isOpen || isClosing) {
+      openAudit();
+      return;
+    }
+    if (prefsRef.current.mode === 'MINIMIZED') {
+      setPrefs(prev => ({ ...prev, mode: prev.lastNonMinMode }));
+      return;
+    }
+    triggerSmoothClose();
+  }, [isOpen, isClosing, openAudit, triggerSmoothClose]);
 
   const value = useMemo<AuditWorkspaceContextValue>(
     () => ({
       isOpen,
+      isClosing,
       prefs,
       setPrefs,
       requestedTab,
@@ -178,6 +210,7 @@ export const AuditWorkspaceProvider: React.FC<{
     }),
     [
       isOpen,
+      isClosing,
       prefs,
       requestedTab,
       requestedTabNonce,
@@ -338,6 +371,7 @@ export const AppAuditWorkspaceHost: React.FC = () => {
     <div className={dockOrderClass} data-testid="app-wide-audit-host">
       <AuditWorkspaceWindow
         scope="APP"
+        isClosing={ctx.isClosing}
         prefs={ctx.prefs}
         onChangePrefs={ctx.setPrefs}
         scenarioName={live.scenario.name}

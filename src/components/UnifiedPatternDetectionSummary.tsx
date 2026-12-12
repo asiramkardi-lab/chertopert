@@ -194,6 +194,37 @@ export const UnifiedPatternDetectionSummary: React.FC<UnifiedPatternDetectionSum
         </div>
       </div>
 
+      {/* Expandable Full Details & Warnings (placed right under the toggle button for immediate visibility) */}
+      {showFullDetails && (
+        <div
+          data-testid="unified-detection-full-details"
+          className="px-3.5 py-2.5 bg-cyan-50/60 dark:bg-slate-950/65 border-b border-cyan-200/70 dark:border-cyan-500/20 space-y-1.5 text-[10.5px] fei-menu-drawer-enter"
+        >
+          <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>جزئیات کامل ساختار، تارگت‌ها و ریسک الگوی شناسایی‌شده</span>
+          </div>
+          {report.fullDetailsFa.length > 0 ? (
+            <ul className="space-y-1 text-slate-700 dark:text-slate-300 leading-relaxed pr-1">
+              {report.fullDetailsFa.map((line, i) => (
+                <li key={i}>• {line}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+              ساختار فعلی: <strong className="text-slate-800 dark:text-slate-200">{report.primarySubtypeLabelFa}</strong> · امضای زیرموج‌ها: <span className="font-mono">{report.subwaveSignature}</span> · اطمینان تشخیص: <span className="font-mono">{report.confidenceScore}%</span>.
+            </p>
+          )}
+          {report.warningsFa.length > 0 && (
+            <div className="pt-1 space-y-0.5 text-amber-700 dark:text-amber-300">
+              {report.warningsFa.map((warn, i) => (
+                <div key={i}>• هشدار: {warn}</div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Corrective & Drawn Wave Inspection Section */}
       <div
         data-testid="corrective-wave-inspection"
@@ -323,27 +354,6 @@ export const UnifiedPatternDetectionSummary: React.FC<UnifiedPatternDetectionSum
         </div>
       </div>
 
-      {/* Expandable Full Details & Warnings */}
-      {showFullDetails && (report.fullDetailsFa.length > 0 || report.warningsFa.length > 0) && (
-        <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/40 space-y-1.5 text-[10.5px]">
-          <div className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>جزئیات کامل ساختار، تارگت‌ها و ریسک الگوی شناسایی‌شده</span>
-          </div>
-          <ul className="space-y-1 text-slate-700 dark:text-slate-300 leading-relaxed pr-1">
-            {report.fullDetailsFa.map((line, i) => (
-              <li key={i}>• {line}</li>
-            ))}
-          </ul>
-          {report.warningsFa.length > 0 && (
-            <div className="pt-1 space-y-0.5 text-amber-700 dark:text-amber-300">
-              {report.warningsFa.map((warn, i) => (
-                <div key={i}>• هشدار: {warn}</div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </section>
   );
 };

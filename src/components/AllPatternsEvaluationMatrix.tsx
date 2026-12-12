@@ -6,7 +6,7 @@
  * Anti-Terminal, Leading/Ending/Anti-Diagonals, Anti-Cycle, Zigzag, Flats, Triangles, Complex).
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   PatternFamily,
   PatternHypothesisEvaluation,
@@ -50,6 +50,10 @@ export const AllPatternsEvaluationMatrix: React.FC<AllPatternsEvaluationMatrixPr
   const [selectedCategory, setSelectedCategory] = useState<FilterTab>('ALL');
   const [onlyValid, setOnlyValid] = useState<boolean>(false);
   const [expandedPattern, setExpandedPattern] = useState<PatternFamily | null>(currentPattern);
+
+  useEffect(() => {
+    setExpandedPattern(currentPattern);
+  }, [currentPattern]);
 
   const stats = useMemo(() => {
     const validCount = evaluations.filter(e => e.status === 'VALID').length;
@@ -283,6 +287,7 @@ export const AllPatternsEvaluationMatrix: React.FC<AllPatternsEvaluationMatrixPr
                         <button
                           type="button"
                           disabled={isLocked}
+                          title={isLocked ? 'برای اعمال الگو، ابتدا قفل سناریو را باز کنید' : `تغییر الگوی فعلی به ${row.shortLabelFa}`}
                           onClick={() => onApplyPattern(row.patternType)}
                           className={`px-2.5 py-1 rounded-md text-[10.5px] font-semibold whitespace-nowrap shrink-0 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 disabled:opacity-40 ${
                             row.status !== 'INVALID'
