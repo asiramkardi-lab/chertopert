@@ -481,6 +481,15 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     const totalChecks = checks.length;
     const passedChecks = checks.filter(c => c.passed).length;
 
+    const allPatternEvaluations = RulesEngine.evaluateAllPatterns(
+      verts,
+      scenario.direction,
+      parentRole,
+      parentWaveLabel,
+      candles,
+      scenario.patternType
+    );
+
     // 5. Gather & Simulate Projected Score for all Corrective Actions (filter out harmful regressions)
     const engineSuggestions = RulesEngine.generateFixSuggestions(
       scenario.patternType,
@@ -494,6 +503,7 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
     const beforeHardFails = summary.rules.filter(r => r.type === 'HARD' && !r.passed).length;
     const allRawFixes = [...extraFixCandidates, ...engineSuggestions];
     const seenIds = new Set<string>();
+    const seenTargetPatterns = new Set<PatternFamily>();
     const correctiveActions: CorrectiveActionPlan[] = [];
 
     allRawFixes.forEach(fix => {
@@ -529,10 +539,47 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
         fix.ruleId.startsWith('STRICT_');
       if (!improvesOrMaintains) return;
 
+      if (hasPatternChange && fix.targetPattern) {
+        seenTargetPatterns.add(fix.targetPattern);
+      }
+
       correctiveActions.push({
         ...fix,
         projectedScore: sim.validityScore,
         projectedValid: sim.isValid && afterHardFails === 0,
+        resolvedErrorCount: resolvedCount
+      });
+    });
+
+    // 5b. Synthesize actionable MORPH_PATTERN plans from top valid alternative patterns when they improve score or resolve hard errors
+    const smartAltCandidates = allPatternEvaluations
+      .filter(ev => {
+        if (ev.isCurrent || ev.status === 'INVALID') return false;
+        if (seenTargetPatterns.has(ev.patternType)) return false;
+        const altHardFails = ev.hardTotalCount - ev.hardPassCount;
+        return ev.validityScore > summary.validityScore || altHardFails < beforeHardFails;
+      })
+      .sort((a, b) => b.validityScore - a.validityScore)
+      .slice(0, correctiveActions.length === 0 ? 3 : 2);
+
+    smartAltCandidates.forEach(ev => {
+      const altHardFails = ev.hardTotalCount - ev.hardPassCount;
+      const resolvedCount = Math.max(0, beforeHardFails - altHardFails);
+      const gain = ev.validityScore - summary.validityScore;
+      seenTargetPatterns.add(ev.patternType);
+      correctiveActions.push({
+        id: `fix_alt_morph_${ev.patternType}`,
+        ruleId: 'GENERAL',
+        kind: 'MORPH_PATTERN',
+        titleFa: `تبدیل به ${ev.shortLabelFa}`,
+        descriptionFa:
+          ev.primaryReasonFa ||
+          'این الگوی جایگزین روی پیوت‌های فعلی تطبیق بالاتری دارد و بدون جابه‌جایی نقاط قابل اعمال است.',
+        previewDiffFa: `الگو: ${PATTERN_LABELS_FA[scenario.patternType].split('(')[0].trim()} ← ${ev.shortLabelFa}`,
+        impactBadgeFa: gain > 0 ? `+${gain}٪ امتیاز اعتبار` : 'رفع خطای سخت',
+        targetPattern: ev.patternType,
+        projectedScore: ev.validityScore,
+        projectedValid: ev.status === 'VALID' && altHardFails === 0,
         resolvedErrorCount: resolvedCount
       });
     });
@@ -551,15 +598,6 @@ export const PatternValidator: React.FC<PatternValidatorProps> = ({
       scenario.direction
     );
     const waveCharacteristics = PatternEngines.analyzeWaveCharacteristics(scenario, candles);
-
-    const allPatternEvaluations = RulesEngine.evaluateAllPatterns(
-      verts,
-      scenario.direction,
-      parentRole,
-      parentWaveLabel,
-      candles,
-      scenario.patternType
-    );
 
     const pType = scenario.patternType;
     const isBullDir = scenario.direction === 'BULLISH';

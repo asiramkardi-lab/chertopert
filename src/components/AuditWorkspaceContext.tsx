@@ -19,9 +19,33 @@ import { AuditBranchDescriptor, RealtimeScenarioAuditDeck } from './RealtimeScen
 import { TopDownPipelineAudit } from './TopDownPipelineAudit';
 import { SmartRuleAlertWidget } from './SmartRuleAlertWidget';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
-import { Activity, GitCommitHorizontal, ShieldCheck } from 'lucide-react';
+import { AuditHistoryComparePanel } from './AuditHistoryComparePanel';
+import { InvalidationAlertPanel } from './InvalidationAlertPanel';
+import {
+  InvalidationAlertConfig,
+  evaluateInvalidationAlert,
+  loadInvalidationAlerts,
+  playInvalidationAlertSound,
+  removeInvalidationAlert,
+  saveInvalidationAlerts,
+  upsertInvalidationAlert
+} from '../engine/invalidationAlertEngine';
+import {
+  AuditReportSnapshot,
+  buildAuditSnapshot,
+  clearAuditSnapshots,
+  deleteAuditSnapshot,
+  loadAuditSnapshots,
+  saveAuditSnapshot
+} from '../engine/auditReportHistory';
+import { Activity, BellRing, GitCommitHorizontal, Scale, ShieldCheck, X } from 'lucide-react';
 
-export type AuditWindowSection = 'VALIDATOR' | 'SCENARIO_DECK' | 'PIPELINE';
+export type AuditWindowSection =
+  | 'VALIDATOR'
+  | 'SCENARIO_DECK'
+  | 'PIPELINE'
+  | 'COMPARE_HISTORY'
+  | 'ALERTS';
 
 export interface AuditLiveBinding {
   bindingKey: string;
@@ -344,6 +368,144 @@ export const AppAuditWorkspaceHost: React.FC = () => {
     [live]
   );
 
+  const [auditHistory, setAuditHistory] = useState<AuditReportSnapshot[]>(() =>
+    loadAuditSnapshots()
+  );
+  const [alerts, setAlerts] = useState<InvalidationAlertConfig[]>(() =>
+    loadInvalidationAlerts()
+  );
+  const [activeVisualAlert, setActiveVisualAlert] = useState<{
+    id: string;
+    status: 'APPROACHING' | 'BREACHED';
+    messageFa: string;
+  } | null>(null);
+
+  const latestCandlePrice = useMemo(() => {
+    if (!live || live.candles.length === 0) return null;
+    const p = live.candles[live.candles.length - 1]?.close;
+    return typeof p === 'number' && Number.isFinite(p) ? p : null;
+  }, [live]);
+
+  // Evaluate enabled invalidation alerts against latest price and trigger audio/visual notifications once per transition
+  useEffect(() => {
+    if (latestCandlePrice === null || alerts.length === 0) return;
+    let changed = false;
+    let triggeredNotice: {
+      id: string;
+      status: 'APPROACHING' | 'BREACHED';
+      messageFa: string;
+      sound: boolean;
+      visual: boolean;
+    } | null = null;
+
+    const nextAlerts = alerts.map(alert => {
+      if (!alert.enabled) return alert;
+      const evalRes = evaluateInvalidationAlert(alert, latestCandlePrice);
+      const prevStatus = alert.triggeredStatus || null;
+
+      if (evalRes.status === 'BREACHED' && prevStatus !== 'BREACHED') {
+        changed = true;
+        triggeredNotice = {
+          id: alert.id,
+          status: 'BREACHED',
+          messageFa: evalRes.messageFa,
+          sound: alert.soundEnabled,
+          visual: alert.visualEnabled
+        };
+        return {
+          ...alert,
+          triggeredStatus: 'BREACHED' as const,
+          triggeredAtIso: new Date().toISOString(),
+          lastCheckedPrice: latestCandlePrice
+        };
+      }
+      if (evalRes.status === 'APPROACHING' && prevStatus === null) {
+        changed = true;
+        triggeredNotice = {
+          id: alert.id,
+          status: 'APPROACHING',
+          messageFa: evalRes.messageFa,
+          sound: alert.soundEnabled,
+          visual: alert.visualEnabled
+        };
+        return {
+          ...alert,
+          triggeredStatus: 'APPROACHING' as const,
+          triggeredAtIso: new Date().toISOString(),
+          lastCheckedPrice: latestCandlePrice
+        };
+      }
+      return alert;
+    });
+
+    if (changed) {
+      saveInvalidationAlerts(nextAlerts);
+      setAlerts(nextAlerts);
+      if (triggeredNotice) {
+        const notice = triggeredNotice as {
+          id: string;
+          status: 'APPROACHING' | 'BREACHED';
+          messageFa: string;
+          sound: boolean;
+          visual: boolean;
+        };
+        if (notice.sound) {
+          playInvalidationAlertSound(notice.status === 'BREACHED' ? 'BREACH' : 'APPROACH');
+        }
+        if (notice.visual) {
+          setActiveVisualAlert({
+            id: notice.id,
+            status: notice.status,
+            messageFa: notice.messageFa
+          });
+        }
+      }
+    }
+  }, [latestCandlePrice, alerts]);
+
+  // Auto-save active scenario audit report to localStorage (deduplicated by fingerprint)
+  useEffect(() => {
+    if (!live || !liveSummary) return;
+    const snap = buildAuditSnapshot({
+      scenarioId: live.scenario.id,
+      scenarioName: live.scenario.name,
+      scenarioColor: live.scenario.color,
+      patternType: live.scenario.patternType,
+      direction: live.scenario.direction,
+      timeframe: live.timeframe || live.scenario.timeframe || '1D',
+      summary: liveSummary
+    });
+    const next = saveAuditSnapshot(snap);
+    setAuditHistory(next);
+  }, [live, liveSummary]);
+
+  const liveSnapshots = useMemo<AuditReportSnapshot[]>(() => {
+    if (!live) return [];
+    const activeTf = live.timeframe || live.scenario.timeframe || '1D';
+    return scenariosPool.map(sc => {
+      const scSummary =
+        sc.id === live.scenario.id && liveSummary
+          ? liveSummary
+          : RulesEngine.validateStructure(
+              sc.patternType,
+              sc.vertices,
+              sc.direction,
+              live.parentRole,
+              live.parentWaveLabel,
+              live.candles
+            );
+      return buildAuditSnapshot({
+        scenarioId: sc.id,
+        scenarioName: sc.name,
+        scenarioColor: sc.color,
+        patternType: sc.patternType,
+        direction: sc.direction,
+        timeframe: sc.timeframe || activeTf,
+        summary: scSummary
+      });
+    });
+  }, [live, liveSummary, scenariosPool]);
+
   const reportScenario = useMemo(() => {
     if (!reportScenarioId || !live) return null;
     if (reportScenarioId === live.scenario.id) return live.scenario;
@@ -399,45 +561,71 @@ export const AppAuditWorkspaceHost: React.FC = () => {
           <div className="flex flex-col min-h-full">
             {/* Compact Audit Suite Switcher inside the Separate Box */}
             <div className="px-2.5 py-1.5 bg-slate-100/90 dark:bg-[#070c19] border-b border-slate-200 dark:border-slate-800/85 shrink-0">
-              <div className="grid grid-cols-3 gap-1 bg-slate-200/70 dark:bg-slate-950 border border-slate-300/80 dark:border-slate-800 rounded-lg p-0.5 text-[10.5px]">
+              <div className="grid grid-cols-5 gap-1 bg-slate-200/70 dark:bg-slate-950 border border-slate-300/80 dark:border-slate-800 rounded-lg p-0.5 text-[9.5px]">
                 <button
                   type="button"
                   data-testid="audit-window-section-validator"
                   onClick={() => setWindowSection('VALIDATOR')}
-                  className={`py-1 px-1.5 rounded-md font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`py-1 px-0.5 rounded-md font-semibold flex items-center justify-center gap-0.5 whitespace-nowrap transition-colors ${
                     windowSection === 'VALIDATOR'
                       ? 'bg-emerald-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3 shrink-0" />
-                  <span>ممیزی ۴ مرحله‌ای</span>
+                  <span>ممیزی</span>
                 </button>
                 <button
                   type="button"
                   data-testid="audit-window-section-deck"
                   onClick={() => setWindowSection('SCENARIO_DECK')}
-                  className={`py-1 px-1.5 rounded-md font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`py-1 px-0.5 rounded-md font-semibold flex items-center justify-center gap-0.5 whitespace-nowrap transition-colors ${
                     windowSection === 'SCENARIO_DECK'
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <Activity className="w-3 h-3 shrink-0" />
-                  <span>پایش سناریوها ({scenariosPool.length})</span>
+                  <span>پایش</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="audit-window-section-compare"
+                  onClick={() => setWindowSection('COMPARE_HISTORY')}
+                  className={`py-1 px-0.5 rounded-md font-semibold flex items-center justify-center gap-0.5 whitespace-nowrap transition-colors ${
+                    windowSection === 'COMPARE_HISTORY'
+                      ? 'bg-sky-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  <Scale className="w-3 h-3 shrink-0" />
+                  <span>مقایسه</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="audit-window-section-alerts"
+                  onClick={() => setWindowSection('ALERTS')}
+                  className={`py-1 px-0.5 rounded-md font-semibold flex items-center justify-center gap-0.5 whitespace-nowrap transition-colors ${
+                    windowSection === 'ALERTS'
+                      ? 'bg-amber-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  <BellRing className="w-3 h-3 shrink-0" />
+                  <span>هشدار</span>
                 </button>
                 <button
                   type="button"
                   data-testid="audit-window-section-pipeline"
                   onClick={() => setWindowSection('PIPELINE')}
-                  className={`py-1 px-1.5 rounded-md font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+                  className={`py-1 px-0.5 rounded-md font-semibold flex items-center justify-center gap-0.5 whitespace-nowrap transition-colors ${
                     windowSection === 'PIPELINE'
                       ? 'bg-cyan-600 text-white shadow-sm'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}
                 >
                   <GitCommitHorizontal className="w-3 h-3 shrink-0" />
-                  <span>خط لوله ۱۱ گامه</span>
+                  <span>لوله</span>
                 </button>
               </div>
             </div>
@@ -496,6 +684,45 @@ export const AppAuditWorkspaceHost: React.FC = () => {
               </div>
             )}
 
+            {windowSection === 'COMPARE_HISTORY' && (
+              <AuditHistoryComparePanel
+                snapshots={auditHistory}
+                liveSnapshots={liveSnapshots}
+                activeScenarioId={live.scenario.id}
+                onDeleteSnapshot={id => setAuditHistory(deleteAuditSnapshot(id))}
+                onClearHistory={() => {
+                  clearAuditSnapshots();
+                  setAuditHistory([]);
+                }}
+              />
+            )}
+
+            {windowSection === 'ALERTS' && (
+              <InvalidationAlertPanel
+                activeScenarioId={live.scenario.id}
+                activeScenarioName={live.scenario.name}
+                activePatternType={live.scenario.patternType}
+                activeDirection={live.scenario.direction}
+                activeInvalidationPrice={
+                  typeof liveSummary.invalidationPrice === 'number' &&
+                  Number.isFinite(liveSummary.invalidationPrice)
+                    ? liveSummary.invalidationPrice
+                    : null
+                }
+                currentPrice={latestCandlePrice}
+                alerts={alerts}
+                onUpsertAlert={alert => setAlerts(upsertInvalidationAlert(alert))}
+                onRemoveAlert={id => setAlerts(removeInvalidationAlert(id))}
+                onResetAlertTrigger={id => {
+                  const next = alerts.map(a =>
+                    a.id === id ? { ...a, triggeredStatus: null, triggeredAtIso: null } : a
+                  );
+                  saveInvalidationAlerts(next);
+                  setAlerts(next);
+                }}
+              />
+            )}
+
             {windowSection === 'PIPELINE' && (
               <div className="p-2.5 space-y-2.5">
                 <TopDownPipelineAudit
@@ -535,6 +762,36 @@ export const AppAuditWorkspaceHost: React.FC = () => {
             live.onApplyPattern?.(pattern, targetId || reportScenario.id)
           }
         />
+      )}
+      {activeVisualAlert && (
+        <div
+          role="alert"
+          data-testid="invalidation-visual-alert-banner"
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-[1200] max-w-[min(460px,calc(100vw-1.5rem))] px-4 py-2.5 rounded-2xl fei-menu-glass border flex items-center gap-3 fei-menu-drawer-enter ${
+            activeVisualAlert.status === 'BREACHED'
+              ? 'border-rose-500/70 text-rose-900 dark:text-rose-100'
+              : 'border-amber-500/70 text-amber-900 dark:text-amber-100'
+          }`}
+        >
+          <BellRing
+            className={`w-5 h-5 shrink-0 ${
+              activeVisualAlert.status === 'BREACHED'
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-amber-600 dark:text-amber-400'
+            }`}
+          />
+          <span className="text-xs font-bold leading-relaxed flex-1">
+            {activeVisualAlert.messageFa}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveVisualAlert(null)}
+            aria-label="بستن هشدار"
+            className="p-1 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800/70 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       )}
     </div>
   );
