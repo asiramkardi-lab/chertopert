@@ -28,6 +28,7 @@ import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary, inferWaveRole, inspe
 import {
   collectDescendantSubwaves,
   getFractionalCandleIndex,
+  matchTreeHighlightToSubwave,
   resolveCandlesForTimestampSpan
 } from '../engine/fractalTreeBuilder';
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
@@ -1649,40 +1650,41 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       const strokeEl = pathTracerStrokeRef.current;
       const orbEl = pathTracerOrbRef.current;
       if (strokeEl) {
+        const drawProgress = { p: 0 };
         const initialGeom = parsePolylineSegments(strokeEl.getAttribute('points'));
         const initLen = Math.max(1, initialGeom.total || 120);
         strokeEl.style.strokeDasharray = `${initLen}`;
-        gsap.fromTo(
-          strokeEl,
-          { strokeDashoffset: initLen },
-          {
-            strokeDashoffset: 0,
-            duration: 0.62,
-            ease: 'power2.out',
-            onUpdate: () => {
-              if (disposed || !strokeEl.isConnected) return;
-              const liveGeom = parsePolylineSegments(strokeEl.getAttribute('points'));
-              const liveLen = Math.max(1, liveGeom.total || initLen);
-              strokeEl.style.strokeDasharray = `${liveLen}`;
-            }
+        strokeEl.style.strokeDashoffset = `${initLen}`;
+        gsap.to(drawProgress, {
+          p: 1,
+          duration: 0.68,
+          ease: 'power3.out',
+          onUpdate: () => {
+            if (disposed || !strokeEl.isConnected) return;
+            const liveGeom = parsePolylineSegments(strokeEl.getAttribute('points'));
+            const liveLen = Math.max(1, liveGeom.total || initLen);
+            strokeEl.style.strokeDasharray = `${liveLen}`;
+            strokeEl.style.strokeDashoffset = `${(liveLen * (1 - drawProgress.p)).toFixed(2)}`;
           }
-        );
+        });
 
         if (orbEl) {
           const tracerRunner = { t: 0 };
           gsap.to(tracerRunner, {
             t: 1,
-            duration: 1.45,
+            duration: 1.85,
             repeat: -1,
-            ease: 'power1.inOut',
+            delay: 0.18,
+            ease: 'sine.inOut',
             onUpdate: () => {
               if (disposed || !strokeEl.isConnected || !orbEl.isConnected) return;
               const liveGeom = parsePolylineSegments(strokeEl.getAttribute('points'));
               const pt = samplePolylinePoint(liveGeom.segments, liveGeom.total, tracerRunner.t);
               if (pt) {
+                const edgeFade = Math.sin(Math.max(0, Math.min(1, tracerRunner.t)) * Math.PI);
                 orbEl.setAttribute('cx', pt.x.toFixed(1));
                 orbEl.setAttribute('cy', pt.y.toFixed(1));
-                orbEl.setAttribute('opacity', '0.96');
+                orbEl.setAttribute('opacity', (0.18 + 0.8 * edgeFade).toFixed(2));
               }
             }
           });
@@ -6636,7 +6638,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     strokeWidth={isLegHovered ? waveStrokeWidth + 1.8 : isXWaveLeg ? waveStrokeWidth + 0.3 : waveStrokeWidth}
                     strokeLinecap="round"
                     opacity={hoveredTraceData && hoveredTraceData.scenario.id !== activeScenario.id ? 0.32 : 1}
-                    style={{ transition: 'opacity 180ms ease' }}
+                    className="fei-wave-segment"
                   />
                   {effectiveShowPatternGuides && isXWaveLeg && hoveredLeg !== legIdx && (
                     <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 11})`} pointerEvents="none">
@@ -6701,7 +6703,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
           {/* Refined Minimalist Curved Forecast Path (Theme-Aware & Confidence-Proportional) */}
           {expectedPathData && (
-            <g pointerEvents="none" data-testid="chart-expected-path-layer">
+            <g pointerEvents="none" data-testid="chart-expected-path-layer" className="fei-wave-enter">
               {/* Subtle Translucent Guide Halo */}
               <path
                 d={expectedPathData.pathD}
@@ -6823,36 +6825,116 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   }));
                 if (pts.length < 2) return null;
                 const polyPts = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-                const isHoveredSub = Boolean(
-                  hoveredTreeHighlight &&
-                    (hoveredTreeHighlight.scenarioId === sub.id ||
-                      (hoveredTreeHighlight.parentScenarioId === sub.parentScenarioId &&
-                        hoveredTreeHighlight.legIndex === sub.parentLegIndex))
+                const hasAnyMatchedSub = Boolean(
+                  effectiveTreeHighlight &&
+                    projectedSubwaves.some(s => matchTreeHighlightToSubwave(effectiveTreeHighlight, s).isSubMatched)
                 );
-                const strokeOpacity = isHoveredSub ? 0.98 : sub.depth === 1 ? 0.86 : 0.68;
+                const subMatch = matchTreeHighlightToSubwave(effectiveTreeHighlight, sub);
+                const isHighlightedSub = subMatch.isSubMatched;
+                const focusedLegIdx = subMatch.matchedSubLegIndex;
+                const isWholeSubHighlighted = isHighlightedSub && focusedLegIdx === null;
+                const focusedLegStart =
+                  focusedLegIdx !== null && focusedLegIdx >= 0 && focusedLegIdx + 1 < pts.length
+                    ? pts[focusedLegIdx]
+                    : null;
+                const focusedLegEnd =
+                  focusedLegIdx !== null && focusedLegIdx >= 0 && focusedLegIdx + 1 < pts.length
+                    ? pts[focusedLegIdx + 1]
+                    : null;
+                const strokeOpacity = isWholeSubHighlighted
+                  ? 1
+                  : isHighlightedSub
+                  ? 0.56
+                  : hasAnyMatchedSub
+                  ? 0.28
+                  : sub.depth === 1
+                  ? 0.86
+                  : 0.68;
+                const badgeFill = isLightChartBg ? '#ffffff' : '#060c1a';
+                const badgeText = isLightChartBg ? '#0f172a' : '#f8fafc';
+                const dotFill = isLightChartBg ? '#ffffff' : '#040814';
                 return (
-                  <g key={`proj-sub-${sub.id}`}>
+                  <g
+                    key={`proj-sub-${sub.id}`}
+                    className="fei-wave-enter fei-wave-segment"
+                    opacity={hasAnyMatchedSub && !isHighlightedSub ? 0.45 : 1}
+                  >
                     <polyline
                       points={polyPts}
                       fill="none"
                       stroke={sub.color}
-                      strokeWidth={isHoveredSub ? 7 : 4.2}
-                      strokeOpacity={isHoveredSub ? 0.28 : 0.14}
+                      strokeWidth={isWholeSubHighlighted ? 7.5 : 4.2}
+                      strokeOpacity={isWholeSubHighlighted ? 0.34 : 0.14}
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       filter="url(#elliott-wave-glow)"
+                      className="fei-wave-segment"
                     />
                     <polyline
                       points={polyPts}
                       fill="none"
                       stroke={sub.color}
-                      strokeWidth={isHoveredSub ? 2.6 : 1.75}
+                      strokeWidth={isWholeSubHighlighted ? 2.8 : 1.75}
                       strokeOpacity={strokeOpacity}
                       strokeDasharray={sub.depth > 1 ? '4 2.5' : undefined}
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      className="fei-wave-segment"
                     />
+                    {isWholeSubHighlighted && (
+                      <polyline
+                        points={polyPts}
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="1.9"
+                        strokeOpacity="0.65"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="fei-subwave-flow"
+                      />
+                    )}
+                    {focusedLegStart && focusedLegEnd && (
+                      <g pointerEvents="none" className="fei-fractal-focus-in">
+                        <line
+                          x1={focusedLegStart.x}
+                          y1={focusedLegStart.y}
+                          x2={focusedLegEnd.x}
+                          y2={focusedLegEnd.y}
+                          stroke={effectiveTreeHighlight?.color || sub.color}
+                          strokeWidth="8.5"
+                          strokeOpacity="0.38"
+                          strokeLinecap="round"
+                          filter="url(#elliott-wave-glow)"
+                          className="fei-wave-segment"
+                        />
+                        <line
+                          x1={focusedLegStart.x}
+                          y1={focusedLegStart.y}
+                          x2={focusedLegEnd.x}
+                          y2={focusedLegEnd.y}
+                          stroke={effectiveTreeHighlight?.color || sub.color}
+                          strokeWidth="3.1"
+                          strokeOpacity="1"
+                          strokeLinecap="round"
+                          className="fei-wave-segment"
+                        />
+                        <line
+                          x1={focusedLegStart.x}
+                          y1={focusedLegStart.y}
+                          x2={focusedLegEnd.x}
+                          y2={focusedLegEnd.y}
+                          stroke="#ffffff"
+                          strokeWidth="1.9"
+                          strokeOpacity="0.72"
+                          strokeLinecap="round"
+                          className="fei-subwave-flow"
+                        />
+                      </g>
+                    )}
                     {pts.map((p, vIdx) => {
+                      const isVertexFocused =
+                        isWholeSubHighlighted ||
+                        (focusedLegIdx !== null && (vIdx === focusedLegIdx || vIdx === focusedLegIdx + 1));
                       const prevP = vIdx > 0 ? pts[vIdx - 1] : null;
                       const nextP = vIdx < pts.length - 1 ? pts[vIdx + 1] : null;
                       const isLocalPeak =
@@ -6862,14 +6944,26 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       const ly = Math.max(padding.top + 10, Math.min(height - bottomReserved - 10, p.y + labelOffsetY));
                       const lx = Math.max(padding.left + 12, Math.min(width - padding.right - 12, p.x));
                       return (
-                        <g key={`proj-sub-${sub.id}-v-${vIdx}`}>
+                        <g key={`proj-sub-${sub.id}-v-${vIdx}`} className="fei-wave-segment">
+                          {isVertexFocused && (
+                            <circle
+                              cx={p.x}
+                              cy={p.y}
+                              r="6.5"
+                              fill={focusedLegIdx !== null ? effectiveTreeHighlight?.color || sub.color : sub.color}
+                              fillOpacity="0.34"
+                              className="fei-subwave-node-pulse"
+                              style={{ animationDelay: `${Math.min(400, vIdx * 70)}ms` }}
+                            />
+                          )}
                           <circle
                             cx={p.x}
                             cy={p.y}
-                            r={isHoveredSub ? 3.8 : 2.8}
-                            fill="#040814"
-                            stroke={sub.color}
-                            strokeWidth={isHoveredSub ? 1.8 : 1.35}
+                            r={isVertexFocused ? 4 : 2.8}
+                            fill={dotFill}
+                            stroke={focusedLegIdx !== null && isVertexFocused ? effectiveTreeHighlight?.color || sub.color : sub.color}
+                            strokeWidth={isVertexFocused ? 2 : 1.35}
+                            className="fei-wave-segment"
                           />
                           <g transform={`translate(${lx}, ${ly})`}>
                             <rect
@@ -6878,17 +6972,17 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               width="20"
                               height="13"
                               rx="3"
-                              fill="#060c1a"
-                              fillOpacity="0.92"
-                              stroke={sub.color}
-                              strokeOpacity={isHoveredSub ? 0.9 : 0.6}
-                              strokeWidth="0.9"
+                              fill={badgeFill}
+                              fillOpacity={isVertexFocused ? 0.98 : 0.9}
+                              stroke={focusedLegIdx !== null && isVertexFocused ? effectiveTreeHighlight?.color || sub.color : sub.color}
+                              strokeOpacity={isVertexFocused ? 0.95 : 0.6}
+                              strokeWidth={isVertexFocused ? 1.2 : 0.9}
                             />
                             <text
                               x="0"
                               y="2.5"
                               textAnchor="middle"
-                              fill="#f8fafc"
+                              fill={badgeText}
                               fontSize="7.8"
                               fontWeight="800"
                               fontFamily="JetBrains Mono, monospace"
@@ -6986,10 +7080,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
             return (
               <g
+                key={`cross-tf-hl-${effectiveTreeHighlight.nodeId}`}
                 ref={fractalHighlightGroupRef}
                 pointerEvents="none"
                 data-testid="cross-tf-hover-candle-highlight"
                 data-selected-leg={isTreeHighlightSelectionActive ? 'true' : 'false'}
+                className="fei-fractal-focus-in"
               >
                 <g clipPath="url(#chartPlotClip)">
                   {/* Luminous higher-TF column backdrop covering the hovered/selected wave span */}
@@ -7489,7 +7585,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               {/* Staggered glowing vertex nodes & labels */}
               {hoveredTraceData.pts.map((pt, vIdx) => {
                 const progress = hoveredTraceData.pts.length > 1 ? vIdx / (hoveredTraceData.pts.length - 1) : 0;
-                const delayMs = Math.round(progress * 360);
+                const delayMs = Math.round(progress * 420);
                 const showHoverBadge = hoveredTraceData.scenario.id !== activeScenario.id;
                 return (
                   <g

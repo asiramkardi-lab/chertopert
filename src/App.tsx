@@ -89,6 +89,7 @@ import {
   useRegisterAppAuditBinding
 } from './components/AuditWorkspaceContext';
 import { McpWorkspaceViewer } from './components/McpWorkspaceViewer';
+import { McpDocsReference } from './components/McpDocsReference';
 import { ProCommandPalette } from './components/ProCommandPalette';
 import { PositionSizeModal } from './components/PositionSizeModal';
 import {
@@ -111,12 +112,13 @@ import {
   Sun,
   Moon,
   PlugZap,
+  BookOpen,
   Search,
   Calculator,
   AlertTriangle
 } from 'lucide-react';
 
-type AppMode = 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API';
+type AppMode = 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API' | 'DOCS';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
 
@@ -1963,6 +1965,9 @@ function AppWorkspaceShell() {
         } else if (k === '4') {
           e.preventDefault();
           setAppMode('MCP_API');
+        } else if (k === '5') {
+          e.preventDefault();
+          setAppMode('DOCS');
         } else if (k === 'a') {
           e.preventDefault();
           handleToggleAuditPanel();
@@ -2056,6 +2061,19 @@ function AppWorkspaceShell() {
             <PlugZap className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">MCP و API / Swagger</span>
             <span className="sm:hidden">MCP/API</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="nav-tab-docs"
+            onClick={() => setAppMode('DOCS')}
+            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              appMode === 'DOCS' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">مستندات و راهنما</span>
+            <span className="sm:hidden">راهنما</span>
           </button>
         </nav>
 
@@ -2359,7 +2377,10 @@ function AppWorkspaceShell() {
                 highlightedLegIndex={studioHoveredLegIndex}
                 hoveredTreeHighlight={studioHoveredTreeHighlight}
                 selectedTreeHighlight={studioSelectedTreeHighlight}
-                onClearSelectedTreeHighlight={() => setStudioSelectedTreeHighlight(null)}
+                onClearSelectedTreeHighlight={() => {
+                  setStudioSelectedTreeHighlight(null);
+                  setStudioHoveredLegIndex(null);
+                }}
                 subScenariosByKey={studioSubScenariosByKey}
                 candlesByTf={multiTfData}
                 parentRole={currentStudioDrill?.role || 'ROOT'}
@@ -2433,10 +2454,45 @@ function AppWorkspaceShell() {
                 }}
                 onValidateScenario={handleValidateScenario}
                 onHoverScenario={setHoveredStudioScenarioId}
-                onHoverLeg={setStudioHoveredLegIndex}
-                onHoverTreeNode={setStudioHoveredTreeHighlight}
+                onHoverLeg={(legIndex, scenarioId) => {
+                  if (legIndex !== null && scenarioId === effectiveActiveScenario.id) {
+                    setStudioHoveredLegIndex(legIndex);
+                  } else {
+                    setStudioHoveredLegIndex(null);
+                  }
+                }}
+                onHoverTreeNode={highlight => {
+                  setStudioHoveredTreeHighlight(highlight);
+                  if (
+                    highlight &&
+                    highlight.kind === 'LEG' &&
+                    typeof highlight.legIndex === 'number' &&
+                    highlight.scenarioId === effectiveActiveScenario.id
+                  ) {
+                    setStudioHoveredLegIndex(highlight.legIndex);
+                  } else if (
+                    studioSelectedTreeHighlight &&
+                    studioSelectedTreeHighlight.kind === 'LEG' &&
+                    typeof studioSelectedTreeHighlight.legIndex === 'number' &&
+                    studioSelectedTreeHighlight.scenarioId === effectiveActiveScenario.id
+                  ) {
+                    setStudioHoveredLegIndex(studioSelectedTreeHighlight.legIndex);
+                  } else {
+                    setStudioHoveredLegIndex(null);
+                  }
+                }}
                 onSelectTreeLeg={highlight => {
                   setStudioSelectedTreeHighlight(highlight);
+                  if (
+                    highlight &&
+                    highlight.kind === 'LEG' &&
+                    typeof highlight.legIndex === 'number' &&
+                    highlight.scenarioId === effectiveActiveScenario.id
+                  ) {
+                    setStudioHoveredLegIndex(highlight.legIndex);
+                  } else {
+                    setStudioHoveredLegIndex(null);
+                  }
                   setStudioMobileView('CHART');
                 }}
                 selectedHighlightNodeId={studioSelectedTreeHighlight?.nodeId ?? null}
@@ -2553,6 +2609,37 @@ function AppWorkspaceShell() {
         <main className="flex-1 overflow-y-auto p-2.5 sm:p-4">
           <div className="max-w-7xl mx-auto bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl">
             <McpWorkspaceViewer />
+          </div>
+        </main>
+      )}
+
+      {appMode === 'DOCS' && (
+        <main className="flex-1 overflow-y-auto p-2.5 sm:p-4" data-testid="standalone-docs-view">
+          <div className="max-w-7xl mx-auto bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
+                    مستندات فنی و راهنمای کاربری
+                  </h2>
+                  <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+                    راهنمای جامع کار با ویزارد، باکس مستقل ممیزی، معماری سامانه و مرجع کامل ابزارها، منابع و اسکیل‌ها
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAppMode('MCP_API')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+              >
+                <PlugZap className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <span>رفتن به ارتباطات MCP و Swagger</span>
+              </button>
+            </div>
+            <McpDocsReference />
           </div>
         </main>
       )}

@@ -14,6 +14,7 @@ import {
   DrillDownContext,
   FractalNode,
   PatternFamily,
+  TreeHoverHighlight,
   WaveDegree,
   WaveNature,
   WaveRole,
@@ -1267,3 +1268,59 @@ export function collectDescendantSubwaves(params: {
   return out;
 }
 
+export interface SubwaveHighlightMatch {
+  isSubMatched: boolean;
+  /** When hovering a specific leg/blueprint inside this sub-scenario, holds that exact leg index. */
+  matchedSubLegIndex: number | null;
+}
+
+/**
+ * Exact ownership-aware matching between a TreeHoverHighlight and a projected subwave.
+ * Prevents child legIndex collisions (e.g. hovering subwave 1 of Wave 3 must never match Wave 1's subwave).
+ */
+export function matchTreeHighlightToSubwave(
+  hl: TreeHoverHighlight | null | undefined,
+  target: Pick<ProjectedSubwaveSeries, 'id' | 'parentScenarioId' | 'parentLegIndex'>
+): SubwaveHighlightMatch {
+  if (!hl) return { isSubMatched: false, matchedSubLegIndex: null };
+
+  if (hl.kind === 'SCENARIO') {
+    if (hl.scenarioId === target.id) {
+      return { isSubMatched: true, matchedSubLegIndex: null };
+    }
+    if (
+      hl.parentScenarioId &&
+      hl.parentScenarioId === target.parentScenarioId &&
+      typeof hl.legIndex === 'number' &&
+      hl.legIndex === target.parentLegIndex
+    ) {
+      return { isSubMatched: true, matchedSubLegIndex: null };
+    }
+    return { isSubMatched: false, matchedSubLegIndex: null };
+  }
+
+  if (hl.kind === 'LEG') {
+    // Specific leg inside THIS sub-scenario (e.g. subwave 1 of wave 3)
+    if (hl.scenarioId === target.id && typeof hl.legIndex === 'number') {
+      return { isSubMatched: true, matchedSubLegIndex: hl.legIndex };
+    }
+    // Parent scenario's leg that directly owns THIS sub-scenario (e.g. hovering Wave 3 highlights Wave 3's subwave)
+    if (
+      hl.scenarioId === target.parentScenarioId &&
+      typeof hl.legIndex === 'number' &&
+      hl.legIndex === target.parentLegIndex
+    ) {
+      return { isSubMatched: true, matchedSubLegIndex: null };
+    }
+    return { isSubMatched: false, matchedSubLegIndex: null };
+  }
+
+  if (hl.kind === 'BLUEPRINT') {
+    if (hl.scenarioId === target.id && typeof hl.legIndex === 'number') {
+      return { isSubMatched: true, matchedSubLegIndex: hl.legIndex };
+    }
+    return { isSubMatched: false, matchedSubLegIndex: null };
+  }
+
+  return { isSubMatched: false, matchedSubLegIndex: null };
+}

@@ -125,7 +125,7 @@ interface WizardStep3DrillDownProps {
   allTreeBranchItems?: TargetProjectionBranchItem[];
   onValidateScenario?: (id: string, summary: ValidationSummary) => void;
   onHoverScenario?: (id: string | null) => void;
-  onHoverLeg?: (legIndex: number | null) => void;
+  onHoverLeg?: (legIndex: number | null, scenarioId?: string) => void;
   onHoverTreeNode?: (payload: TreeHoverHighlight | null) => void;
   onSelectTreeLeg?: (highlight: TreeHoverHighlight) => void;
   selectedHighlightNodeId?: string | null;
@@ -616,7 +616,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   <div key={`${node.id}-leg-${leg.legIdx}`} className="space-y-1.5">
                     <div
                       onMouseEnter={() => {
-                        if (canHighlightOnChart) onHoverLeg?.(leg.legIdx);
+                        if (canHighlightOnChart) onHoverLeg?.(leg.legIdx, activeLevelScenario.id);
                       }}
                       onMouseLeave={() => {
                         if (canHighlightOnChart) onHoverLeg?.(null);
@@ -974,7 +974,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               onSelectScenarioNode={handleTreeSelectNode}
               onDrillLeg={handleTreeDrillLeg}
               onHoverScenario={onHoverScenario}
-              onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
+              onHoverLeg={(legIdx, scId) => onHoverLeg?.(legIdx, scId)}
               onHoverTreeNode={onHoverTreeNode}
               onSelectTreeLeg={(_node, _leg, highlight) => onSelectTreeLeg?.(highlight)}
               selectedHighlightNodeId={selectedHighlightNodeId}
@@ -1172,7 +1172,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 }}
                 onDrillLeg={handleTreeDrillLeg}
                 onHoverScenario={onHoverScenario}
-                onHoverLeg={legIdx => onHoverLeg?.(legIdx)}
+                onHoverLeg={(legIdx, scId) => onHoverLeg?.(legIdx, scId)}
                 onHoverTreeNode={onHoverTreeNode}
                 onSelectTreeLeg={(_node, _leg, highlight) => onSelectTreeLeg?.(highlight)}
                 selectedHighlightNodeId={selectedHighlightNodeId}
@@ -1694,7 +1694,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
               return (
                 <div
                   key={`legrow-${leg.idx}`}
-                  onMouseEnter={() => onHoverLeg?.(leg.idx)}
+                  onMouseEnter={() => onHoverLeg?.(leg.idx, activeLevelScenario.id)}
                   onMouseLeave={() => onHoverLeg?.(null)}
                   className="p-3 rounded-xl bg-white dark:bg-slate-900/65 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 transition-colors space-y-2"
                 >

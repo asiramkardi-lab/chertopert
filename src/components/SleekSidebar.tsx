@@ -107,7 +107,7 @@ interface SleekSidebarProps {
   onSelectTimeframe: (tf: string) => void;
   onValidateScenario?: (id: string, summary: ValidationSummary) => void;
   onHoverScenario?: (id: string | null) => void;
-  onHoverLeg?: (legIndex: number | null) => void;
+  onHoverLeg?: (legIndex: number | null, scenarioId?: string) => void;
   onHoverTreeNode?: (payload: TreeHoverHighlight | null) => void;
   onSelectTreeLeg?: (highlight: TreeHoverHighlight) => void;
   selectedHighlightNodeId?: string | null;

@@ -2894,7 +2894,13 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               allTreeBranchItems={allTreeBranchItems}
               onValidateScenario={handleValidateWizardScenario}
               onHoverScenario={setHoveredWizardScenarioId}
-              onHoverLeg={setHighlightedLegIndex}
+              onHoverLeg={(legIndex, scenarioId) => {
+                if (legIndex !== null && scenarioId === activeScenarioForChart.id) {
+                  setHighlightedLegIndex(legIndex);
+                } else {
+                  setHighlightedLegIndex(null);
+                }
+              }}
               onHoverTreeNode={setHoveredTreeHighlight}
               onSelectTreeLeg={highlight => {
                 setSelectedTreeHighlight(highlight);

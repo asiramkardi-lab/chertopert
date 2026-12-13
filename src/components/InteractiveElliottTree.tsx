@@ -1504,11 +1504,13 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       triggerSelectLeg(node, leg, buildLegHoverHighlight(node, leg));
                     }}
                     onMouseEnter={e => {
+                      e.stopPropagation();
                       onHoverLeg?.(leg.legIndex, node.scenarioId);
                       onHoverTreeNode?.(buildLegHoverHighlight(node, leg));
                       showNodeTooltip(e.currentTarget, legTooltipById[leg.id]);
                     }}
-                    onMouseLeave={() => {
+                    onMouseLeave={e => {
+                      e.stopPropagation();
                       onHoverLeg?.(null, node.scenarioId);
                       onHoverTreeNode?.(null);
                       hideNodeTooltip(leg.id);
@@ -2117,25 +2119,31 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     height: gNode.height
                   }}
                   onMouseEnter={e => {
+                    e.stopPropagation();
                     if (graphDragRef.current?.moved) return;
                     if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
                       onHoverScenario?.(gNode.scenarioNode.scenarioId);
+                      onHoverLeg?.(null, gNode.scenarioNode.scenarioId);
                       onHoverTreeNode?.(buildScenarioHoverHighlight(gNode.scenarioNode));
                     } else if (
-                      (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
+                      gNode.kind === 'LEG' &&
                       gNode.parentScenarioNode &&
                       gNode.legBranch
                     ) {
                       onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
-                      onHoverTreeNode?.(
-                        gNode.kind === 'BLUEPRINT'
-                          ? buildBlueprintHoverHighlight(gNode.parentScenarioNode, gNode.legBranch)
-                          : buildLegHoverHighlight(gNode.parentScenarioNode, gNode.legBranch)
-                      );
+                      onHoverTreeNode?.(buildLegHoverHighlight(gNode.parentScenarioNode, gNode.legBranch));
+                    } else if (
+                      gNode.kind === 'BLUEPRINT' &&
+                      gNode.parentScenarioNode &&
+                      gNode.legBranch
+                    ) {
+                      onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
+                      onHoverTreeNode?.(buildBlueprintHoverHighlight(gNode.parentScenarioNode, gNode.legBranch));
                     }
                     showNodeTooltip(e.currentTarget, graphTooltip);
                   }}
-                  onMouseLeave={() => {
+                  onMouseLeave={e => {
+                    e.stopPropagation();
                     if (gNode.kind === 'SCENARIO') {
                       onHoverScenario?.(null);
                     } else if (gNode.parentScenarioNode) {
@@ -2151,15 +2159,20 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
                       onSelectScenarioNode(gNode.scenarioNode);
                     } else if (
-                      (gNode.kind === 'LEG' || gNode.kind === 'BLUEPRINT') &&
+                      gNode.kind === 'LEG' &&
                       gNode.parentScenarioNode &&
                       gNode.legBranch
                     ) {
                       onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
-                      const payload =
-                        gNode.kind === 'BLUEPRINT'
-                          ? buildBlueprintHoverHighlight(gNode.parentScenarioNode, gNode.legBranch)
-                          : buildLegHoverHighlight(gNode.parentScenarioNode, gNode.legBranch);
+                      const payload = buildLegHoverHighlight(gNode.parentScenarioNode, gNode.legBranch);
+                      triggerSelectLeg(gNode.parentScenarioNode, gNode.legBranch, payload);
+                    } else if (
+                      gNode.kind === 'BLUEPRINT' &&
+                      gNode.parentScenarioNode &&
+                      gNode.legBranch
+                    ) {
+                      onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
+                      const payload = buildBlueprintHoverHighlight(gNode.parentScenarioNode, gNode.legBranch);
                       triggerSelectLeg(gNode.parentScenarioNode, gNode.legBranch, payload);
                     }
                   }}

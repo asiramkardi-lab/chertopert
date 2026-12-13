@@ -12,6 +12,7 @@ import {
   Compass,
   LayoutGrid,
   FileCode2,
+  BookOpen,
   PlugZap,
   ShieldCheck,
   Sun,
@@ -37,10 +38,10 @@ interface ProCommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   isDark: boolean;
-  appMode: 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API';
+  appMode: 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API' | 'DOCS';
   currentTimeframes: string[];
   quickAssets: MarketAssetConfig[];
-  onNavigateMode: (mode: 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API') => void;
+  onNavigateMode: (mode: 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API' | 'DOCS') => void;
   onToggleAudit: () => void;
   onToggleTheme: () => void;
   onOpenCalculator: () => void;
@@ -106,11 +107,20 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
       {
         id: 'nav-mcp',
         label: 'MCP و API / Swagger',
-        description: 'کاوشگر ۶۲ ابزار، ۱۸ منبع، ۱۸ اسکیل و تست زنده REST API',
+        description: 'کاوشگر ۷۳ ابزار، ۱۸ منبع، ۱۸ اسکیل و تست زنده REST API',
         category: 'NAVIGATION',
         shortcut: 'Alt+4',
         icon: <PlugZap className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
         onExecute: () => onNavigateMode('MCP_API')
+      },
+      {
+        id: 'nav-docs',
+        label: 'مستندات فنی و راهنمای کاربری',
+        description: 'معماری پروتکل، راهنمای باکس ممیزی و مرجع کامل ابزارها، منابع و اسکیل‌ها',
+        category: 'NAVIGATION',
+        shortcut: 'Alt+5',
+        icon: <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+        onExecute: () => onNavigateMode('DOCS')
       },
       {
         id: 'trade-audit',

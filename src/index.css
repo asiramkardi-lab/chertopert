@@ -24,9 +24,9 @@ html.dark {
 @keyframes feiWaveTrace {
   0% {
     stroke-dashoffset: var(--wave-path-len, 1000);
-    opacity: 0.35;
+    opacity: 0;
   }
-  15% {
+  18% {
     opacity: 1;
   }
   100% {
@@ -37,7 +37,7 @@ html.dark {
 
 @keyframes feiWaveFlow {
   0% {
-    stroke-dashoffset: 48;
+    stroke-dashoffset: 56;
   }
   100% {
     stroke-dashoffset: 0;
@@ -47,11 +47,11 @@ html.dark {
 @keyframes feiVertexBloom {
   0% {
     opacity: 0;
-    transform: scale(0.55);
+    transform: scale(0.6);
   }
-  70% {
+  65% {
     opacity: 1;
-    transform: scale(1.12);
+    transform: scale(1.08);
   }
   100% {
     opacity: 1;
@@ -71,42 +71,109 @@ html.dark {
 @keyframes feiExpectedPulse {
   0%,
   100% {
-    opacity: 0.45;
-    transform: scale(0.95);
+    opacity: 0.42;
+    transform: scale(0.92);
   }
   50% {
+    opacity: 0.96;
+    transform: scale(1.14);
+  }
+}
+
+@keyframes feiWaveEnter {
+  0% {
+    opacity: 0;
+  }
+  100% {
     opacity: 1;
-    transform: scale(1.12);
   }
 }
 
 .fei-wave-trace {
   stroke-dasharray: var(--wave-path-len, 1000);
   stroke-dashoffset: var(--wave-path-len, 1000);
-  animation: feiWaveTrace 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: feiWaveTrace 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fei-wave-glow-flow {
-  stroke-dasharray: 12 36;
-  animation: feiWaveFlow 1.35s linear infinite;
+  stroke-dasharray: 14 42;
+  animation: feiWaveFlow 1.9s linear infinite;
+}
+
+.fei-wave-segment {
+  transition:
+    stroke-width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke-opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fei-wave-enter {
+  animation: feiWaveEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .fei-expected-flow {
   stroke-dasharray: 10 22;
-  animation: feiExpectedFlow 1.65s linear infinite;
+  animation: feiExpectedFlow 2.2s linear infinite;
+  transition: stroke-opacity 260ms cubic-bezier(0.22, 1, 0.36, 1), stroke 260ms ease;
 }
 
 .fei-expected-pulse {
   transform-box: fill-box;
   transform-origin: center;
-  animation: feiExpectedPulse 2.1s ease-in-out infinite;
+  animation: feiExpectedPulse 2.6s ease-in-out infinite;
 }
 
 .fei-vertex-bloom {
   transform-box: fill-box;
   transform-origin: center;
   opacity: 0;
-  animation: feiVertexBloom 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: feiVertexBloom 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes feiSubwaveFlow {
+  0% {
+    stroke-dashoffset: 44;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes feiSubwaveNodePulse {
+  0%,
+  100% {
+    opacity: 0.36;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes feiFractalFocusIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.fei-subwave-flow {
+  stroke-dasharray: 8 14;
+  animation: feiSubwaveFlow 1.8s linear infinite;
+}
+
+.fei-subwave-node-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: feiSubwaveNodePulse 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.fei-fractal-focus-in {
+  animation: feiFractalFocusIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes feiFibLayerEnter {
@@ -201,17 +268,27 @@ html.dark {
     animation: none;
   }
   .fei-expected-pulse,
-  .fei-tz-golden-pulse {
+  .fei-tz-golden-pulse,
+  .fei-subwave-node-pulse {
     animation: none;
     opacity: 0.9;
     transform: none;
   }
+  .fei-subwave-flow {
+    stroke-dasharray: 5 4;
+    animation: none;
+  }
   .fei-vertex-bloom,
+  .fei-wave-enter,
+  .fei-fractal-focus-in,
   .fei-fib-layer-enter,
   .fei-tz-corridor-enter {
     animation: none;
     opacity: 1;
     transform: none;
+  }
+  .fei-wave-segment {
+    transition: none;
   }
 }
 

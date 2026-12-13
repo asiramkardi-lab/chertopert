@@ -37,6 +37,7 @@ import { DockableWorkspacePanel, DockPosition } from '../src/components/Dockable
 import { AppThemeProvider } from '../src/components/AppThemeContext';
 import { SddAndCodeViewer } from '../src/components/SddAndCodeViewer';
 import { McpWorkspaceViewer } from '../src/components/McpWorkspaceViewer';
+import { McpDocsReference } from '../src/components/McpDocsReference';
 import { TargetProjectionPanel } from '../src/components/TargetProjectionPanel';
 import { ScenarioVertexListEditor } from '../src/components/ScenarioVertexListEditor';
 import { RuleDiagnosticsPanel } from '../src/components/RuleDiagnosticsPanel';
@@ -903,7 +904,15 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     expect(htmlSddMcp).toContain('mcp-tab-resources');
     expect(htmlSddMcp).toContain('mcp-tab-prompts');
     expect(htmlSddMcp).toContain('mcp-tab-swagger');
-    expect(htmlSddMcp).toContain('mcp-tab-docs');
+    expect(htmlSddMcp).not.toContain('mcp-tab-docs');
     expect(htmlSddMcp).toContain('mcp-tab-config');
+
+    const htmlDocs = renderToString(
+      <AppThemeProvider>
+        <McpDocsReference />
+      </AppThemeProvider>
+    );
+    expect(htmlDocs).toContain('mcp-docs-reference');
+    expect(htmlDocs).toContain('mcp-docs-audit-guide');
   });
 });

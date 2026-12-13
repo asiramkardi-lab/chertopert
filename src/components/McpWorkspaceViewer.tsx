@@ -21,7 +21,6 @@ import {
 } from '../mcp/catalog';
 import {
   Activity,
-  BookOpen,
   Braces,
   Check,
   CheckCircle2,
@@ -46,10 +45,9 @@ import {
   buildMcpToolSampleEnvelope
 } from '../mcp/samplePayloads';
 import { McpSwaggerExplorer } from './McpSwaggerExplorer';
-import { McpDocsReference } from './McpDocsReference';
 import { McpBatchValidatorPanel } from './McpBatchValidatorPanel';
 
-type InspectorKind = 'TOOLS' | 'RESOURCES' | 'PROMPTS' | 'SWAGGER' | 'BATCH_TEST' | 'DOCS' | 'CONFIG';
+type InspectorKind = 'TOOLS' | 'RESOURCES' | 'PROMPTS' | 'SWAGGER' | 'BATCH_TEST' | 'CONFIG';
 
 interface ExecutionResultState {
   ok: boolean;
@@ -484,19 +482,6 @@ export const McpWorkspaceViewer: React.FC = () => {
           </button>
           <button
             type="button"
-            data-testid="mcp-tab-docs"
-            onClick={() => setSection('DOCS')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-              section === 'DOCS'
-                ? 'bg-cyan-700 text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>مستندات کامل</span>
-          </button>
-          <button
-            type="button"
             data-testid="mcp-tab-config"
             onClick={() => setSection('CONFIG')}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
@@ -510,7 +495,7 @@ export const McpWorkspaceViewer: React.FC = () => {
           </button>
         </div>
 
-        {section !== 'CONFIG' && section !== 'SWAGGER' && section !== 'DOCS' && (
+        {section !== 'CONFIG' && section !== 'SWAGGER' && (
           <div className="relative w-full sm:w-64 shrink-0">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -589,8 +574,6 @@ export const McpWorkspaceViewer: React.FC = () => {
         <McpSwaggerExplorer origin={origin} />
       ) : section === 'BATCH_TEST' ? (
         <McpBatchValidatorPanel />
-      ) : section === 'DOCS' ? (
-        <McpDocsReference />
       ) : section === 'CONFIG' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 space-y-2">

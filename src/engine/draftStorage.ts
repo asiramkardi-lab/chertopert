@@ -21,6 +21,12 @@ export const DRAFT_STORAGE_KEY = 'fei_studio_autosave_draft_v1';
 export const OVERLAY_FLAGS_STORAGE_KEY = 'fei_scenario_overlay_flags_v1';
 export const CUSTOM_ASSETS_STORAGE_KEY = 'fei_custom_market_assets_v1';
 
+/** Cache eviction policies to keep localStorage fast on app startup. */
+export const DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days TTL
+export const MAX_CACHED_STUDIO_ENTRIES = 6;
+export const MAX_CACHED_WIZARD_ENTRIES = 6;
+export const DRAFT_MAX_BYTES = 1_500_000; // ~1.5 MB serialized budget
+
 export interface StoredMarketAssetConfig {
   id: string;
   name: string;
@@ -64,7 +70,7 @@ export function saveCustomAssetsList(assets: StoredMarketAssetConfig[]): void {
   }
 }
 
-export type DraftAppMode = 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API';
+export type DraftAppMode = 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API' | 'DOCS';
 
 export interface StudioDrillEntryDraft {
   key: string;
@@ -90,6 +96,7 @@ export interface StudioDraftPayload {
   subScenariosByKey: Record<string, WaveScenario[]>;
   activeSubIdByKey: Record<string, string>;
   overlayFlagsByScenarioId?: Record<string, Partial<ScenarioChartOverlayFlags>>;
+  lastAccessedAt?: number;
 }
 
 export interface WizardAssetDraftPayload {
@@ -113,6 +120,7 @@ export interface WizardAssetDraftPayload {
   showPRZ?: boolean;
   showTMV?: boolean;
   overlayFlagsByScenarioId?: Record<string, Partial<ScenarioChartOverlayFlags>>;
+  lastAccessedAt?: number;
 }
 
 export interface FeiAutoSaveDraft {
@@ -166,7 +174,10 @@ export function loadDraft(): FeiAutoSaveDraft | null {
       return null;
     }
     const appMode: DraftAppMode =
-      parsed.appMode === 'STUDIO' || parsed.appMode === 'SDD' || parsed.appMode === 'MCP_API'
+      parsed.appMode === 'STUDIO' ||
+      parsed.appMode === 'SDD' ||
+      parsed.appMode === 'MCP_API' ||
+      parsed.appMode === 'DOCS'
         ? parsed.appMode
         : 'WIZARD';
 
@@ -204,7 +215,14 @@ export function loadDraft(): FeiAutoSaveDraft | null {
       }
     }
 
-    return {
+    // Evict completely expired drafts immediately on startup to avoid slow hydration
+    const now = Date.now();
+    if (now - parsed.savedAt > DRAFT_MAX_AGE_MS) {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      return null;
+    }
+
+    const baseDraft: FeiAutoSaveDraft = {
       version: 1,
       savedAt: parsed.savedAt,
       appMode,
@@ -213,29 +231,174 @@ export function loadDraft(): FeiAutoSaveDraft | null {
       studioByAssetTf: cleanStudio,
       wizardByAsset: cleanWizard
     };
+
+    const evicted = evictStaleDrafts(baseDraft, now);
+    if (evicted.evictedStudioCount > 0 || evicted.evictedWizardCount > 0) {
+      try {
+        window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(evicted.draft));
+      } catch {
+        // Ignore background compaction write errors
+      }
+    }
+
+    return evicted.draft;
   } catch {
     return null;
   }
 }
 
+export interface DraftEvictionResult {
+  draft: FeiAutoSaveDraft;
+  evictedStudioCount: number;
+  evictedWizardCount: number;
+}
+
+function evictEntryMap<T extends { lastAccessedAt?: number }>(
+  map: Record<string, T>,
+  activeKey: string,
+  now: number,
+  maxAgeMs: number,
+  maxEntries: number,
+  fallbackTimestamp: number
+): { next: Record<string, T>; evictedCount: number } {
+  const entries = Object.entries(map);
+  if (entries.length === 0) return { next: {}, evictedCount: 0 };
+
+  // 1) Drop entries past TTL (always protect the currently active key)
+  const fresh = entries.filter(([key, value]) => {
+    if (key === activeKey) return true;
+    const ts = typeof value.lastAccessedAt === 'number' ? value.lastAccessedAt : fallbackTimestamp;
+    return now - ts <= maxAgeMs;
+  });
+
+  // 2) Sort remaining by recency (oldest first), keeping activeKey pinned to the end
+  fresh.sort((a, b) => {
+    if (a[0] === activeKey) return 1;
+    if (b[0] === activeKey) return -1;
+    const tsA = typeof a[1].lastAccessedAt === 'number' ? a[1].lastAccessedAt : fallbackTimestamp;
+    const tsB = typeof b[1].lastAccessedAt === 'number' ? b[1].lastAccessedAt : fallbackTimestamp;
+    return tsA - tsB;
+  });
+
+  const keepCount = Math.max(1, maxEntries);
+  const kept = fresh.length > keepCount ? fresh.slice(fresh.length - keepCount) : fresh;
+  const evictedCount = entries.length - kept.length;
+
+  return {
+    next: Object.fromEntries(kept),
+    evictedCount
+  };
+}
+
+/**
+ * Removes expired or least-recently-used scenario drafts while protecting the active workspace.
+ */
+export function evictStaleDrafts(
+  draft: FeiAutoSaveDraft,
+  now: number = Date.now(),
+  options?: {
+    maxAgeMs?: number;
+    maxStudioEntries?: number;
+    maxWizardEntries?: number;
+  }
+): DraftEvictionResult {
+  const maxAgeMs = options?.maxAgeMs ?? DRAFT_MAX_AGE_MS;
+  const maxStudioEntries = options?.maxStudioEntries ?? MAX_CACHED_STUDIO_ENTRIES;
+  const maxWizardEntries = options?.maxWizardEntries ?? MAX_CACHED_WIZARD_ENTRIES;
+  const activeStudioKey = makeStudioKey(draft.selectedAssetId, draft.selectedTimeframe);
+
+  const studioRes = evictEntryMap(
+    draft.studioByAssetTf,
+    activeStudioKey,
+    now,
+    maxAgeMs,
+    maxStudioEntries,
+    draft.savedAt
+  );
+  const wizardRes = evictEntryMap(
+    draft.wizardByAsset,
+    draft.selectedAssetId,
+    now,
+    maxAgeMs,
+    maxWizardEntries,
+    draft.savedAt
+  );
+
+  return {
+    draft: {
+      ...draft,
+      studioByAssetTf: studioRes.next,
+      wizardByAsset: wizardRes.next
+    },
+    evictedStudioCount: studioRes.evictedCount,
+    evictedWizardCount: wizardRes.evictedCount
+  };
+}
+
+function estimateSerializedBytes(json: string): number {
+  return json.length * 2;
+}
+
 export function saveDraft(draft: FeiAutoSaveDraft): boolean {
   if (typeof window === 'undefined' || !window.localStorage) return false;
-  try {
-    // Cap cached Studio keys to avoid bloated localStorage growth
-    const studioEntries = Object.entries(draft.studioByAssetTf);
-    const trimmedStudio =
-      studioEntries.length > 6
-        ? Object.fromEntries(studioEntries.slice(studioEntries.length - 6))
-        : draft.studioByAssetTf;
+  const now = Date.now();
+  const activeStudioKey = makeStudioKey(draft.selectedAssetId, draft.selectedTimeframe);
 
-    const payload: FeiAutoSaveDraft = {
-      ...draft,
-      studioByAssetTf: trimmedStudio
+  // Stamp active entries with fresh access timestamp for accurate LRU eviction
+  const stampedStudio: Record<string, StudioDraftPayload> = { ...draft.studioByAssetTf };
+  if (stampedStudio[activeStudioKey]) {
+    stampedStudio[activeStudioKey] = {
+      ...stampedStudio[activeStudioKey],
+      lastAccessedAt: now
     };
-    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+  }
+  const stampedWizard: Record<string, WizardAssetDraftPayload> = { ...draft.wizardByAsset };
+  if (stampedWizard[draft.selectedAssetId]) {
+    stampedWizard[draft.selectedAssetId] = {
+      ...stampedWizard[draft.selectedAssetId],
+      lastAccessedAt: now
+    };
+  }
+
+  let { draft: compacted } = evictStaleDrafts(
+    { ...draft, studioByAssetTf: stampedStudio, wizardByAsset: stampedWizard },
+    now
+  );
+
+  try {
+    let serialized = JSON.stringify(compacted);
+
+    // Progressive LRU shrink if serialized draft exceeds the fast-startup byte budget
+    if (estimateSerializedBytes(serialized) > DRAFT_MAX_BYTES) {
+      for (const cap of [4, 2, 1]) {
+        compacted = evictStaleDrafts(compacted, now, {
+          maxStudioEntries: cap,
+          maxWizardEntries: cap
+        }).draft;
+        serialized = JSON.stringify(compacted);
+        if (estimateSerializedBytes(serialized) <= DRAFT_MAX_BYTES) break;
+      }
+    }
+
+    window.localStorage.setItem(DRAFT_STORAGE_KEY, serialized);
     return true;
   } catch {
-    return false;
+    // QuotaExceededError fallback: persist only the active asset/timeframe draft
+    try {
+      const minimalDraft: FeiAutoSaveDraft = {
+        ...compacted,
+        studioByAssetTf: compacted.studioByAssetTf[activeStudioKey]
+          ? { [activeStudioKey]: compacted.studioByAssetTf[activeStudioKey] }
+          : {},
+        wizardByAsset: compacted.wizardByAsset[draft.selectedAssetId]
+          ? { [draft.selectedAssetId]: compacted.wizardByAsset[draft.selectedAssetId] }
+          : {}
+      };
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(minimalDraft));
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 
