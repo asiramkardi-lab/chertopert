@@ -1081,6 +1081,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       scenario: WaveScenario;
       flags: ScenarioChartOverlayFlags;
       report: ReturnType<typeof TargetProjectionEngine.projectScenario>;
+      fibTimeZoneReport: ReturnType<typeof TargetProjectionEngine.computeFibonacciTimeZones> | null;
     }> = [];
     for (const sc of allScenarios) {
       if (sc.id === activeScenario.id || sc.isDiscarded || sc.vertices.length < 2) continue;
@@ -1090,6 +1091,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         !flags.prz &&
         !flags.tmv &&
         !flags.fibLayers &&
+        !flags.fibTimeZones &&
         !flags.targets &&
         !flags.expectedPath &&
         !flags.patternGuides
@@ -1104,7 +1106,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           : 'ROOT';
       const resolvedLabel = parentWaveLabel || sc.parentLegLabel || '';
       const report = TargetProjectionEngine.projectScenario(sc, candles, resolvedRole, resolvedLabel);
-      items.push({ scenario: sc, flags, report });
+      const fibTimeZoneReport = flags.fibTimeZones
+        ? TargetProjectionEngine.computeFibonacciTimeZones(sc, candles, resolvedRole, resolvedLabel)
+        : null;
+      items.push({ scenario: sc, flags, report, fibTimeZoneReport });
     }
     return items;
   }, [hideZoneControls, candles, allScenarios, activeScenario.id, overlayFlagsByScenarioId, parentRole, parentWaveLabel]);
@@ -2793,13 +2798,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       cleanLast === 'Y' ||
       cleanLast === 'Z';
 
+    const prevLegUp = lastV.price >= prevV.price;
+    const isReversalVertex = ['1', '3', '5', 'A', 'C', 'E', 'Y', 'Z'].includes(cleanLast);
     const nextDir: 'BULLISH' | 'BEARISH' =
       projectionReport?.nextDirection ||
-      (isCycleFinished
-        ? lastV.price >= prevV.price
+      (isReversalVertex
+        ? prevLegUp
           ? 'BEARISH'
           : 'BULLISH'
-        : lastV.price >= prevV.price
+        : prevLegUp
         ? 'BULLISH'
         : 'BEARISH');
 
@@ -2818,17 +2825,21 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       destPrice = primaryPrz.midPrice;
     } else if (dirTargets.length > 0) {
       const sorted = [...dirTargets].sort((a, b) => Math.abs(a.price - lastV.price) - Math.abs(b.price - lastV.price));
-      destPrice = sorted[Math.min(sorted.length - 1, 1)].price;
+      destPrice = sorted[0].price;
     }
 
-    const startX = xAt(Math.max(0, Math.min(maxIdx, lastV.candleIndex)));
+    const rawStartX =
+      Number.isFinite(lastV.timestamp) && lastV.timestamp > 0
+        ? getTimestampX(lastV.timestamp)
+        : xAt(Math.max(0, Math.min(maxIdx, lastV.candleIndex)));
+    const startX = Math.max(padding.left + 6, Math.min(endX - 38, rawStartX));
     const startY = yAt(lastV.price);
     const destY = yAt(destPrice);
 
-    // Project horizontally toward the right plot boundary (at least 72px span)
-    const availRight = Math.max(68, endX - startX - 10);
-    const spanX = Math.min(availRight, Math.max(82, usableW * 0.24));
-    const endPtX = Math.min(endX - 8, startX + spanX);
+    // Project proportionally within the available space to the right edge so legs never bunch up or invert
+    const availRight = Math.max(30, endX - startX - 10);
+    const effectiveSpanX = Math.min(availRight, Math.max(76, usableW * 0.22));
+    const endPtX = startX + effectiveSpanX;
     const deltaY = destY - startY;
 
     const seqPhases = activeScenario.metadata?.sequencePhases;
@@ -2861,19 +2872,23 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       return parentRole === 'CORRECTIVE' && !['2', '4', 'B'].includes(cleanLast);
     })();
 
+    // Bahari-compliant wave proportions (zero Cardinal Rule violations):
+    // 3-wave A-B-C: A=0.54Δ, B retraces ~52% of A (0.26Δ, strictly <100%), C=0.74Δ (>A)
+    // 5-wave 1-2-3-4-5: W1=0.22Δ, W2 retraces 50% (0.11Δ, >0), W3=0.61Δ (longest!),
+    //                   W4 retraces ~36% of W3 (0.50Δ, strictly no overlap with W1=0.22Δ), W5=0.50Δ
     const rawPts: Array<{ x: number; y: number }> = isCorrectiveCadence
       ? [
           { x: startX, y: startY },
-          { x: startX + spanX * 0.36, y: startY + deltaY * 0.56 },
-          { x: startX + spanX * 0.64, y: startY + deltaY * 0.32 },
+          { x: startX + effectiveSpanX * 0.34, y: startY + deltaY * 0.54 },
+          { x: startX + effectiveSpanX * 0.62, y: startY + deltaY * 0.26 },
           { x: endPtX, y: destY }
         ]
       : [
           { x: startX, y: startY },
-          { x: startX + spanX * 0.20, y: startY + deltaY * 0.24 },
-          { x: startX + spanX * 0.34, y: startY + deltaY * 0.14 },
-          { x: startX + spanX * 0.64, y: startY + deltaY * 0.74 },
-          { x: startX + spanX * 0.79, y: startY + deltaY * 0.58 },
+          { x: startX + effectiveSpanX * 0.18, y: startY + deltaY * 0.22 },
+          { x: startX + effectiveSpanX * 0.32, y: startY + deltaY * 0.11 },
+          { x: startX + effectiveSpanX * 0.62, y: startY + deltaY * 0.72 },
+          { x: startX + effectiveSpanX * 0.78, y: startY + deltaY * 0.50 },
           { x: endPtX, y: destY }
         ];
 
@@ -2882,28 +2897,14 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       y: Math.max(plotTop + 10, Math.min(plotBottom - 10, pt.y))
     }));
 
-    const buildSmoothBezier = (pts: Array<{ x: number; y: number }>) => {
-      if (pts.length < 2) return '';
-      let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
-      for (let i = 0; i < pts.length - 1; i++) {
-        const p0 = pts[Math.max(0, i - 1)];
-        const p1 = pts[i];
-        const p2 = pts[i + 1];
-        const p3 = pts[Math.min(pts.length - 1, i + 2)];
-        const cp1x = p1.x + (p2.x - p0.x) / 6;
-        const cp1y = p1.y + (p2.y - p0.y) / 6;
-        const cp2x = p2.x - (p3.x - p1.x) / 6;
-        const cp2y = p2.y - (p3.y - p1.y) / 6;
-        d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-      }
-      return d;
-    };
-
-    const pathD = buildSmoothBezier(clampedPts);
+    // Clean crisp Bahari Elliott wave polyline (avoids Catmull-Rom overshoot past W0/W1 boundaries)
+    const pathD = clampedPts
+      .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+      .join(' ');
     const tip = clampedPts[clampedPts.length - 1];
     const prevTip = clampedPts[clampedPts.length - 2];
     const angleRad = Math.atan2(tip.y - prevTip.y, tip.x - prevTip.x);
-    const arrowLen = 8.5;
+    const arrowLen = 7.5;
     const arrowLeftX = tip.x - arrowLen * Math.cos(angleRad - Math.PI / 6);
     const arrowLeftY = tip.y - arrowLen * Math.sin(angleRad - Math.PI / 6);
     const arrowRightX = tip.x - arrowLen * Math.cos(angleRad + Math.PI / 6);
@@ -2920,6 +2921,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
     return {
       pathD,
+      points: clampedPts,
       arrowPath,
       tip,
       destPrice: Math.round(destPrice),
@@ -3299,11 +3301,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               >
                 <ShieldCheck className="w-3 h-3" />
                 <span>
-                  {activeHardFailsCount > 0
-                    ? `ممیزی (${activeHardFailsCount} خطا)`
-                    : isUserModifiedCount
-                    ? 'ارزیابی تغییرات'
-                    : 'ممیزی'}
+                  {activeHardFailsCount > 0 ? `ممیزی (${activeHardFailsCount} خطا)` : 'ممیزی'}
                 </span>
               </button>
             )}
@@ -3441,55 +3439,36 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   type="button"
                   data-testid="chart-audit-btn"
                   onClick={() => {
-                    if (appAuditCtx) {
-                      if (appAuditCtx.isOpen) {
+                    if (isAuditWindowOpen && !isUserModifiedCount && activeHardFailsCount === 0) {
+                      if (appAuditCtx) {
                         appAuditCtx.closeAudit();
                       } else {
-                        evaluateCurrentCount();
+                        setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+                        setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
+                        setValidatorHighlightLeg(null);
                       }
                       return;
                     }
-                    if (diagnosticOpen || validatorOpen) {
-                      setDiagnosticOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                      setValidatorOpenById(prev => ({ ...prev, [activeScenario.id]: false }));
-                      setValidatorHighlightLeg(null);
-                    } else {
-                      evaluateCurrentCount();
-                    }
+                    evaluateCurrentCount();
                   }}
-                  title="باز کردن یا بستن پنجره مستقل ممیزی و ارزیابی تغییرات"
+                  title="باز/بستن پنجره مستقل ممیزی و ارزیابی لحظه‌ای تغییرات ساختار موج"
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
                     isAuditWindowOpen
                       ? 'bg-cyan-600 text-white border-cyan-500 shadow-sm'
                       : activeHardFailsCount > 0
-                      ? 'bg-rose-50 dark:bg-rose-600/20 hover:bg-rose-100 dark:hover:bg-rose-600/35 border-rose-300 dark:border-rose-500/50 text-rose-700 dark:text-rose-200'
+                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-500 text-white shadow-sm'
+                      : isUserModifiedCount
+                      ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-sm'
                       : 'bg-indigo-50 dark:bg-indigo-600/20 hover:bg-indigo-100 dark:hover:bg-indigo-600/35 border-indigo-300 dark:border-indigo-500/45 text-indigo-700 dark:text-indigo-200'
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                   <span>ممیزی</span>
                   {activeHardFailsCount > 0 && (
-                    <span className={`text-[10px] font-mono tabular-nums font-bold ${isAuditWindowOpen ? 'text-white' : 'text-rose-600 dark:text-rose-300'}`}>
+                    <span className="text-[10px] font-mono tabular-nums font-bold text-white">
                       · {activeHardFailsCount}
                     </span>
                   )}
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="chart-evaluate-changes-btn"
-                  onClick={evaluateCurrentCount}
-                  title="ارزیابی لحظه‌ای تغییرات و بازبینی قوانین ساختار فعلی در پنجره ممیزی"
-                  className={`flex items-center gap-1 px-2.5 py-1 text-[10.5px] sm:text-[11px] font-bold rounded-lg border transition-all whitespace-nowrap min-h-[32px] sm:min-h-0 ${
-                    activeHardFailsCount > 0
-                      ? 'bg-rose-600 hover:bg-rose-500 border-rose-500 text-white shadow-sm'
-                      : isUserModifiedCount
-                      ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-sm'
-                      : 'bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 border-emerald-300 dark:border-emerald-500/40 text-emerald-700 dark:text-emerald-200'
-                  }`}
-                >
-                  <Activity className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                  <span>{activeHardFailsCount > 0 ? 'بررسی خطا و اصلاح' : 'ارزیابی تغییرات'}</span>
                 </button>
 
                 <button
@@ -5546,7 +5525,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           {/* Independent Analytical Layers for Non-Active Scenarios (PRZ, TMV, Fib, Targets, Expected Path, Pattern Guides) */}
           {secondaryScenarioOverlays.length > 0 && (
             <g data-testid="chart-secondary-scenario-layers" pointerEvents="none">
-              {secondaryScenarioOverlays.map(({ scenario: sc, flags, report }) => {
+              {secondaryScenarioOverlays.map(({ scenario: sc, flags, report, fibTimeZoneReport: scFibTz }) => {
                 const plotTop = padding.top;
                 const plotBottom = height - bottomReserved;
                 const endX = width - padding.right;
@@ -5675,6 +5654,68 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           );
                         })}
 
+                    {flags.fibTimeZones && scFibTz && (() => {
+                      const anchorXPos = getX(scFibTz.anchorCandleIndex);
+                      const plotH = Math.max(24, plotBottom - plotTop);
+                      const baseColW = Math.max(4, Math.min(14, usableWidth / Math.max(12, svgTotalSpan)));
+                      return (
+                        <g data-testid={`sec-fib-timezone-${sc.id}`} opacity="0.82">
+                          {anchorXPos >= padding.left - 4 && anchorXPos <= endX + 4 && (
+                            <line
+                              x1={anchorXPos}
+                              y1={plotTop + 14}
+                              x2={anchorXPos}
+                              y2={plotBottom - 8}
+                              stroke={scColor}
+                              strokeOpacity="0.48"
+                              strokeWidth="1"
+                              strokeDasharray="2 3"
+                            />
+                          )}
+                          {scFibTz.zones.slice(0, 6).map((zone, zIdx) => {
+                            const zx = getX(zone.targetCandleIndex);
+                            if (zx < padding.left - 6 || zx > endX + 6) return null;
+                            const halfW = baseColW * (zone.isGoldenConfluence ? 0.95 : 0.65);
+                            const badgeY = plotTop + 22 + (zIdx % 2) * 15;
+                            return (
+                              <g key={`sec-ftz-${sc.id}-${zone.id}`}>
+                                <rect
+                                  x={zx - halfW}
+                                  y={plotTop}
+                                  width={halfW * 2}
+                                  height={plotH}
+                                  fill={hexToRgba(scColor, zone.isGoldenConfluence ? 0.1 : 0.05)}
+                                />
+                                <line
+                                  x1={zx}
+                                  y1={badgeY + 11}
+                                  x2={zx}
+                                  y2={plotBottom - 10}
+                                  stroke={scColor}
+                                  strokeWidth={zone.isGoldenConfluence ? '1.25' : '0.9'}
+                                  strokeDasharray={zone.isGoldenConfluence ? '5 3' : '3 4'}
+                                  strokeOpacity="0.72"
+                                />
+                                {!isCompactChart && (
+                                  <text
+                                    x={Math.max(padding.left + 6, Math.min(endX - 6, zx))}
+                                    y={badgeY + 9}
+                                    textAnchor="middle"
+                                    fill={scColor}
+                                    fontSize="8"
+                                    fontWeight="700"
+                                    fontFamily="JetBrains Mono, monospace"
+                                  >
+                                    {scShort} · {zone.ratioLabel}
+                                  </text>
+                                )}
+                              </g>
+                            );
+                          })}
+                        </g>
+                      );
+                    })()}
+
                     {flags.targets &&
                       (report.targets.length ? report.targets : sc.targets).slice(0, 4).map(tgt => {
                         const ty = getY(tgt.price);
@@ -5708,40 +5749,163 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         );
                       })}
 
-                    {flags.expectedPath && (() => {
+                    {flags.expectedPath && sc.vertices.length >= 2 && (() => {
                       const prevV = sc.vertices[sc.vertices.length - 2];
-                      const nextDir =
-                        report.nextDirection || (lastV.price >= prevV.price ? 'BULLISH' : 'BEARISH');
-                      const destPrice =
-                        primaryTmv?.ideal100Price ||
-                        primaryPrz?.midPrice ||
-                        lastV.price * (nextDir === 'BULLISH' ? 1.07 : 0.93);
-                      const sx = Math.max(padding.left + 4, Math.min(endX - 40, getX(lastV.candleIndex)));
+                      const cleanLast = lastV.label.replace(/[()VW\s]/g, '').toUpperCase();
+                      const isCycleFinished = ['5', 'C', 'E', 'Y', 'Z'].includes(cleanLast);
+                      const prevLegUp = lastV.price >= prevV.price;
+                      const isReversalVertex = ['1', '3', '5', 'A', 'C', 'E', 'Y', 'Z'].includes(cleanLast);
+                      const nextDir: 'BULLISH' | 'BEARISH' =
+                        report.nextDirection ||
+                        (isReversalVertex
+                          ? prevLegUp
+                            ? 'BEARISH'
+                            : 'BULLISH'
+                          : prevLegUp
+                          ? 'BULLISH'
+                          : 'BEARISH');
+
+                      const validTargets = (report.targets || sc.targets).filter(t => !t.isInvalidation && t.price > 0);
+                      const dirTargets = validTargets.filter(t =>
+                        nextDir === 'BULLISH' ? t.price > lastV.price : t.price < lastV.price
+                      );
+                      let destPrice = lastV.price * (nextDir === 'BULLISH' ? 1.07 : 0.93);
+                      if (
+                        primaryTmv &&
+                        ((nextDir === 'BULLISH' && primaryTmv.ideal100Price > lastV.price) ||
+                          (nextDir === 'BEARISH' && primaryTmv.ideal100Price < lastV.price))
+                      ) {
+                        destPrice = primaryTmv.ideal100Price;
+                      } else if (
+                        primaryPrz &&
+                        ((nextDir === 'BULLISH' && primaryPrz.midPrice > lastV.price) ||
+                          (nextDir === 'BEARISH' && primaryPrz.midPrice < lastV.price))
+                      ) {
+                        destPrice = primaryPrz.midPrice;
+                      } else if (dirTargets.length > 0) {
+                        const sorted = [...dirTargets].sort(
+                          (a, b) => Math.abs(a.price - lastV.price) - Math.abs(b.price - lastV.price)
+                        );
+                        destPrice = sorted[0].price;
+                      }
+
+                      const maxIdx = Math.max(1, candles.length - 1);
+                      const rawSx =
+                        Number.isFinite(lastV.timestamp) && lastV.timestamp > 0
+                          ? getTimestampX(lastV.timestamp)
+                          : getX(Math.max(0, Math.min(maxIdx, lastV.candleIndex)));
+                      const sx = Math.max(padding.left + 6, Math.min(endX - 38, rawSx));
                       const sy = Math.max(plotTop + 8, Math.min(plotBottom - 8, getY(lastV.price)));
-                      const ex = Math.min(endX - 10, sx + Math.max(60, (endX - sx) * 0.55));
                       const ey = Math.max(plotTop + 10, Math.min(plotBottom - 10, getY(destPrice)));
-                      const midX = (sx + ex) / 2;
-                      const ctrlY = sy + (ey - sy) * 0.35;
+                      const usableW = Math.max(1, endX - padding.left);
+                      const availRight = Math.max(30, endX - sx - 10);
+                      const effectiveSpanX = Math.min(availRight, Math.max(76, usableW * 0.22));
+                      const ex = sx + effectiveSpanX;
+                      const deltaY = ey - sy;
+
+                      const seqPhases = sc.metadata?.sequencePhases;
+                      const pType =
+                        seqPhases && seqPhases.length >= 2
+                          ? seqPhases[seqPhases.length - 1].patternType
+                          : sc.patternType;
+                      const isCorrectiveCadence = (() => {
+                        if (pType === 'ZIGZAG') {
+                          if (cleanLast === '0' || cleanLast === 'B' || cleanLast === 'C') return false;
+                          return true;
+                        }
+                        if (pType === 'FLAT_REGULAR' || pType === 'FLAT_EXPANDED' || pType === 'FLAT_RUNNING') {
+                          if (cleanLast === 'B' || cleanLast === 'C') return false;
+                          return true;
+                        }
+                        if (pType === 'TRIANGLE_CONVERGING' || pType === 'TRIANGLE_EXPANDING') {
+                          if (cleanLast === 'E') return false;
+                          return true;
+                        }
+                        if (pType === 'COMPLEX_COMBINATION') {
+                          if (cleanLast === 'Y' || cleanLast === 'Z') return false;
+                          return true;
+                        }
+                        if (pType.includes('DIAGONAL')) return true;
+                        if (isCycleFinished) return true;
+                        if (['1', '3'].includes(cleanLast)) return true;
+                        return parentRole === 'CORRECTIVE' && !['2', '4', 'B'].includes(cleanLast);
+                      })();
+
+                      const rawPts: Array<{ x: number; y: number }> = isCorrectiveCadence
+                        ? [
+                            { x: sx, y: sy },
+                            { x: sx + effectiveSpanX * 0.34, y: sy + deltaY * 0.54 },
+                            { x: sx + effectiveSpanX * 0.62, y: sy + deltaY * 0.26 },
+                            { x: ex, y: ey }
+                          ]
+                        : [
+                            { x: sx, y: sy },
+                            { x: sx + effectiveSpanX * 0.18, y: sy + deltaY * 0.22 },
+                            { x: sx + effectiveSpanX * 0.32, y: sy + deltaY * 0.11 },
+                            { x: sx + effectiveSpanX * 0.62, y: sy + deltaY * 0.72 },
+                            { x: sx + effectiveSpanX * 0.78, y: sy + deltaY * 0.50 },
+                            { x: ex, y: ey }
+                          ];
+
+                      const clampedPts = rawPts.map(pt => ({
+                        x: Math.max(padding.left + 4, Math.min(endX - 6, pt.x)),
+                        y: Math.max(plotTop + 10, Math.min(plotBottom - 10, pt.y))
+                      }));
+                      const pathD = clampedPts
+                        .map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+                        .join(' ');
+                      const tip = clampedPts[clampedPts.length - 1];
+                      const prevTip = clampedPts[clampedPts.length - 2];
+                      const angleRad = Math.atan2(tip.y - prevTip.y, tip.x - prevTip.x);
+                      const arrowLen = 6.5;
+                      const arrowLeftX = tip.x - arrowLen * Math.cos(angleRad - Math.PI / 6);
+                      const arrowLeftY = tip.y - arrowLen * Math.sin(angleRad - Math.PI / 6);
+                      const arrowRightX = tip.x - arrowLen * Math.cos(angleRad + Math.PI / 6);
+                      const arrowRightY = tip.y - arrowLen * Math.sin(angleRad + Math.PI / 6);
+                      const arrowPath = `M ${arrowLeftX.toFixed(1)} ${arrowLeftY.toFixed(1)} L ${tip.x.toFixed(1)} ${tip.y.toFixed(1)} L ${arrowRightX.toFixed(1)} ${arrowRightY.toFixed(1)}`;
+                      const scConf = Math.max(20, Math.min(98, Math.round(sc.confidenceScore || 65)));
+
                       return (
                         <g>
                           <path
-                            d={`M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${midX.toFixed(1)} ${ctrlY.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`}
+                            d={pathD}
                             fill="none"
                             stroke={scColor}
-                            strokeWidth="2"
-                            strokeDasharray="6 3"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeDasharray="6 4"
                           />
-                          <circle cx={ex} cy={ey} r="3.5" fill={scColor} />
+                          {clampedPts.slice(1, -1).map((pt, idx) => (
+                            <circle
+                              key={`sec-exp-pt-${sc.id}-${idx}`}
+                              cx={pt.x}
+                              cy={pt.y}
+                              r="2"
+                              fill={isLightChartBg ? '#ffffff' : '#0b1222'}
+                              stroke={scColor}
+                              strokeWidth="1.2"
+                            />
+                          ))}
+                          <path
+                            d={arrowPath}
+                            fill="none"
+                            stroke={scColor}
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          <circle cx={tip.x} cy={tip.y} r="2.6" fill={scColor} stroke="#ffffff" strokeWidth="1" />
                           {!isCompactChart && (
                             <text
-                              x={ex - 4}
-                              y={Math.max(plotTop + 12, ey - 7)}
+                              x={Math.max(padding.left + 8, Math.min(endX - 8, tip.x - 4))}
+                              y={tip.y - 10 >= plotTop + 10 ? tip.y - 9 : tip.y + 14}
                               textAnchor="end"
                               fill={scColor}
                               fontSize="8.5"
                               fontWeight="700"
                             >
-                              {scShort} · مسیر پیش‌بینی
+                              {scShort} · مسیر ({scConf}%)
                             </text>
                           )}
                         </g>
@@ -6410,97 +6574,109 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               );
             })}
 
-          {/* Curved Fractal Expected Path (Flow-Path Animation + Confidence-Proportional Opacity) */}
+          {/* Refined Minimalist Curved Forecast Path (Theme-Aware & Confidence-Proportional) */}
           {expectedPathData && (
-            <g pointerEvents="none">
-              {/* Soft Confidence-Scaled Outer Glow */}
+            <g pointerEvents="none" data-testid="chart-expected-path-layer">
+              {/* Subtle Translucent Guide Halo */}
               <path
                 d={expectedPathData.pathD}
                 fill="none"
                 stroke={expectedPathData.strokeColor}
-                strokeWidth="7.5"
-                strokeOpacity={expectedPathData.haloOpacity}
+                strokeWidth="4"
+                strokeOpacity={Math.min(0.18, expectedPathData.haloOpacity * 0.7)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                filter="url(#elliott-wave-glow)"
               />
-              {/* Smooth Bezier Base Guide */}
+              {/* Clean Crisp Bahari Forecast Polyline */}
               <path
                 d={expectedPathData.pathD}
                 fill="none"
                 stroke={expectedPathData.strokeColor}
-                strokeWidth="2.4"
-                strokeOpacity={expectedPathData.coreOpacity}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* Animated Flow-Path Stream */}
-              <path
-                d={expectedPathData.pathD}
-                fill="none"
-                stroke="#ffffff"
                 strokeWidth="2"
-                strokeOpacity={Math.min(0.95, expectedPathData.coreOpacity + 0.14)}
+                strokeOpacity={Math.max(0.7, expectedPathData.coreOpacity)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                strokeDasharray="6 4"
                 className="fei-expected-flow"
               />
-              {/* Directional Arrowhead at Projected Terminal */}
+              {/* Subtle Turning-Point Pivot Dots (excluding start & tip) */}
+              {expectedPathData.points.slice(1, -1).map((pt, idx) => (
+                <circle
+                  key={`exp-pt-${idx}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r="2.2"
+                  fill={isLightChartBg ? '#ffffff' : '#0b1222'}
+                  stroke={expectedPathData.strokeColor}
+                  strokeWidth="1.4"
+                  opacity={Math.max(0.75, expectedPathData.coreOpacity)}
+                />
+              ))}
+              {/* Crisp Directional Arrowhead at Projected Terminal */}
               <path
                 d={expectedPathData.arrowPath}
                 fill="none"
                 stroke={expectedPathData.strokeColor}
-                strokeWidth="2.4"
-                strokeOpacity={Math.min(1, expectedPathData.coreOpacity + 0.1)}
+                strokeWidth="2"
+                strokeOpacity={Math.min(1, expectedPathData.coreOpacity + 0.12)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              {/* Terminal Target Beacon */}
+              {/* Subtle Terminal Target Dot */}
               <circle
                 cx={expectedPathData.tip.x}
                 cy={expectedPathData.tip.y}
-                r="7.5"
+                r="5.2"
                 fill={expectedPathData.strokeColor}
-                fillOpacity={expectedPathData.haloOpacity}
+                fillOpacity={Math.min(0.26, expectedPathData.haloOpacity)}
                 className="fei-expected-pulse"
               />
               <circle
                 cx={expectedPathData.tip.x}
                 cy={expectedPathData.tip.y}
-                r="3.5"
-                fill="#ffffff"
-                fillOpacity={expectedPathData.coreOpacity}
-                stroke={expectedPathData.strokeColor}
-                strokeWidth="1.6"
+                r="2.8"
+                fill={expectedPathData.strokeColor}
+                stroke="#ffffff"
+                strokeWidth="1.2"
               />
-              {/* Compact Confidence & Path Badge */}
+              {/* Compact Confidence & Path Badge (adapts cleanly to chart theme) */}
               {(() => {
-                const badgeW = isCompactChart ? 96 : 148;
-                const bx = Math.max(padding.left + 6, Math.min(width - padding.right - badgeW - 6, expectedPathData.tip.x - badgeW));
-                const by = expectedPathData.tip.y - 26 >= padding.top + 4 ? expectedPathData.tip.y - 24 : expectedPathData.tip.y + 10;
+                const badgeW = isCompactChart ? 86 : 128;
+                const badgeH = isCompactChart ? 16 : 18;
+                const bx = Math.max(
+                  padding.left + 6,
+                  Math.min(width - padding.right - badgeW - 6, expectedPathData.tip.x - badgeW)
+                );
+                const by =
+                  expectedPathData.tip.y - 26 >= padding.top + 4
+                    ? expectedPathData.tip.y - 23
+                    : expectedPathData.tip.y + 10;
+                const badgeBg = isLightChartBg ? 'rgba(255,255,255,0.92)' : 'rgba(9,17,34,0.88)';
+                const badgeText = isLightChartBg ? '#0f172a' : '#e0f2fe';
                 return (
-                  <g opacity={Math.max(0.7, expectedPathData.coreOpacity)}>
+                  <g opacity={Math.max(0.85, expectedPathData.coreOpacity)}>
                     <rect
                       x={bx}
                       y={by}
                       width={badgeW}
-                      height={isCompactChart ? 16 : 19}
-                      rx="5"
-                      fill="#020617"
-                      fillOpacity="0.92"
+                      height={badgeH}
+                      rx="6"
+                      fill={badgeBg}
                       stroke={expectedPathData.strokeColor}
-                      strokeOpacity="0.68"
-                      strokeWidth="0.9"
+                      strokeOpacity="0.6"
+                      strokeWidth="1"
                     />
                     <text
                       x={bx + badgeW / 2}
-                      y={by + (isCompactChart ? 11 : 12.5)}
+                      y={by + (isCompactChart ? 11 : 12)}
                       textAnchor="middle"
-                      fill="#e0f2fe"
+                      fill={badgeText}
                       fontSize={isCompactChart ? '8' : '9'}
                       fontWeight="700"
                     >
-                      {isCompactChart ? `مسیر · ${expectedPathData.confidencePct}%` : `مسیر پیش‌بینی · ${expectedPathData.confidencePct}%`}
+                      {isCompactChart
+                        ? `مسیر · ${expectedPathData.confidencePct}%`
+                        : `مسیر پیش‌بینی · ${expectedPathData.confidencePct}%`}
                     </text>
                   </g>
                 );
@@ -8390,22 +8566,6 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   ? `نقاط را بکشید یا کلیک کنید · در پایین‌ترین تایم‌فریم معتبر (${lowestValidTimeframe || timeframe}) هستید.`
                   : 'نقاط پیوت را بکشید یا برای تغییر لیبل روی هر نقطه کلیک کنید.'}
               </span>
-              {!hideToolbarLockAndReset && isUserModifiedCount && (
-                <button
-                  onClick={e => {
-                    e.stopPropagation();
-                    evaluateCurrentCount();
-                  }}
-                  className={`mr-1 flex items-center gap-1 px-2.5 py-0.5 rounded text-[10.5px] font-bold transition-colors ${
-                    activeHardFailsCount > 0
-                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                      : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                  }`}
-                >
-                  <ShieldCheck className="w-3 h-3" />
-                  <span>{activeHardFailsCount > 0 ? 'بررسی خطا و اصلاح' : 'ارزیابی تغییرات'}</span>
-                </button>
-              )}
             </>
           )}
           <button

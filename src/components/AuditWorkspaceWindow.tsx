@@ -589,28 +589,28 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
   const smoothTransitionClass =
     isDragging || isResizing || isMorphing
       ? 'transition-none'
-      : 'transition-[width,height,box-shadow,border-color,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]';
+      : 'transition-[width,height,box-shadow,border-color,background-color,transform,filter,backdrop-filter] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]';
 
   let wrapperClassName = '';
   let wrapperStyle: React.CSSProperties | undefined;
 
   if (effectiveMode === 'FULLSCREEN') {
     wrapperClassName =
-      `fixed inset-1.5 sm:inset-3 z-[960] flex flex-col rounded-2xl overflow-hidden fei-audit-glass border border-cyan-400/55 dark:border-cyan-500/40 ${
-        isClosing ? 'fei-audit-exit-fullscreen' : isMorphing ? '' : 'fei-audit-enter-fullscreen'
+      `fixed inset-1.5 sm:inset-3 z-[960] flex flex-col rounded-2xl overflow-hidden fei-audit-glass-fullscreen border border-cyan-400/60 dark:border-cyan-400/45 ${
+        isClosing ? 'fei-audit-exit-fullscreen' : isMorphing ? 'fei-audit-mode-settle' : 'fei-audit-enter-fullscreen'
       } ${smoothTransitionClass}`;
   } else if (isMobileViewport) {
     wrapperClassName =
-      `fixed inset-x-0 bottom-0 top-12 z-[955] flex flex-col rounded-t-2xl overflow-hidden fei-audit-glass border-t border-slate-200/80 dark:border-slate-700/80 ${
+      `fixed inset-x-0 bottom-0 top-12 z-[955] flex flex-col rounded-t-2xl overflow-hidden fei-audit-glass-float border-t border-slate-200/80 dark:border-slate-700/80 ${
         isClosing ? 'fei-audit-exit-bottom' : 'fei-sheet-up'
       } pb-safe`;
   } else if (effectiveMode === 'FLOAT') {
     wrapperClassName = `${
       isAppScope ? 'fixed z-[950]' : 'absolute z-30'
-    } flex flex-col rounded-xl overflow-hidden fei-audit-glass border ${
-      isClosing ? 'fei-audit-exit-float' : isMorphing ? '' : 'fei-audit-enter-float'
+    } flex flex-col rounded-2xl overflow-hidden fei-audit-glass-float border ${
+      isClosing ? 'fei-audit-exit-float' : isMorphing ? 'fei-audit-mode-settle' : 'fei-audit-enter-float'
     } ${smoothTransitionClass} ${
-      isDragging || isResizing ? 'border-cyan-500 dark:border-cyan-400/75 select-none shadow-[0_26px_72px_rgba(8,145,178,0.22)]' : 'border-slate-300/80 dark:border-slate-700/80'
+      isDragging || isResizing ? 'border-cyan-500 dark:border-cyan-400/80 select-none shadow-[0_32px_92px_rgba(8,145,178,0.28)]' : 'border-slate-300/85 dark:border-cyan-400/25'
     }`;
     wrapperStyle = {
       left: `${safeFloatX}px`,
@@ -620,32 +620,32 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
     };
   } else if (effectiveMode === 'DOCK_RIGHT') {
     wrapperClassName =
-      `relative shrink-0 h-full flex flex-col fei-audit-glass border-l border-slate-200/80 dark:border-slate-800/85 z-20 overflow-hidden ${
-        isClosing ? 'fei-audit-exit-right' : isMorphing ? '' : 'fei-audit-enter-right'
+      `relative shrink-0 h-full flex flex-col fei-audit-glass-docked border-l border-slate-200/85 dark:border-slate-700/75 z-20 overflow-hidden ${
+        isClosing ? 'fei-audit-exit-right' : isMorphing ? 'fei-audit-mode-settle' : 'fei-audit-enter-right'
       } ${smoothTransitionClass}`;
     wrapperStyle = {
       width: `${Math.min(prefs.dockWidth, Math.round(bounds.width * 0.58))}px`
     };
   } else if (effectiveMode === 'DOCK_LEFT') {
     wrapperClassName =
-      `relative shrink-0 h-full flex flex-col fei-audit-glass border-r border-slate-200/80 dark:border-slate-800/85 z-20 overflow-hidden ${
-        isClosing ? 'fei-audit-exit-left' : isMorphing ? '' : 'fei-audit-enter-left'
+      `relative shrink-0 h-full flex flex-col fei-audit-glass-docked border-r border-slate-200/85 dark:border-slate-700/75 z-20 overflow-hidden ${
+        isClosing ? 'fei-audit-exit-left' : isMorphing ? 'fei-audit-mode-settle' : 'fei-audit-enter-left'
       } ${smoothTransitionClass}`;
     wrapperStyle = {
       width: `${Math.min(prefs.dockWidth, Math.round(bounds.width * 0.58))}px`
     };
   } else if (effectiveMode === 'DOCK_BOTTOM') {
     wrapperClassName =
-      `relative shrink-0 w-full flex flex-col fei-audit-glass border-t border-slate-200/80 dark:border-slate-800/85 z-20 overflow-hidden ${
-        isClosing ? 'fei-audit-exit-bottom' : isMorphing ? '' : 'fei-audit-enter-bottom'
+      `relative shrink-0 w-full flex flex-col fei-audit-glass-docked border-t border-slate-200/85 dark:border-slate-700/75 z-20 overflow-hidden ${
+        isClosing ? 'fei-audit-exit-bottom' : isMorphing ? 'fei-audit-mode-settle' : 'fei-audit-enter-bottom'
       } ${smoothTransitionClass}`;
     wrapperStyle = {
       height: `${Math.min(prefs.dockVerticalHeight, Math.round(bounds.height * 0.62))}px`
     };
   } else if (effectiveMode === 'DOCK_TOP') {
     wrapperClassName =
-      `relative shrink-0 w-full flex flex-col fei-audit-glass border-b border-slate-200/80 dark:border-slate-800/85 z-20 overflow-hidden ${
-        isClosing ? 'fei-audit-exit-top' : isMorphing ? '' : 'fei-audit-enter-top'
+      `relative shrink-0 w-full flex flex-col fei-audit-glass-docked border-b border-slate-200/85 dark:border-slate-700/75 z-20 overflow-hidden ${
+        isClosing ? 'fei-audit-exit-top' : isMorphing ? 'fei-audit-mode-settle' : 'fei-audit-enter-top'
       } ${smoothTransitionClass}`;
     wrapperStyle = {
       height: `${Math.min(prefs.dockVerticalHeight, Math.round(bounds.height * 0.62))}px`
@@ -658,7 +658,7 @@ export const AuditWorkspaceWindow: React.FC<AuditWorkspaceWindowProps> = ({
         <div
           aria-hidden="true"
           onClick={() => setWindowMode(prefs.lastNonMinMode)}
-          className={`fixed inset-0 z-[959] bg-slate-900/40 dark:bg-slate-950/65 backdrop-blur-sm ${
+          className={`fixed inset-0 z-[959] bg-slate-900/45 dark:bg-slate-950/70 backdrop-blur-md transition-opacity duration-300 ${
             isClosing ? 'fei-audit-backdrop-out pointer-events-none' : 'fei-audit-backdrop-in'
           }`}
         />

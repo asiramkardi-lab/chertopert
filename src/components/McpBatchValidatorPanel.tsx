@@ -16,7 +16,9 @@ import {
   Download,
   Gauge,
   Play,
+  Search,
   Square,
+  X,
   XCircle,
   AlertTriangle
 } from 'lucide-react';
@@ -147,6 +149,11 @@ export const McpBatchValidatorPanel: React.FC = () => {
   const [totalPlanned, setTotalPlanned] = useState(0);
   const [records, setRecords] = useState<BatchTestRecord[]>([]);
   const [resultFilter, setResultFilter] = useState<ResultFilter>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [methodFilter, setMethodFilter] = useState<'ALL' | 'GET' | 'POST'>('ALL');
+  const [tagFilter, setTagFilter] = useState<string>('ALL');
+  const [latencyFilter, setLatencyFilter] = useState<'ALL' | 'FAST' | 'MEDIUM' | 'SLOW'>('ALL');
+  const [roundFilter, setRoundFilter] = useState<'ALL' | number>('ALL');
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -165,12 +172,54 @@ export const McpBatchValidatorPanel: React.FC = () => {
 
   const stats = useMemo(() => computeStabilityStats(records), [records]);
 
+  const availableTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of records) set.add(r.tag);
+    return Array.from(set);
+  }, [records]);
+
+  const availableRounds = useMemo(() => {
+    const set = new Set<number>();
+    for (const r of records) set.add(r.round);
+    return Array.from(set).sort((a, b) => a - b);
+  }, [records]);
+
+  const hasAdvancedFilters =
+    searchQuery.trim().length > 0 ||
+    methodFilter !== 'ALL' ||
+    tagFilter !== 'ALL' ||
+    latencyFilter !== 'ALL' ||
+    roundFilter !== 'ALL' ||
+    resultFilter !== 'ALL';
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setMethodFilter('ALL');
+    setTagFilter('ALL');
+    setLatencyFilter('ALL');
+    setRoundFilter('ALL');
+    setResultFilter('ALL');
+  };
+
   const filteredRecords = useMemo(() => {
-    if (resultFilter === 'OK') return records.filter(r => r.ok);
-    if (resultFilter === 'FAILED') return records.filter(r => !r.ok);
-    if (resultFilter === 'SLOW') return records.filter(r => r.latencyMs >= 500);
-    return records;
-  }, [records, resultFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return records.filter(r => {
+      if (resultFilter === 'OK' && !r.ok) return false;
+      if (resultFilter === 'FAILED' && r.ok) return false;
+      if (resultFilter === 'SLOW' && r.latencyMs < 500) return false;
+      if (methodFilter !== 'ALL' && r.method !== methodFilter) return false;
+      if (tagFilter !== 'ALL' && r.tag !== tagFilter) return false;
+      if (roundFilter !== 'ALL' && r.round !== roundFilter) return false;
+      if (latencyFilter === 'FAST' && r.latencyMs >= 100) return false;
+      if (latencyFilter === 'MEDIUM' && (r.latencyMs < 100 || r.latencyMs >= 500)) return false;
+      if (latencyFilter === 'SLOW' && r.latencyMs < 500) return false;
+      if (q) {
+        const hay = `${r.path} ${r.summary} ${r.tag} ${r.method} ${r.status} ${r.error ?? ''} ${r.responsePreview}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [records, resultFilter, searchQuery, methodFilter, tagFilter, latencyFilter, roundFilter]);
 
   const activeRecord = useMemo(
     () => records.find(r => r.id === selectedRecordId) || null,
@@ -559,29 +608,113 @@ export const McpBatchValidatorPanel: React.FC = () => {
       {/* Filterable Results Table */}
       {records.length > 0 && (
         <div className="rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden">
-          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1 text-[10.5px]">
-              {([
-                ['ALL', `همه (${records.length})`],
-                ['OK', `موفق (${stats.passed})`],
-                ['FAILED', `خطا (${stats.failed})`],
-                ['SLOW', `کند ≥500ms (${records.filter(r => r.latencyMs >= 500).length})`]
-              ] as Array<[ResultFilter, string]>).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setResultFilter(id)}
-                  className={`px-2 py-0.5 rounded-md font-semibold ${
-                    resultFilter === id
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1 text-[10.5px] flex-wrap">
+                {([
+                  ['ALL', `همه (${records.length})`],
+                  ['OK', `موفق (${stats.passed})`],
+                  ['FAILED', `خطا (${stats.failed})`],
+                  ['SLOW', `کند ≥500ms (${records.filter(r => r.latencyMs >= 500).length})`]
+                ] as Array<[ResultFilter, string]>).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setResultFilter(id)}
+                    className={`px-2 py-0.5 rounded-md font-semibold ${
+                      resultFilter === id
+                        ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                <span className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-300">
+                  نمایش {filteredRecords.length} از {records.length}
+                </span>
+                {hasAdvancedFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-semibold"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>حذف فیلترها</span>
+                  </button>
+                )}
+              </div>
             </div>
-            <span className="text-[10px] text-slate-500">برای مشاهده پاسخ JSON روی هر ردیف کلیک کنید</span>
+
+            {/* Instant Search + Advanced Filter Controls */}
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]" data-testid="mcp-batch-advanced-filters">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  data-testid="mcp-batch-search-input"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="جستجوی لحظه‌ای در مسیر، عنوان، خطا یا پاسخ JSON..."
+                  className="w-full pr-8 pl-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <select
+                value={methodFilter}
+                onChange={e => setMethodFilter(e.target.value as 'ALL' | 'GET' | 'POST')}
+                aria-label="فیلتر متد HTTP"
+                className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="ALL">همه متدها</option>
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+              </select>
+
+              <select
+                value={tagFilter}
+                onChange={e => setTagFilter(e.target.value)}
+                aria-label="فیلتر دسته"
+                className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-500 max-w-[160px]"
+              >
+                <option value="ALL">همه دسته‌ها</option>
+                {availableTags.map(tag => (
+                  <option key={tag} value={tag}>
+                    {tag}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={latencyFilter}
+                onChange={e => setLatencyFilter(e.target.value as 'ALL' | 'FAST' | 'MEDIUM' | 'SLOW')}
+                aria-label="فیلتر تأخیر"
+                className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="ALL">همه تأخیرها</option>
+                <option value="FAST">سریع (&lt;100ms)</option>
+                <option value="MEDIUM">متوسط (100–499ms)</option>
+                <option value="SLOW">کند (≥500ms)</option>
+              </select>
+
+              {availableRounds.length > 1 && (
+                <select
+                  value={roundFilter === 'ALL' ? 'ALL' : String(roundFilter)}
+                  onChange={e => setRoundFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+                  aria-label="فیلتر دور اجرا"
+                  className="px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-500"
+                >
+                  <option value="ALL">همه دورها</option>
+                  {availableRounds.map(r => (
+                    <option key={r} value={r}>
+                      دور #{r}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
 
           <div className="max-h-72 overflow-y-auto">

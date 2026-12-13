@@ -11,12 +11,15 @@ import {
   compareAuditSnapshots
 } from '../engine/auditReportHistory';
 import { getPatternLabelShort } from '../engine/patternDrawingTools';
+import { AuditStabilityPieCharts } from './AuditStabilityPieCharts';
+import { AuditPrintableReportModal } from './AuditPrintableReportModal';
 import {
   ArrowLeftRight,
   BarChart3,
   CheckCircle2,
   Clock,
   HardDrive,
+  Printer,
   Scale,
   Trash2,
   Trophy,
@@ -26,6 +29,7 @@ import {
 interface AuditHistoryComparePanelProps {
   snapshots: AuditReportSnapshot[];
   liveSnapshots: AuditReportSnapshot[];
+  allScenarioSnapshots?: AuditReportSnapshot[];
   activeScenarioId: string;
   onDeleteSnapshot: (id: string) => void;
   onClearHistory: () => void;
@@ -62,6 +66,7 @@ function formatDelta(val: number, invertBetter = false): { text: string; cls: st
 export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> = ({
   snapshots,
   liveSnapshots,
+  allScenarioSnapshots,
   activeScenarioId,
   onDeleteSnapshot,
   onClearHistory
@@ -105,6 +110,7 @@ export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> =
   const [selectedKeyB, setSelectedKeyB] = useState<string>(defaultKeyB);
   const [onlyDiffs, setOnlyDiffs] = useState<boolean>(true);
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
+  const [printModalOpen, setPrintModalOpen] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<'VALIDITY' | 'PROGRESS' | 'ERRORS'>('VALIDITY');
 
   const comparativeRows = useMemo(() => {
@@ -186,6 +192,16 @@ export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> =
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="audit-open-print-pdf-btn"
+            onClick={() => setPrintModalOpen(true)}
+            className="px-2 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
+            title="خروجی چاپی و PDF گزارش کامل سناریوها و تحلیل پایداری"
+          >
+            <Printer className="w-3 h-3" />
+            <span>چاپ / PDF</span>
+          </button>
           {snapshots.length > 0 && !confirmClear && (
             <button
               type="button"
@@ -219,6 +235,22 @@ export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> =
           )}
         </div>
       </div>
+
+      {/* Recharts Stability & Validity Score Distribution Donut + Multi-Scenario Bar Charts */}
+      <AuditStabilityPieCharts
+        activeSnapshot={liveSnapshots.find(ls => ls.scenarioId === activeScenarioId) || liveSnapshots[0] || null}
+        snapshots={snapshots}
+        liveSnapshots={liveSnapshots}
+        allScenarioSnapshots={allScenarioSnapshots}
+      />
+
+      <AuditPrintableReportModal
+        isOpen={printModalOpen}
+        onClose={() => setPrintModalOpen(false)}
+        activeSnapshot={liveSnapshots.find(ls => ls.scenarioId === activeScenarioId) || liveSnapshots[0] || null}
+        allScenarioSnapshots={allScenarioSnapshots || liveSnapshots}
+        historySnapshots={snapshots}
+      />
 
       {/* Comparative Validity & Progress Table across all Live Scenarios */}
       {comparativeRows.length > 0 && (

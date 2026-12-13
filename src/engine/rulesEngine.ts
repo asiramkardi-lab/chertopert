@@ -3706,6 +3706,9 @@ export class RulesEngine {
       if (vertices.length >= 6) {
         const w3Eval = evaluateWave3NotShortest(cleanFloat(len1), cleanFloat(len3), cleanFloat(len5));
         const rule2Passed = w3Eval.passed;
+        const isW3Longest = len3 >= len1 && len3 >= len5;
+        const ratioW3ToW1 = len1 > 0 ? len3 / len1 : 0;
+        const ratioW3ToW5 = len5 > 0 ? len3 / len5 : 0;
         rule2PassedState = rule2Passed;
 
         rules.push({
@@ -3714,11 +3717,15 @@ export class RulesEngine {
           nameFa: 'قانون دوم: موج ۳ نمی‌تواند کوتاه‌ترین موج بین ۱، ۳ و ۵ باشد',
           type: 'HARD',
           passed: rule2Passed,
-          score: rule2Passed ? 100 : 0,
+          score: rule2Passed ? (w3Eval.isEqualBoundary ? 88 : isW3Longest ? 100 : 94) : 0,
           conceptId: 'C07',
           messageFa: rule2Passed
-            ? `موج ۳ با طول ${Math.round(len3).toLocaleString()} کوتاه‌ترین موج نیست (موج ۱: ${Math.round(len1).toLocaleString()}، موج ۵: ${Math.round(len5).toLocaleString()}).`
-            : 'نقض قانون ۲: موج ۳ کوتاه‌ترین موج بین ۱، ۳ و ۵ است ← شمارش اشتباه است؛ ممکن است موج ۳ در واقع موج ۱ باشد.'
+            ? w3Eval.isEqualBoundary
+              ? `موج ۳ (${Math.round(len3).toLocaleString()}) در مرز برابری بحرانی با کوتاه‌ترین موج دیگر (${Math.round(w3Eval.minOtherLen).toLocaleString()}) قرار دارد — معتبر مرزی؛ بازبینی دقیق پیشنهاد می‌شود.`
+              : isW3Longest
+              ? `موج ۳ (${Math.round(len3).toLocaleString()}) بلندترین موج محرک است (نسبت به ۱: ${ratioW3ToW1.toFixed(2)}x، نسبت به ۵: ${ratioW3ToW5.toFixed(2)}x).`
+              : `موج ۳ (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج نیست و نقش موج میانی معتبر دارد (موج ۱: ${Math.round(len1).toLocaleString()}، موج ۵: ${Math.round(len5).toLocaleString()}).`
+            : `نقض قانون ۲ (${w3Eval.shortfallPct.toFixed(1)}٪ کسری): موج ۳ (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج بین ۱ (${Math.round(len1).toLocaleString()}) و ۵ (${Math.round(len5).toLocaleString()}) است. حداقل طول لازم برای موج ۳ برابر ${Math.round(w3Eval.minOtherLen).toLocaleString()} است ← شمارش اشتباه است یا موج ۳ فعلی در واقع موج ۱ است.`
         });
       }
 

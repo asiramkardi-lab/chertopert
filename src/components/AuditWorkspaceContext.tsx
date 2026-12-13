@@ -21,6 +21,7 @@ import { SmartRuleAlertWidget } from './SmartRuleAlertWidget';
 import { WaveConfirmationReportModal } from './WaveConfirmationReportModal';
 import { AuditHistoryComparePanel } from './AuditHistoryComparePanel';
 import { InvalidationAlertPanel } from './InvalidationAlertPanel';
+import { AuditInteractiveGuidePanel } from './AuditInteractiveGuidePanel';
 import {
   InvalidationAlertConfig,
   evaluateInvalidationAlert,
@@ -38,14 +39,15 @@ import {
   loadAuditSnapshots,
   saveAuditSnapshot
 } from '../engine/auditReportHistory';
-import { Activity, BellRing, GitCommitHorizontal, Scale, ShieldCheck, X } from 'lucide-react';
+import { Activity, BellRing, BookOpen, GitCommitHorizontal, Scale, ShieldCheck, X } from 'lucide-react';
 
 export type AuditWindowSection =
   | 'VALIDATOR'
   | 'SCENARIO_DECK'
   | 'PIPELINE'
   | 'COMPARE_HISTORY'
-  | 'ALERTS';
+  | 'ALERTS'
+  | 'GUIDE';
 
 export interface AuditLiveBinding {
   bindingKey: string;
@@ -495,6 +497,34 @@ export const AppAuditWorkspaceHost: React.FC = () => {
     ];
   }, [live, liveSummary]);
 
+  const allActiveSnapshots = useMemo<AuditReportSnapshot[]>(() => {
+    if (!live || !liveSummary) return [];
+    const activeTf = live.timeframe || live.scenario.timeframe || '1D';
+    const list = live.scenarios && live.scenarios.length > 0 ? live.scenarios : [live.scenario];
+    return list.map(sc => {
+      const summary =
+        sc.id === live.scenario.id
+          ? liveSummary
+          : RulesEngine.validateStructure(
+              sc.patternType,
+              sc.vertices,
+              sc.direction,
+              live.parentRole,
+              live.parentWaveLabel,
+              live.candles
+            );
+      return buildAuditSnapshot({
+        scenarioId: sc.id,
+        scenarioName: sc.name,
+        scenarioColor: sc.color,
+        patternType: sc.patternType,
+        direction: sc.direction,
+        timeframe: sc.timeframe || activeTf,
+        summary
+      });
+    });
+  }, [live, liveSummary]);
+
   const activeScenarioHistory = useMemo<AuditReportSnapshot[]>(() => {
     if (!live) return [];
     return auditHistory.filter(item => item.scenarioId === live.scenario.id);
@@ -555,7 +585,7 @@ export const AppAuditWorkspaceHost: React.FC = () => {
           <div className="flex flex-col min-h-full">
             {/* Compact Audit Suite Switcher inside the Separate Box */}
             <div className="px-2.5 py-1.5 bg-slate-100/90 dark:bg-[#070c19] border-b border-slate-200 dark:border-slate-800/85 shrink-0">
-              <div className="grid grid-cols-5 gap-1 bg-slate-200/70 dark:bg-slate-950 border border-slate-300/80 dark:border-slate-800 rounded-lg p-0.5 text-[9.5px]">
+              <div className="grid grid-cols-6 gap-1 bg-slate-200/70 dark:bg-slate-950 border border-slate-300/80 dark:border-slate-800 rounded-lg p-0.5 text-[9.5px]">
                 <button
                   type="button"
                   data-testid="audit-window-section-validator"
@@ -621,6 +651,19 @@ export const AppAuditWorkspaceHost: React.FC = () => {
                   <GitCommitHorizontal className="w-3 h-3 shrink-0" />
                   <span>لوله</span>
                 </button>
+                <button
+                  type="button"
+                  data-testid="audit-window-section-guide"
+                  onClick={() => setWindowSection('GUIDE')}
+                  className={`py-1 px-0.5 rounded-md font-semibold flex items-center justify-center gap-0.5 whitespace-nowrap transition-colors ${
+                    windowSection === 'GUIDE'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  <BookOpen className="w-3 h-3 shrink-0" />
+                  <span>راهنما</span>
+                </button>
               </div>
             </div>
 
@@ -682,6 +725,7 @@ export const AppAuditWorkspaceHost: React.FC = () => {
               <AuditHistoryComparePanel
                 snapshots={activeScenarioHistory}
                 liveSnapshots={liveSnapshots}
+                allScenarioSnapshots={allActiveSnapshots}
                 activeScenarioId={live.scenario.id}
                 onDeleteSnapshot={id => setAuditHistory(deleteAuditSnapshot(id))}
                 onClearHistory={() => {
@@ -697,6 +741,10 @@ export const AppAuditWorkspaceHost: React.FC = () => {
                   setAuditHistory(next);
                 }}
               />
+            )}
+
+            {windowSection === 'GUIDE' && (
+              <AuditInteractiveGuidePanel />
             )}
 
             {windowSection === 'ALERTS' && (
