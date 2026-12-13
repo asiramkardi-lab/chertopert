@@ -109,6 +109,84 @@ html.dark {
   animation: feiVertexBloom 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes feiFibLayerEnter {
+  0% {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes feiFibLineFlow {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes feiTzCorridorEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes feiTzGoldenPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+.fei-fib-layer-enter {
+  animation: feiFibLayerEnter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms ease;
+}
+
+.fei-fib-line-flow {
+  animation: feiFibLineFlow 3.2s linear infinite;
+  transition: stroke-width 180ms ease, stroke-opacity 180ms ease;
+}
+
+.fei-tz-corridor-enter {
+  animation: feiTzCorridorEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fei-tz-golden-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: feiTzGoldenPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes feiWave3AlertPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.35), 0 8px 20px rgba(244, 63, 94, 0.14);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(244, 63, 94, 0), 0 10px 26px rgba(244, 63, 94, 0.24);
+  }
+}
+
+.fei-wave3-violation-banner {
+  animation: feiWave3AlertPulse 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fei-wave-trace {
     stroke-dasharray: none;
@@ -117,16 +195,20 @@ html.dark {
     opacity: 1;
   }
   .fei-wave-glow-flow,
-  .fei-expected-flow {
+  .fei-expected-flow,
+  .fei-fib-line-flow {
     stroke-dasharray: 6 5;
     animation: none;
   }
-  .fei-expected-pulse {
+  .fei-expected-pulse,
+  .fei-tz-golden-pulse {
     animation: none;
     opacity: 0.9;
     transform: none;
   }
-  .fei-vertex-bloom {
+  .fei-vertex-bloom,
+  .fei-fib-layer-enter,
+  .fei-tz-corridor-enter {
     animation: none;
     opacity: 1;
     transform: none;

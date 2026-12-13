@@ -23,9 +23,9 @@ function parseMcpToolJson(result: unknown): Record<string, unknown> {
   return JSON.parse(jsonPayload) as Record<string, unknown>;
 }
 
-describe('Comprehensive Automated Sweep: All 72 MCP Tools via Protocol Client', () => {
-  it('executes every single one of the 72 catalog tools with valid inputs without errors', async () => {
-    expect(MCP_TOOLS_CATALOG).toHaveLength(72);
+describe('Comprehensive Automated Sweep: All 73 MCP Tools via Protocol Client', () => {
+  it('executes every single one of the 73 catalog tools with valid inputs without errors', async () => {
+    expect(MCP_TOOLS_CATALOG).toHaveLength(73);
 
     const failures: Array<{ name: string; reason: string }> = [];
 
@@ -160,7 +160,7 @@ describe('OpenAPI 3.1.0 / Swagger Endpoint Schema Integrity (All Tabs & Domains)
       'System',
       'Market Data',
       'MCP Protocol',
-      'MCP Tools (72)',
+      'MCP Tools (73)',
       'MCP Resources (18)',
       'MCP Skills & Prompts (18)'
     ]);
@@ -217,7 +217,7 @@ describe('OpenAPI 3.1.0 / Swagger Endpoint Schema Integrity (All Tabs & Domains)
       }
     }
 
-    // Exact endpoint count: 10 core + 72 tools + 2 resources + (1 list + 18 prompts) = 103
+    // Exact endpoint count: 10 core + 73 tools + 2 resources + (1 list + 18 prompts) = 104
     expect(endpoints).toHaveLength(10 + MCP_TOOLS_CATALOG.length + 2 + 1 + MCP_PROMPTS_SKILLS_CATALOG.length);
     expect(MCP_RESOURCES_CATALOG).toHaveLength(18);
   });

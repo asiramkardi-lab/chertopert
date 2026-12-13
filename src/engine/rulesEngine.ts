@@ -3541,7 +3541,7 @@ export class RulesEngine {
               passed: false,
               score: 0,
               conceptId: 'C07',
-              messageFa: 'نقض قانون ۲ در الگوی ترکیبی: گام میانی (W3/Y) کوتاه‌ترین موج است و با ساختار ترکیبی توجیه نمی‌شود.'
+              messageFa: `نقض قانون ۲ در الگوی ترکیبی (${r2Eval.shortfallPct.toFixed(1)}٪ کسری): گام میانی W3/Y (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج است. حداقل طول معتبر ${Math.round(r2Eval.minOtherLen).toLocaleString()} است و با ساختار ترکیبی توجیه نمی‌شود.`
             });
           }
         }
@@ -3725,7 +3725,7 @@ export class RulesEngine {
               : isW3Longest
               ? `موج ۳ (${Math.round(len3).toLocaleString()}) بلندترین موج محرک است (نسبت به ۱: ${ratioW3ToW1.toFixed(2)}x، نسبت به ۵: ${ratioW3ToW5.toFixed(2)}x).`
               : `موج ۳ (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج نیست و نقش موج میانی معتبر دارد (موج ۱: ${Math.round(len1).toLocaleString()}، موج ۵: ${Math.round(len5).toLocaleString()}).`
-            : `نقض قانون ۲ (${w3Eval.shortfallPct.toFixed(1)}٪ کسری): موج ۳ (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج بین ۱ (${Math.round(len1).toLocaleString()}) و ۵ (${Math.round(len5).toLocaleString()}) است. حداقل طول لازم برای موج ۳ برابر ${Math.round(w3Eval.minOtherLen).toLocaleString()} است ← شمارش اشتباه است یا موج ۳ فعلی در واقع موج ۱ است.`
+            : `نقض قانون ۲ (${w3Eval.shortfallPct.toFixed(1)}٪ کسری): موج ۳ (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج بین ۱ (${Math.round(len1).toLocaleString()}) و ۵ (${Math.round(len5).toLocaleString()}) است. حداقل طول لازم برای موج ۳ برابر ${Math.round(w3Eval.minOtherLen).toLocaleString()} است ← شمارش اشتباه است یا موج ۳ در واقع موج ۱ است.`
         });
       }
 
@@ -7676,17 +7676,19 @@ export class RulesEngine {
       const len5 = v5 ? Math.abs(v5.price - v4.price) : 0;
       const altPattern: PatternFamily = v5 && len5 > len3 ? 'ANTI_TERMINAL' : 'TERMINAL';
 
-      // Option A: Morph to Terminal / Anti-Terminal
-      suggestions.push({
-        id: 'fix_r3_morph_terminal',
-        ruleId: 'CARDINAL_RULE_3',
-        kind: 'MORPH_PATTERN',
-        titleFa: `تبدیل الگو به ${PATTERN_LABELS_FA[altPattern].split('(')[0].trim()}`,
-        descriptionFa: 'هم‌پوشانی موج ۴ و ۱ در سیکل‌های ترمینال و قطر مجاز است و بدون تغییر نقاط پیوت شمارش را معتبر می‌کند.',
-        previewDiffFa: `الگو: سیکل ایده‌آل ← ${PATTERN_LABELS_FA[altPattern].split('(')[0].trim()}`,
-        impactBadgeFa: 'رفع نقض قانون ۳ (C19)',
-        targetPattern: altPattern
-      });
+      // Option A: Morph to Terminal / Anti-Terminal ONLY when Cardinal Rules 1 & 2 are valid
+      if (!failedIds.has('CARDINAL_RULE_1') && !failedIds.has('CARDINAL_RULE_2')) {
+        suggestions.push({
+          id: 'fix_r3_morph_terminal',
+          ruleId: 'CARDINAL_RULE_3',
+          kind: 'MORPH_PATTERN',
+          titleFa: `تبدیل الگو به ${PATTERN_LABELS_FA[altPattern].split('(')[0].trim()}`,
+          descriptionFa: 'هم‌پوشانی موج ۴ و ۱ در سیکل‌های ترمینال و قطر مجاز است و بدون تغییر نقاط پیوت شمارش را معتبر می‌کند.',
+          previewDiffFa: `الگو: سیکل ایده‌آل ← ${PATTERN_LABELS_FA[altPattern].split('(')[0].trim()}`,
+          impactBadgeFa: 'رفع نقض قانون ۳ (C19)',
+          targetPattern: altPattern
+        });
+      }
 
       // Option B (2.12 — T-4.31): Upgrade Wave 3 from short/impulsive to Extended Wave 3 so Wave 4 remains above Wave 1
       const extMinLen3 = Math.max(len1 * 1.65, len5 * 1.15);
@@ -7830,17 +7832,19 @@ export class RulesEngine {
         });
       }
 
-      // Concrete 2.11 Diagonal / Terminal option if Wave 3 < Wave 1 & Wave 5 (common in Contracting Diagonal / Anti-Terminal)
-      if (len5 > len3 && pattern === 'IDEAL_CYCLE') {
+      // Bahari Cardinal Rule 2 strictly applies to Ideal, Terminal, Anti-Terminal, and Diagonals.
+      // Never suggest morphing to ANTI_TERMINAL to "bypass" a shortest Wave 3 violation!
+      if (len5 > len3 && len3 < len1) {
+        const minLen = Math.min(len1, len5);
         suggestions.push({
-          id: 'fix_r2_morph_anti_terminal',
+          id: 'fix_r2_recount_required',
           ruleId: 'CARDINAL_RULE_2',
-          kind: 'MORPH_PATTERN',
-          titleFa: 'تطبیق ساختار به آنتی‌ترمینال / قطر با موج ۵ کشیده',
-          descriptionFa: 'اگر موج ۵ از موج ۳ بلندتر است، ممکن است الگو به‌جای ایمپالس کلاسیک یک آنتی‌ترمینال باشد.',
-          previewDiffFa: 'الگو: سیکل ایده‌آل ← آنتی‌ترمینال',
-          impactBadgeFa: 'بررسی جایگزین C19',
-          targetPattern: 'ANTI_TERMINAL'
+          kind: 'ADJUST_VERTICES',
+          titleFa: 'بازشماری الزامی: حتی در آنتی‌ترمینال هم موج ۳ نباید کوتاه‌ترین باشد',
+          descriptionFa: `موج ۳ (${Math.round(len3).toLocaleString()}) از هر دو موج ۱ (${Math.round(len1).toLocaleString()}) و ۵ (${Math.round(len5).toLocaleString()}) کوتاه‌تر است. طبق اصول الیوت بهاری، تغییر الگو به آنتی‌ترمینال یا دیاگونال این نقض را برطرف نمی‌کند؛ حداقل طول لازم برای موج ۳ برابر ${Math.round(minLen).toLocaleString()} است.`,
+          previewDiffFa: `موج ۳ باید ≥ ${Math.round(minLen).toLocaleString()} باشد یا شمارش به‌عنوان بخشی از موج ۱/اصلاحی بازبینی شود`,
+          impactBadgeFa: 'قانون مطلق C07',
+          updatedVertices: vertices.map(v => ({ ...v }))
         });
       }
     }
@@ -10063,3 +10067,163 @@ export function XWaveValidator(
  * detecting the 9 standard combinations, and validating the 3 core rules.
  */
 export const ComplexPatternEngine = RulesEngine.ComplexPatternEngine;
+
+export interface Wave3ShortestInspectionResult {
+  passed: boolean;
+  status: 'LONGEST_VALID' | 'MIDDLE_VALID' | 'EQUAL_BOUNDARY_VALID' | 'VIOLATION_SHORTEST' | 'INSUFFICIENT_WAVES';
+  score: number;
+  direction: 'BULLISH' | 'BEARISH';
+  lengths: {
+    wave1: number;
+    wave3: number;
+    wave5: number;
+  };
+  ratios: {
+    w3ToW1: number;
+    w3ToW5: number;
+    w5ToW1: number;
+  };
+  isWave3Longest: boolean;
+  isWave3Shortest: boolean;
+  isEqualBoundary: boolean;
+  shortfallPct: number;
+  deviationPct: number;
+  minRequiredWave3Length: number;
+  minRequiredWave3EndPrice: number | null;
+  recommendedTargetWave3EndPrice: number | null;
+  summaryFa: string;
+  remediationsFa: string[];
+}
+
+/**
+ * Smart Bahari Cardinal Rule 2 Inspector (Wave 3 cannot be the shortest among Waves 1, 3, and 5).
+ * Accepts either explicit wave lengths (`len1, len3, len5`) or a full `vertices` array (>= 6 vertices).
+ */
+export function inspectWave3ShortestRule(input: {
+  len1?: number;
+  len3?: number;
+  len5?: number;
+  vertices?: WaveVertex[];
+  direction?: 'BULLISH' | 'BEARISH';
+}): Wave3ShortestInspectionResult {
+  const verts = input.vertices || [];
+  let len1 = Number.isFinite(input.len1) ? Math.abs(input.len1!) : NaN;
+  let len3 = Number.isFinite(input.len3) ? Math.abs(input.len3!) : NaN;
+  let len5 = Number.isFinite(input.len5) ? Math.abs(input.len5!) : NaN;
+  let p2: number | null = null;
+  let direction: 'BULLISH' | 'BEARISH' = input.direction || 'BULLISH';
+
+  if (verts.length >= 6) {
+    const p0 = verts[0].price;
+    const p1 = verts[1].price;
+    p2 = verts[2].price;
+    const p3 = verts[3].price;
+    const p4 = verts[4].price;
+    const p5 = verts[5].price;
+    direction = input.direction || (p1 >= p0 ? 'BULLISH' : 'BEARISH');
+    if (!Number.isFinite(len1)) len1 = Math.abs(p1 - p0);
+    if (!Number.isFinite(len3)) len3 = Math.abs(p3 - p2);
+    if (!Number.isFinite(len5)) len5 = Math.abs(p5 - p4);
+  }
+
+  if (!Number.isFinite(len1) || !Number.isFinite(len3) || !Number.isFinite(len5) || (len1 <= 0 && len3 <= 0 && len5 <= 0)) {
+    return {
+      passed: false,
+      status: 'INSUFFICIENT_WAVES',
+      score: 0,
+      direction,
+      lengths: {
+        wave1: Number.isFinite(len1) ? cleanFloat(len1, 2) : 0,
+        wave3: Number.isFinite(len3) ? cleanFloat(len3, 2) : 0,
+        wave5: Number.isFinite(len5) ? cleanFloat(len5, 2) : 0
+      },
+      ratios: { w3ToW1: 0, w3ToW5: 0, w5ToW1: 0 },
+      isWave3Longest: false,
+      isWave3Shortest: false,
+      isEqualBoundary: false,
+      shortfallPct: 0,
+      deviationPct: 0,
+      minRequiredWave3Length: 0,
+      minRequiredWave3EndPrice: null,
+      recommendedTargetWave3EndPrice: null,
+      summaryFa: 'برای بررسی هوشمند قانون عدم کوتاه‌ترین موج ۳، حداقل ۶ رأس (امواج ۰ تا ۵) یا طول امواج ۱، ۳ و ۵ لازم است.',
+      remediationsFa: ['تکمیل نقاط ۰ تا ۵ چرخه محرک یا ارسال مقادیر دقیق طول موج‌های ۱، ۳ و ۵.']
+    };
+  }
+
+  const c1 = cleanFloat(len1, 4);
+  const c3 = cleanFloat(len3, 4);
+  const c5 = cleanFloat(len5, 4);
+  const w3Eval = evaluateWave3NotShortest(c1, c3, c5);
+  const isWave3Longest = c3 >= c1 && c3 >= c5;
+  const w3ToW1 = c1 > 0 ? cleanFloat(c3 / c1, 3) : 0;
+  const w3ToW5 = c5 > 0 ? cleanFloat(c3 / c5, 3) : 0;
+  const w5ToW1 = c1 > 0 ? cleanFloat(c5 / c1, 3) : 0;
+  const minReqLen = cleanFloat(w3Eval.minOtherLen, 2);
+  const idealLen = cleanFloat(Math.max(minReqLen, c1 * 1.618), 2);
+  const sign = direction === 'BULLISH' ? 1 : -1;
+  const minRequiredWave3EndPrice = p2 !== null ? cleanFloat(p2 + sign * minReqLen, 2) : null;
+  const recommendedTargetWave3EndPrice = p2 !== null ? cleanFloat(p2 + sign * idealLen, 2) : null;
+
+  let status: Wave3ShortestInspectionResult['status'];
+  let score: number;
+  let summaryFa: string;
+  let remediationsFa: string[];
+
+  if (!w3Eval.passed) {
+    status = 'VIOLATION_SHORTEST';
+    score = 0;
+    summaryFa = `نقض قانون ۲ (${w3Eval.shortfallPct.toFixed(1)}٪ کسری): موج ۳ (${Math.round(c3).toLocaleString()}) کوتاه‌ترین موج بین ۱ (${Math.round(c1).toLocaleString()}) و ۵ (${Math.round(c5).toLocaleString()}) است. حداقل طول معتبر برای موج ۳ برابر ${Math.round(minReqLen).toLocaleString()} می‌باشد.`;
+    remediationsFa = [
+      `بازشماری چرخه محرک؛ موج ۳ فعلی ممکن است بخشی از یک الگوی دیاگونال/اصلاحی باشد یا در واقع موج ۱ شمرده شده باشد.`,
+      `اگر موج ۲ پایان یافته، سقف/کف معتبر موج ۳ باید حداقل تا طول ${Math.round(minReqLen).toLocaleString()}${minRequiredWave3EndPrice !== null ? ` (سطح قیمتی ${minRequiredWave3EndPrice.toLocaleString()})` : ''} امتداد یابد.`,
+      `بررسی احتمال تبدیل ساختار به سیکل ترمینال یا اصلاح پیچیده در تایم‌فریم بالاتر.`
+    ];
+  } else if (w3Eval.isEqualBoundary) {
+    status = 'EQUAL_BOUNDARY_VALID';
+    score = 88;
+    summaryFa = `موج ۳ (${Math.round(c3).toLocaleString()}) در مرز برابری بحرانی با کوتاه‌ترین موج دیگر (${Math.round(minReqLen).toLocaleString()}) قرار دارد — معتبر مرزی با امتیاز ۸۸.`;
+    remediationsFa = [
+      'به‌دلیل قرارگیری در تلرانس ۰.۱٪، ریزامواج داخلی موج ۳ را در تایم‌فریم پایین‌تر برای تایید ایمپالس ۵موجی بازبینی کنید.',
+      'اندازه‌گیری لگاریتمی و خطی را هم‌زمان مقایسه کنید تا از خطای مقیاس جلوگیری شود.'
+    ];
+  } else if (isWave3Longest) {
+    status = 'LONGEST_VALID';
+    score = 100;
+    summaryFa = `ایده‌آل بهاری: موج ۳ (${Math.round(c3).toLocaleString()}) بلندترین موج محرک است (نسبت W3/W1 = ${w3ToW1.toFixed(2)}x، نسبت W3/W5 = ${w3ToW5.toFixed(2)}x).`;
+    remediationsFa = ['قانون ۲ بدون هیچ انحرافی برقرار است؛ تمرکز را روی نسبت فیبوناچی موج ۴ و هدف TMV موج ۵ بگذارید.'];
+  } else {
+    status = 'MIDDLE_VALID';
+    score = 94;
+    summaryFa = `معتبر (موج میانی): موج ۳ (${Math.round(c3).toLocaleString()}) کوتاه‌ترین موج نیست (موج ۱: ${Math.round(c1).toLocaleString()}، موج ۵: ${Math.round(c5).toLocaleString()}).`;
+    remediationsFa = [
+      w5ToW1 > 1.618
+        ? 'موج ۵ کشیده است (بیش از ۱.۶۱۸ برابر موج ۱)؛ احتمال بازگشت تند پس از پایان موج ۵ و بررسی الگوی آنتی‌ترمینال توصیه می‌شود.'
+        : 'موج ۳ نقش میانی معتبر دارد؛ همپوشانی موج ۴ با موج ۱ و ساختار داخلی ۵موجی موج ۳ را کنترل کنید.'
+    ];
+  }
+
+  return {
+    passed: w3Eval.passed,
+    status,
+    score,
+    direction,
+    lengths: {
+      wave1: cleanFloat(c1, 2),
+      wave3: cleanFloat(c3, 2),
+      wave5: cleanFloat(c5, 2)
+    },
+    ratios: { w3ToW1, w3ToW5, w5ToW1 },
+    isWave3Longest,
+    isWave3Shortest: w3Eval.isWave3Shortest,
+    isEqualBoundary: w3Eval.isEqualBoundary,
+    shortfallPct: w3Eval.shortfallPct,
+    deviationPct: w3Eval.deviationPct,
+    minRequiredWave3Length: minReqLen,
+    minRequiredWave3EndPrice,
+    recommendedTargetWave3EndPrice,
+    summaryFa,
+    remediationsFa
+  };
+}
+

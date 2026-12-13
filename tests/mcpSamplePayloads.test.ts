@@ -12,8 +12,8 @@ import {
   buildSwaggerSampleResponse
 } from '../src/mcp/samplePayloads';
 
-describe('MCP Sample JSON Request & Response Envelopes (All 72/18/18 Methods)', () => {
-  it('generates valid JSON-RPC 2.0 request and response envelopes for all 72 tools', () => {
+describe('MCP Sample JSON Request & Response Envelopes (All 73/18/18 Methods)', () => {
+  it('generates valid JSON-RPC 2.0 request and response envelopes for all 73 tools', () => {
     for (const tool of MCP_TOOLS_CATALOG) {
       const env = buildMcpToolSampleEnvelope(tool);
       expect(env.restMethod).toBe('POST');

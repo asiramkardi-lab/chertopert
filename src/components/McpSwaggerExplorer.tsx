@@ -38,7 +38,7 @@ const TAG_LABELS: Record<TagFilter, string> = {
   System: 'سیستم و OpenAPI',
   'Market Data': 'داده بازار',
   'MCP Protocol': 'پروتکل MCP',
-  'MCP Tools (72)': 'ابزارهای REST (۷۲)',
+  'MCP Tools (73)': 'ابزارهای REST (۷۳)',
   'MCP Resources (18)': 'منابع (۱۸)',
   'MCP Skills & Prompts (18)': 'اسکیل‌ها (۱۸)'
 };
@@ -189,7 +189,7 @@ export const McpSwaggerExplorer: React.FC<{ origin: string }> = ({ origin }) => 
             </h4>
           </div>
           <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-            تمام مسیرهای REST بازار، پروتکل رسمی Streamable HTTP و فراخوانی مستقیم همه ۷۲ ابزار MCP با قابلیت اجرای زنده (Try it out).
+            تمام مسیرهای REST بازار، پروتکل رسمی Streamable HTTP و فراخوانی مستقیم همه ۷۳ ابزار MCP با قابلیت اجرای زنده (Try it out).
           </p>
         </div>
 

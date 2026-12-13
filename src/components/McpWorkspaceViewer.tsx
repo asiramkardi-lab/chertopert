@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * Interactive In-App Model Context Protocol (MCP) Inspector & Runner
- * Browses and executes real FEI MCP Tools (72), Resources (18), Prompts/Skills (18),
+ * Browses and executes real FEI MCP Tools (73), Resources (18), Prompts/Skills (18),
  * and Client Transport Configs via `/api/mcp/manifest` & `/api/mcp/execute`.
  */
 

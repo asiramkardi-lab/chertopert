@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * Complete Sample Request & Response (JSON) generator for all FEI Studio MCP methods:
- * - 72 MCP Tools (JSON-RPC 2.0 `tools/call` + REST `/api/mcp/tools/:name`)
+ * - 73 MCP Tools (JSON-RPC 2.0 `tools/call` + REST `/api/mcp/tools/:name`)
  * - 18 MCP Resources & URI Templates (JSON-RPC 2.0 `resources/read`)
  * - 18 MCP Prompts / Skills (JSON-RPC 2.0 `prompts/get`)
  *
@@ -269,7 +269,7 @@ export function buildMcpResourceSampleEnvelope(res: McpResourceCatalogItem): Mcp
     resolvedUri === 'fei://registry/manifest'
       ? {
           server: 'fractal-elliott-intelligence',
-          counts: { tools: 72, resources: 18, promptsAndSkills: 18 },
+          counts: { tools: 73, resources: 18, promptsAndSkills: 18 },
           protocolStandard: 'MCP 2025-03-26'
         }
       : {

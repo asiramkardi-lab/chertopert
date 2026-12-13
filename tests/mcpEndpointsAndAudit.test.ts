@@ -33,9 +33,9 @@ const SAMPLE_CANDLES = [
   { timestamp: 1_700_518_400_000, open: 119, high: 128, low: 118, close: 126, volume: 2300 }
 ];
 
-describe('MCP 72/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
-  it('matches catalog counts (72 tools, 18 resources, 18 skills) with zero duplicates', async () => {
-    expect(MCP_TOOLS_CATALOG).toHaveLength(72);
+describe('MCP 73/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
+  it('matches catalog counts (73 tools, 18 resources, 18 skills) with zero duplicates', async () => {
+    expect(MCP_TOOLS_CATALOG).toHaveLength(73);
     expect(MCP_RESOURCES_CATALOG).toHaveLength(18);
     expect(MCP_PROMPTS_SKILLS_CATALOG).toHaveLength(18);
 
@@ -43,7 +43,7 @@ describe('MCP 72/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
     const resourceUris = MCP_RESOURCES_CATALOG.map(r => r.uri);
     const skillNames = MCP_PROMPTS_SKILLS_CATALOG.map(s => s.name);
 
-    expect(new Set(toolNames).size).toBe(72);
+    expect(new Set(toolNames).size).toBe(73);
     expect(new Set(resourceUris).size).toBe(18);
     expect(new Set(skillNames).size).toBe(18);
 
@@ -97,7 +97,7 @@ describe('MCP 72/18/18 Full Registry & OpenAPI 3.1.0 / Swagger Parity', () => {
     expect(paths).toContain('/api/mcp/resources/read');
     expect(paths).toContain('/api/mcp/prompts');
     expect(paths).toContain('/api/openapi.json');
-    expect(spec.tags.some(t => t.name === 'MCP Tools (72)')).toBe(true);
+    expect(spec.tags.some(t => t.name === 'MCP Tools (73)')).toBe(true);
     expect(spec.tags.some(t => t.name === 'MCP Resources (18)')).toBe(true);
     expect(spec.tags.some(t => t.name === 'MCP Skills & Prompts (18)')).toBe(true);
   });

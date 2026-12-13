@@ -24,7 +24,7 @@ import {
   WaveDirection
 } from '../types/elliott';
 import { DEGREE_CONFIGS, FractalEngine, calculateProjection } from '../engine/fractalEngine';
-import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary, inferWaveRole } from '../engine/rulesEngine';
+import { PATTERN_LABELS_FA, RulesEngine, ValidationSummary, inferWaveRole, inspectWave3ShortestRule } from '../engine/rulesEngine';
 import {
   collectDescendantSubwaves,
   getFractionalCandleIndex,
@@ -124,7 +124,9 @@ import {
   ChevronUp,
   ChevronDown,
   ChevronRight,
-  Clock
+  Clock,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 
 export type ChartInteractionMode = 'EDIT' | 'ADD_VERTEX' | 'DRAW_SCRATCH' | 'PICK_BOTTOM';
@@ -406,6 +408,77 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   const chartBodyBoundsRef = useRef<HTMLDivElement | null>(null);
   const [violationToast, setViolationToast] = useState<ActiveViolationToast | null>(null);
   const [revertedToastMsg, setRevertedToastMsg] = useState<string | null>(null);
+  const [wave3EditAlert, setWave3EditAlert] = useState<{
+    messageFa: string;
+    shortfallPct: number;
+    minRequiredLength: number;
+  } | null>(null);
+  const [wave3SoundMuted, setWave3SoundMuted] = useState(false);
+  const lastWave3BeepAtRef = useRef<number>(0);
+
+  const playWave3ViolationTone = useCallback(() => {
+    if (wave3SoundMuted) return;
+    const nowMs = Date.now();
+    if (nowMs - lastWave3BeepAtRef.current < 1400) return;
+    lastWave3BeepAtRef.current = nowMs;
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const t0 = ctx.currentTime;
+      const playNote = (freq: number, start: number, dur: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.09, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + dur + 0.02);
+      };
+      playNote(520, t0, 0.14);
+      playNote(370, t0 + 0.15, 0.19);
+      window.setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 600);
+    } catch {
+      // Gracefully ignore autoplay / AudioContext restrictions
+    }
+  }, [wave3SoundMuted]);
+
+  const evaluateManualWave3Alert = useCallback(
+    (nextVertices: WaveVertex[]) => {
+      const pType = activeScenario.patternType;
+      const isMotiveCycle =
+        pType === 'IDEAL_CYCLE' ||
+        pType === 'TERMINAL' ||
+        pType === 'ANTI_TERMINAL' ||
+        pType.includes('DIAGONAL');
+      if (!isMotiveCycle || nextVertices.length < 6) {
+        setWave3EditAlert(null);
+        return;
+      }
+      const check = inspectWave3ShortestRule({
+        vertices: nextVertices,
+        direction: activeScenario.direction
+      });
+      if (!check.passed && check.status === 'VIOLATION_SHORTEST') {
+        setWave3EditAlert({
+          messageFa: check.summaryFa,
+          shortfallPct: check.shortfallPct,
+          minRequiredLength: check.minRequiredWave3Length
+        });
+        playWave3ViolationTone();
+      } else {
+        setWave3EditAlert(null);
+      }
+    },
+    [activeScenario.patternType, activeScenario.direction, playWave3ViolationTone]
+  );
+
   const validSnapshotByKeyRef = useRef<Record<string, ValidWaveSnapshot>>({});
   const preEditFallbackByKeyRef = useRef<Record<string, ValidWaveSnapshot>>({});
   const prevWaveTrackRef = useRef<{
@@ -1954,6 +2027,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         : v
     );
     onUpdateVertices(updated);
+    evaluateManualWave3Alert(updated);
   };
 
   const handleMouseMove = (e: React.MouseEvent | MouseEvent) => {
@@ -2240,6 +2314,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       }
 
       onUpdateVertices(nextList);
+      evaluateManualWave3Alert(nextList);
 
       if (interactionMode === 'ADD_VERTEX' && insertedIdx >= 0) {
         setSelectedVertexIndex(insertedIdx);
@@ -5197,36 +5272,64 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
                     const tierStyle = (tier: FibonacciExtensionLayer['tier']) => {
                       if (tier === 'PRIMARY') {
-                        return { stroke: chartTheme.analyticalLayers.fibColor, fill: 'url(#fibLayerPrimary)', badgeBg: '#064e3b', badgeText: '#6ee7b7', dash: '8 3' };
+                        return {
+                          stroke: isLightChartBg ? '#059669' : '#34d399',
+                          fill: 'url(#fibLayerPrimary)',
+                          badgeBg: isLightChartBg ? '#ecfdf5' : '#022c22',
+                          badgeText: isLightChartBg ? '#065f46' : '#6ee7b7',
+                          tierFa: 'کلیدی',
+                          dash: '7 3'
+                        };
                       }
                       if (tier === 'TMV') {
-                        return { stroke: chartTheme.analyticalLayers.tmvColor, fill: 'url(#fibLayerTmv)', badgeBg: '#451a03', badgeText: '#fde68a', dash: '6 3' };
+                        return {
+                          stroke: isLightChartBg ? '#d97706' : '#fbbf24',
+                          fill: 'url(#fibLayerTmv)',
+                          badgeBg: isLightChartBg ? '#fffbeb' : '#451a03',
+                          badgeText: isLightChartBg ? '#92400e' : '#fde68a',
+                          tierFa: 'TMV طلایی',
+                          dash: '6 2.5'
+                        };
                       }
                       if (tier === 'EXTREME') {
-                        return { stroke: chartTheme.elliottWaves.xWaveColor, fill: 'url(#fibLayerExtreme)', badgeBg: '#3b0764', badgeText: '#e9d5ff', dash: '3 4' };
+                        return {
+                          stroke: isLightChartBg ? '#7c3aed' : '#c084fc',
+                          fill: 'url(#fibLayerExtreme)',
+                          badgeBg: isLightChartBg ? '#f5f3ff' : '#2e1065',
+                          badgeText: isLightChartBg ? '#5b21b6' : '#e9d5ff',
+                          tierFa: 'اکستنشن',
+                          dash: '2.5 3.5'
+                        };
                       }
-                      return { stroke: chartTheme.analyticalLayers.fibColor, fill: 'url(#fibLayerSecondary)', badgeBg: '#0c4a6e', badgeText: '#bae6fd', dash: '5 4' };
+                      return {
+                        stroke: isLightChartBg ? '#0284c7' : '#38bdf8',
+                        fill: 'url(#fibLayerSecondary)',
+                        badgeBg: isLightChartBg ? '#f0f9ff' : '#082f49',
+                        badgeText: isLightChartBg ? '#075985' : '#bae6fd',
+                        tierFa: 'امتداد',
+                        dash: '4.5 3.5'
+                      };
                     };
 
                     return (
-                      <g>
-                        {visibleLayers.map(layer => {
+                      <g data-testid="chart-fib-extension-layers">
+                        {visibleLayers.map((layer, layerIdx) => {
                           const style = tierStyle(layer.tier);
                           const centerY = getY(layer.price);
                           const rawYTop = getY(layer.bandHigh);
                           const rawYBot = getY(layer.bandLow);
-                          const yTop = Math.max(plotTop, Math.min(rawYTop, centerY - 3.5));
-                          const yBot = Math.min(plotBottom, Math.max(rawYBot, centerY + 3.5));
-                          const bandH = Math.max(7, yBot - yTop);
+                          const yTop = Math.max(plotTop, Math.min(rawYTop, centerY - 3));
+                          const yBot = Math.min(plotBottom, Math.max(rawYBot, centerY + 3));
+                          const bandH = Math.max(6, yBot - yTop);
                           const startX = Math.max(padding.left, Math.min(endX - 110, getX(layer.anchorCandleIndex)));
                           const layerW = Math.max(40, endX - startX);
                           const isHovered = hoveredExtLayerId === layer.id;
 
                           const axisY = isHovered ? centerY : resolveAxisY(centerY, 19);
                           const canShowInlineTag = axisY !== null || isHovered;
-                          const tagW = isHovered ? 148 : 112;
+                          const tagW = isHovered ? 168 : 126;
                           const tagY = canShowInlineTag
-                            ? resolveTagY(centerY - 9, startX + 6, tagW, 17)
+                            ? resolveTagY(centerY - 9, startX + 8, tagW, 18)
                             : centerY - 9;
                           const signedPct = layer.distancePct > 0 ? `+${layer.distancePct}%` : `${layer.distancePct}%`;
 
@@ -5235,9 +5338,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               key={layer.id}
                               onMouseEnter={() => setHoveredExtLayerId(layer.id)}
                               onMouseLeave={() => setHoveredExtLayerId(null)}
-                              className="cursor-pointer"
-                              opacity={hoveredExtLayerId && !isHovered ? 0.36 : 1}
-                              style={{ transition: 'opacity 140ms ease', pointerEvents: 'auto' }}
+                              className="cursor-pointer fei-fib-layer-enter"
+                              opacity={hoveredExtLayerId && !isHovered ? 0.28 : 1}
+                              style={{ animationDelay: `${Math.min(layerIdx * 45, 270)}ms`, pointerEvents: 'auto' }}
                             >
                               <rect
                                 x={startX}
@@ -5252,10 +5355,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                 width={layerW}
                                 height={bandH}
                                 fill={style.fill}
-                                fillOpacity={isHovered ? 0.9 : layer.tier === 'PRIMARY' || layer.tier === 'TMV' ? 0.65 : 0.45}
+                                fillOpacity={isHovered ? 0.88 : layer.tier === 'PRIMARY' || layer.tier === 'TMV' ? 0.56 : 0.36}
                                 stroke={isHovered ? style.stroke : 'none'}
                                 strokeWidth={isHovered ? 0.9 : 0}
-                                strokeOpacity={0.65}
+                                strokeOpacity={0.6}
                               />
                               <line
                                 x1={startX}
@@ -5263,31 +5366,41 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                 x2={endX}
                                 y2={centerY}
                                 stroke={style.stroke}
-                                strokeWidth={isHovered ? 2 : layer.tier === 'PRIMARY' || layer.tier === 'TMV' ? 1.3 : 0.95}
+                                strokeWidth={isHovered ? 2.1 : layer.tier === 'PRIMARY' || layer.tier === 'TMV' ? 1.45 : 1}
                                 strokeDasharray={isHovered ? undefined : style.dash}
-                                strokeOpacity={isHovered ? 1 : layer.tier === 'EXTREME' ? 0.6 : 0.8}
+                                strokeOpacity={isHovered ? 1 : layer.tier === 'EXTREME' ? 0.62 : 0.86}
+                                className={layer.tier === 'PRIMARY' || layer.tier === 'TMV' ? (isHovered ? '' : 'fei-fib-line-flow') : ''}
                               />
-                              <circle
-                                cx={startX}
-                                cy={centerY}
-                                r={isHovered ? 4 : 2.6}
+                              {/* Right-edge anchor tick for crisp price-axis alignment */}
+                              <line
+                                x1={Math.max(startX, endX - 6)}
+                                y1={centerY}
+                                x2={endX}
+                                y2={centerY}
+                                stroke={style.stroke}
+                                strokeWidth={layer.tier === 'PRIMARY' || layer.tier === 'TMV' ? 2.4 : 1.6}
+                                strokeOpacity={0.95}
+                              />
+                              {/* Start pivot anchor diamond */}
+                              <polygon
+                                points={`${startX},${centerY - 3.6} ${startX + 3.6},${centerY} ${startX},${centerY + 3.6} ${startX - 3.6},${centerY}`}
                                 fill={style.stroke}
-                                stroke="#080d1a"
+                                stroke={isLightChartBg ? '#ffffff' : '#080d1a'}
                                 strokeWidth="1"
                               />
 
                               {canShowInlineTag && (!isCompactChart || isHovered) && (
                                 <g pointerEvents="none">
                                   <rect
-                                    x={startX + 6}
+                                    x={startX + 8}
                                     y={tagY}
                                     width={tagW}
-                                    height={17}
-                                    rx="4"
-                                    fill="#020617"
-                                    fillOpacity={isHovered ? 0.94 : 0.8}
+                                    height={18}
+                                    rx="5"
+                                    fill={style.badgeBg}
+                                    fillOpacity={isHovered ? 0.98 : 0.92}
                                     stroke={style.stroke}
-                                    strokeOpacity={isHovered ? 0.9 : 0.45}
+                                    strokeOpacity={isHovered ? 0.95 : 0.58}
                                     strokeWidth="0.8"
                                   />
                                   <text
@@ -6105,9 +6218,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       key={zone.id}
                       onMouseEnter={() => setHoveredFibTzId(zone.id)}
                       onMouseLeave={() => setHoveredFibTzId(prev => (prev === zone.id ? null : prev))}
-                      style={{ pointerEvents: 'auto' }}
-                      className="cursor-pointer"
-                      opacity={hoveredFibTzId && !isHovered ? 0.45 : 1}
+                      style={{ pointerEvents: 'auto', animationDelay: `${Math.min(zIdx * 55, 330)}ms` }}
+                      className="cursor-pointer fei-tz-corridor-enter"
+                      opacity={hoveredFibTzId && !isHovered ? 0.35 : 1}
                     >
                       {/* Vertical Harmonic Turning Corridor */}
                       <rect
@@ -6117,33 +6230,45 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         height={plotH}
                         fill={gradFill}
                         opacity={isHovered ? 1 : 0.72}
+                        style={{ transition: 'opacity 200ms cubic-bezier(0.22, 1, 0.36, 1)' }}
                       />
                       <line
                         x1={zx}
-                        y1={tierY + 14}
+                        y1={tierY + 15}
                         x2={zx}
                         y2={legBadgeY}
                         stroke={accent}
-                        strokeWidth={isHovered ? '1.9' : zone.isGoldenConfluence ? '1.45' : '1.05'}
-                        strokeDasharray={zone.isGoldenConfluence ? '6 3' : '3 4'}
+                        strokeWidth={isHovered ? '2' : zone.isGoldenConfluence ? '1.5' : '1.05'}
+                        strokeDasharray={zone.isGoldenConfluence ? '6 2.5' : '3 4'}
                         strokeOpacity={isHovered ? 0.98 : 0.78}
+                        className={zone.isGoldenConfluence && !isHovered ? 'fei-fib-line-flow' : ''}
                       />
+                      {/* Bahari Golden-Time Confluence Diamond Marker */}
+                      {zone.isGoldenConfluence && (
+                        <polygon
+                          points={`${zx},${tierY + 22} ${zx + 4.5},${tierY + 26.5} ${zx},${tierY + 31} ${zx - 4.5},${tierY + 26.5}`}
+                          fill={accent}
+                          stroke={isLightChartBg ? '#ffffff' : '#091020'}
+                          strokeWidth="1"
+                          className="fei-tz-golden-pulse"
+                        />
+                      )}
 
                       {/* Ratio Pill at Top */}
                       <rect
                         x={badgeX}
                         y={tierY}
                         width={badgeW}
-                        height="16"
-                        rx="4"
-                        fill={isLightChartBg ? (isGolden ? '#fef3c7' : '#e0f2fe') : (isGolden ? '#451a03' : '#082f49')}
+                        height="17"
+                        rx="5"
+                        fill={isLightChartBg ? (isGolden ? '#fffbeb' : '#f0f9ff') : (isGolden ? '#451a03' : '#082f49')}
                         fillOpacity="0.96"
                         stroke={accent}
-                        strokeWidth={isHovered ? '1.3' : '0.9'}
+                        strokeWidth={isHovered ? '1.4' : zone.isGoldenConfluence ? '1.15' : '0.9'}
                       />
                       <text
                         x={badgeX + badgeW / 2}
-                        y={tierY + 11}
+                        y={tierY + 11.5}
                         textAnchor="middle"
                         fill={isLightChartBg ? (isGolden ? '#92400e' : '#0369a1') : (isGolden ? '#fde68a' : '#a5f3fc')}
                         fontSize={isCompactChart ? '8' : '9'}
@@ -8696,6 +8821,50 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <span className="font-mono tabular-nums text-cyan-700 dark:text-cyan-300">
                 {projectionReport.extensionLayers?.length || 0} لایه
               </span>
+            </div>
+          </div>
+        )}
+
+        {/* Real-Time Audio + Visual Alert Banner for Bahari Cardinal Rule 2 (Wave 3 Shortest) */}
+        {wave3EditAlert && !hideZoneControls && (
+          <div
+            data-testid="wave3-violation-alert-banner"
+            role="alert"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-50 w-[min(480px,calc(100%-1.5rem))] fei-wave3-violation-banner rounded-xl border border-rose-500/70 bg-rose-50/95 dark:bg-rose-950/90 backdrop-blur-md shadow-lg shadow-rose-500/20 px-3 py-2 flex items-start gap-2.5 pointer-events-auto"
+          >
+            <div className="mt-0.5 p-1.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300 shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
+                  هشدار قانون دوم الیوت بهاری — موج ۳ کوتاه‌ترین موج
+                </span>
+                <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-800 dark:text-rose-200 font-semibold">
+                  -{wave3EditAlert.shortfallPct.toFixed(1)}%
+                </span>
+              </div>
+              <p className="text-[10.5px] text-rose-700 dark:text-rose-300/95 mt-0.5 leading-relaxed">
+                {wave3EditAlert.messageFa}
+              </p>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setWave3SoundMuted(prev => !prev)}
+                title={wave3SoundMuted ? 'فعال‌سازی صدای هشدار' : 'قطع صدای هشدار'}
+                className="p-1.5 rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 transition-colors"
+              >
+                {wave3SoundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setWave3EditAlert(null)}
+                title="بستن هشدار"
+                className="p-1.5 rounded-lg text-rose-700 dark:text-rose-300 hover:bg-rose-500/15 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         )}

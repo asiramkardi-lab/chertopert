@@ -1013,6 +1013,15 @@ export const MCP_TOOLS_CATALOG: readonly McpToolCatalogItem[] = [
     description: 'Checks Bahari Session 16 market-end restriction rules for complex corrective patterns.',
     engineSource: 'src/engine/patternEngines.ts',
     sampleInput: { isMarketEnd: true, simplePatternPossible: false, hasStrongConfirmation: false }
+  },
+  {
+    name: 'rules_inspect_wave3_shortest',
+    title: 'Smart Wave 3 Not-Shortest Rule Inspector',
+    domain: 'RULES_TOLERANCE',
+    granularity: 'GRANULAR',
+    description: 'Inspects Bahari Cardinal Rule 2 (Wave 3 not shortest) with 0.1% tolerance, exact ratios, minimum required W3 target, shortfall %, and Persian remediations.',
+    engineSource: 'src/engine/rulesEngine.ts',
+    sampleInput: { len1: 120, len3: 210, len5: 135, direction: 'BULLISH' }
   }
 ];
 
@@ -1023,7 +1032,7 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     isTemplate: false,
     mimeType: 'application/json',
     title: 'FEI MCP Full Registry Manifest',
-    description: 'Complete structured JSON manifest of all 72 Tools, 18 Resources, 18 Skills/Prompts & Step Invariants.'
+    description: 'Complete structured JSON manifest of all 73 Tools, 18 Resources, 18 Skills/Prompts & Step Invariants.'
   },
   {
     name: 'sdd-concepts',

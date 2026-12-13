@@ -18,7 +18,8 @@ import {
   classifyAntiCyclePlacement,
   generateWaveConfirmationReport,
   getScenarioCategory,
-  inferWaveRole
+  inferWaveRole,
+  inspectWave3ShortestRule
 } from '../../../engine/rulesEngine.ts';
 import {
   auditScenariosForInvalidity,
@@ -625,6 +626,38 @@ export function registerRulesAndAuditTools(server: McpServer): void {
           );
         }
       }
+    }
+  );
+
+  server.registerTool(
+    'rules_inspect_wave3_shortest',
+    {
+      title: 'Smart Wave 3 Not-Shortest Rule Inspector (Bahari Cardinal Rule 2)',
+      description:
+        'Evaluates Wave 3 shortest-wave rule with 0.1% float-safe tolerance, exact W3/W1 & W3/W5 ratios, longest/middle/equal-boundary/violation status, minimum required W3 length/price target, shortfall %, and Persian remediation steps.',
+      inputSchema: {
+        len1: z.number().nonnegative().optional(),
+        len3: z.number().nonnegative().optional(),
+        len5: z.number().nonnegative().optional(),
+        vertices: VerticesArraySchema.optional(),
+        direction: WaveDirectionSchema.optional()
+      },
+      annotations: {
+        title: 'Wave 3 Shortest-Wave Inspector',
+        readOnlyHint: true,
+        idempotentHint: true,
+        openWorldHint: false
+      }
+    },
+    async params => {
+      const result = inspectWave3ShortestRule({
+        len1: params.len1,
+        len3: params.len3,
+        len5: params.len5,
+        vertices: params.vertices,
+        direction: params.direction
+      });
+      return okToolResult(result.summaryFa, result);
     }
   );
 }
