@@ -115,10 +115,13 @@ import {
   BookOpen,
   Search,
   Calculator,
-  AlertTriangle
+  AlertTriangle,
+  Minimize2,
+  Maximize2
 } from 'lucide-react';
 
-type AppMode = 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API' | 'DOCS';
+type AppMode = 'WIZARD' | 'STUDIO' | 'MCP_API' | 'DOCS';
+type DocsSubSection = 'GUIDE' | 'EDUCATION_SDD';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
 
@@ -156,6 +159,26 @@ function AppWorkspaceShell() {
   const validInitialTF = initialSavedDraft?.selectedTimeframe || '1D';
 
   const [appMode, setAppMode] = useState<AppMode>(() => initialSavedDraft?.appMode || 'WIZARD');
+  const [docsSection, setDocsSection] = useState<DocsSubSection>('GUIDE');
+  const [isNavCompact, setIsNavCompact] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('fei_header_nav_compact_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleNavCompact = useCallback(() => {
+    setIsNavCompact(prev => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('fei_header_nav_compact_v1', next ? '1' : '0');
+      } catch {
+        // Ignore storage write errors in restricted contexts
+      }
+      return next;
+    });
+  }, []);
   const [selectedAssetId, setSelectedAssetId] = useState<string>(() => validInitialAsset);
   const [selectedTimeframe, setSelectedTimeframe] = useState<string>(() => validInitialTF);
   const [wizardResetCounter, setWizardResetCounter] = useState<number>(0);
@@ -1961,11 +1984,8 @@ function AppWorkspaceShell() {
           setAppMode('STUDIO');
         } else if (k === '3') {
           e.preventDefault();
-          setAppMode('SDD');
-        } else if (k === '4') {
-          e.preventDefault();
           setAppMode('MCP_API');
-        } else if (k === '5') {
+        } else if (k === '4') {
           e.preventDefault();
           setAppMode('DOCS');
         } else if (k === 'a') {
@@ -2000,92 +2020,203 @@ function AppWorkspaceShell() {
       className="min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200"
       dir="rtl"
     >
-      {/* Top 3-Zone Header Bar (Strict single-row across mobile, tablet, desktop) */}
-      <header className="h-11 sm:h-12 bg-white/95 dark:bg-[#0a101f] border-b border-slate-200 dark:border-slate-800 px-2 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-3 shrink-0 transition-colors duration-200">
+      {/* Top 3-Zone Header Bar (Two-row full-grid nav on small mobile <640px; sleek single-row on mobile/tablet landscape & desktop) */}
+      <header
+        data-testid="app-header"
+        className="fei-app-header fei-header-safe pb-1.5 sm:pb-0 sm:h-12 bg-white/95 dark:bg-[#0a101f]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5 sm:gap-2 md:gap-3 shrink-0 transition-colors duration-200"
+      >
         {/* Zone 1: Brand Wordmark */}
         <div className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0">
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
             <BrainCircuit className="w-4 h-4 text-white" />
           </div>
-          <span className="hidden min-[400px]:inline text-xs sm:text-sm font-black text-slate-900 dark:text-white tracking-wide">
-            FEI Studio
+          <span className="text-xs sm:text-[13px] md:text-sm font-black text-slate-900 dark:text-white tracking-wide">
+            <span className="hidden min-[340px]:inline">FEI Studio</span>
+            <span className="min-[340px]:hidden">FEI</span>
           </span>
         </div>
 
-        {/* Zone 2: Primary Mode Navigation */}
-        <nav className="flex items-center gap-0.5 sm:gap-1 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl p-0.5 sm:p-1 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0">
+        {/* Zone 2: Primary Mode Navigation (smooth hover animations + optional Compact Mode) */}
+        <nav
+          aria-label="ناوبری اصلی"
+          data-testid="primary-nav"
+          data-compact={isNavCompact ? 'true' : 'false'}
+          className={`fei-app-nav order-3 sm:order-none w-full sm:w-auto sm:flex-initial bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0 transition-all duration-200 ${
+            isNavCompact
+              ? 'flex items-center justify-between sm:justify-start gap-0.5 rounded-lg p-0.5'
+              : 'grid grid-cols-[1fr_1fr_1fr_1fr_auto] sm:flex sm:items-center gap-0.5 md:gap-1 rounded-xl p-0.5 sm:p-1'
+          }`}
+        >
           <button
             type="button"
+            data-testid="nav-tab-wizard"
+            aria-label="ویزارد گام‌به‌گام"
+            aria-current={appMode === 'WIZARD' ? 'page' : undefined}
+            title="ویزارد گام‌به‌گام (Alt+1)"
             onClick={() => setAppMode('WIZARD')}
-            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'WIZARD' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              isNavCompact
+                ? appMode === 'WIZARD'
+                  ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                : appMode === 'WIZARD'
+                ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
             }`}
           >
-            <Compass className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">ویزارد گام‌به‌گام</span>
-            <span className="sm:hidden">ویزارد</span>
+            <Compass
+              className={`fei-nav-btn-icon w-3.5 h-3.5 shrink-0 ${
+                appMode === 'WIZARD' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            {(!isNavCompact || appMode === 'WIZARD') && <span className="truncate">ویزارد</span>}
+            {appMode === 'WIZARD' && (
+              <span aria-hidden="true" className="fei-nav-active-bar bg-indigo-500 dark:bg-indigo-400" />
+            )}
           </button>
 
           <button
             type="button"
+            data-testid="nav-tab-studio"
+            aria-label="میزکار آزاد و چارت استودیو"
+            aria-current={appMode === 'STUDIO' ? 'page' : undefined}
+            title="میزکار آزاد و چارت استودیو (Alt+2)"
             onClick={() => setAppMode('STUDIO')}
-            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'STUDIO' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              isNavCompact
+                ? appMode === 'STUDIO'
+                  ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                : appMode === 'STUDIO'
+                ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
             }`}
           >
-            <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">میزکار آزاد</span>
-            <span className="sm:hidden">میزکار</span>
+            <LayoutGrid
+              className={`fei-nav-btn-icon w-3.5 h-3.5 shrink-0 ${
+                appMode === 'STUDIO' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            {(!isNavCompact || appMode === 'STUDIO') && (
+              <>
+                <span className={isNavCompact ? 'truncate' : 'hidden md:inline'}>
+                  {isNavCompact ? 'میزکار' : 'میزکار آزاد'}
+                </span>
+                {!isNavCompact && <span className="md:hidden truncate">میزکار</span>}
+              </>
+            )}
+            {appMode === 'STUDIO' && (
+              <span aria-hidden="true" className="fei-nav-active-bar bg-indigo-500 dark:bg-indigo-400" />
+            )}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setAppMode('SDD')}
-            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'SDD' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-            }`}
-          >
-            <FileCode2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">مستندات SDD</span>
-            <span className="sm:hidden">SDD</span>
-          </button>
+          <span
+            aria-hidden="true"
+            className={`${
+              isNavCompact ? 'block mx-0.5 h-3.5' : 'hidden sm:block mx-0.5 md:mx-1 h-4'
+            } w-px bg-slate-200 dark:bg-slate-700/80 shrink-0`}
+          />
 
           <button
             type="button"
             data-testid="nav-tab-mcp-api"
+            aria-label="کاوشگر MCP و Swagger API"
+            aria-current={appMode === 'MCP_API' ? 'page' : undefined}
+            title="کاوشگر MCP و Swagger API (Alt+3)"
             onClick={() => setAppMode('MCP_API')}
-            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'MCP_API' ? 'bg-cyan-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              isNavCompact
+                ? appMode === 'MCP_API'
+                  ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                : appMode === 'MCP_API'
+                ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
             }`}
           >
-            <PlugZap className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">MCP و API / Swagger</span>
-            <span className="sm:hidden">MCP/API</span>
+            <PlugZap
+              className={`fei-nav-btn-icon w-3.5 h-3.5 shrink-0 ${
+                appMode === 'MCP_API' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            {(!isNavCompact || appMode === 'MCP_API') &&
+              (isNavCompact ? (
+                <span className="truncate">MCP/API</span>
+              ) : (
+                <>
+                  <span className="hidden md:inline">MCP و API</span>
+                  <span className="hidden min-[380px]:inline md:hidden truncate">MCP/API</span>
+                  <span className="min-[380px]:hidden">API</span>
+                </>
+              ))}
+            {appMode === 'MCP_API' && (
+              <span aria-hidden="true" className="fei-nav-active-bar bg-cyan-500 dark:bg-cyan-400" />
+            )}
           </button>
 
           <button
             type="button"
             data-testid="nav-tab-docs"
+            aria-label="مستندات، راهنما و مراجع آموزشی SDD"
+            aria-current={appMode === 'DOCS' ? 'page' : undefined}
+            title="مستندات، راهنما و مراجع آموزشی SDD (Alt+4)"
             onClick={() => setAppMode('DOCS')}
-            className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-              appMode === 'DOCS' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+            className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              isNavCompact
+                ? appMode === 'DOCS'
+                  ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                : appMode === 'DOCS'
+                ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
             }`}
           >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">مستندات و راهنما</span>
-            <span className="sm:hidden">راهنما</span>
+            <BookOpen
+              className={`fei-nav-btn-icon w-3.5 h-3.5 shrink-0 ${
+                appMode === 'DOCS' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            {(!isNavCompact || appMode === 'DOCS') && <span className="truncate">مستندات</span>}
+            {appMode === 'DOCS' && (
+              <span aria-hidden="true" className="fei-nav-active-bar bg-emerald-500 dark:bg-emerald-400" />
+            )}
+          </button>
+
+          <span
+            aria-hidden="true"
+            className="hidden sm:block mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700/80 shrink-0"
+          />
+
+          <button
+            type="button"
+            data-testid="nav-compact-toggle"
+            aria-pressed={isNavCompact}
+            aria-label={isNavCompact ? 'بازگشت به نمای استاندارد نوار ناوبری' : 'فعال‌سازی حالت فشرده نوار ناوبری'}
+            title={isNavCompact ? 'نمای استاندارد نوار ناوبری' : 'حالت فشرده نوار ناوبری (Compact)'}
+            onClick={toggleNavCompact}
+            className={`fei-nav-btn flex items-center justify-center rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              isNavCompact
+                ? 'min-h-[30px] min-w-[30px] sm:min-h-[26px] sm:min-w-[26px] p-1 bg-indigo-50/90 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-200/80 dark:ring-indigo-800/70'
+                : 'min-h-[36px] min-w-[30px] sm:min-h-[30px] sm:min-w-[28px] p-1 text-slate-400 hover:text-slate-700 hover:bg-white/75 dark:text-slate-500 dark:hover:text-slate-200 dark:hover:bg-slate-800/60'
+            }`}
+          >
+            {isNavCompact ? (
+              <Maximize2 className="fei-nav-btn-icon w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Minimize2 className="fei-nav-btn-icon w-3.5 h-3.5 shrink-0" />
+            )}
           </button>
         </nav>
 
         {/* Zone 3: Quick Command Palette + R:R Calc + Global Theme + Safe Reset */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="command-palette-trigger"
             onClick={() => setIsCommandPaletteOpen(true)}
             aria-label="جستجو و فرمان سریع (Ctrl+K)"
             title="فرمان سریع تریدر (Ctrl+K)"
-            className="hidden sm:flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 transition-colors"
+            className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <Search className="w-3.5 h-3.5 shrink-0" />
             <kbd dir="ltr" className="hidden lg:inline font-mono text-[10px] opacity-80">Ctrl+K</kbd>
@@ -2096,7 +2227,7 @@ function AppWorkspaceShell() {
             onClick={() => setIsPositionCalcOpen(true)}
             aria-label="ماشین‌حساب مدیریت سرمایه و R:R"
             title="ماشین‌حساب مدیریت سرمایه و R:R (Alt+R)"
-            className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 transition-colors"
+            className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <Calculator className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden xl:inline">R:R</span>
@@ -2107,24 +2238,25 @@ function AppWorkspaceShell() {
             onClick={toggleColorMode}
             aria-label={isDark ? 'تغییر به تم روشن' : 'تغییر به تم تیره'}
             title={isDark ? 'تغییر تم برنامه به روشن (Light) — Alt+T' : 'تغییر تم برنامه به تیره (Dark) — Alt+T'}
-            className="flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
+            className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center gap-1.5 px-2 lg:px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-700 text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             {isDark ? (
               <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             ) : (
               <Moon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
             )}
-            <span className="hidden md:inline">{isDark ? 'تم روشن' : 'تم تیره'}</span>
+            <span className="hidden lg:inline">{isDark ? 'تم روشن' : 'تم تیره'}</span>
           </button>
           <button
             type="button"
             onClick={() => setIsResetConfirmOpen(true)}
             aria-label="شروع مجدد تحلیل"
             title="شروع مجدد تحلیل نماد جاری"
-            className="flex items-center justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 dark:bg-slate-900 dark:hover:bg-rose-950/50 border border-slate-300 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-500/40 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-200 whitespace-nowrap shrink-0 transition-colors"
+            className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center gap-1.5 px-2 lg:px-2.5 xl:px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 dark:bg-slate-900 dark:hover:bg-rose-950/50 border border-slate-200/90 dark:border-slate-700 hover:border-rose-300 dark:hover:border-rose-500/40 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-rose-700 dark:hover:text-rose-200 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">شروع مجدد تحلیل</span>
+            <span className="hidden xl:inline">شروع مجدد تحلیل</span>
+            <span className="hidden lg:inline xl:hidden">شروع مجدد</span>
           </button>
         </div>
       </header>
@@ -2177,8 +2309,8 @@ function AppWorkspaceShell() {
         />
       )}
 
-      {/* Restored Local Draft Recovery Notice (shown only when resuming saved work on reload) */}
-      {restoredDraftNotice && appMode !== 'SDD' && (
+      {/* Restored Local Draft Recovery Notice (shown only in analysis workspaces) */}
+      {restoredDraftNotice && (appMode === 'WIZARD' || appMode === 'STUDIO') && (
         <div className="bg-cyan-50 dark:bg-cyan-950/35 border-b border-cyan-300 dark:border-cyan-500/30 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
           <div className="flex items-center gap-2 text-cyan-900 dark:text-cyan-100">
             <ArchiveRestore className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
@@ -2314,8 +2446,8 @@ function AppWorkspaceShell() {
                 studioMobileView === 'PANEL'
                   ? 'hidden md:flex md:h-full'
                   : studioMobileView === 'CHART'
-                  ? 'flex h-[calc(100dvh-10.25rem)] min-h-[360px] md:h-full'
-                  : 'flex h-[48dvh] min-h-[300px] sm:h-[52dvh] sm:min-h-[350px] md:h-full'
+                  ? 'flex h-[calc(100dvh-10.5rem)] min-h-[560px] sm:min-h-[600px] md:h-full md:min-h-0'
+                  : 'flex h-[58dvh] min-h-[440px] sm:h-[60dvh] sm:min-h-[480px] md:h-full md:min-h-0'
               }`}
             >
               {scenarioCreationError && (
@@ -2597,14 +2729,6 @@ function AppWorkspaceShell() {
         );
       })()}
 
-      {appMode === 'SDD' && (
-        <main className="flex-1 overflow-y-auto p-2.5 sm:p-4">
-          <div className="max-w-6xl mx-auto">
-            <SddAndCodeViewer />
-          </div>
-        </main>
-      )}
-
       {appMode === 'MCP_API' && (
         <main className="flex-1 overflow-y-auto p-2.5 sm:p-4">
           <div className="max-w-7xl mx-auto bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl">
@@ -2616,30 +2740,71 @@ function AppWorkspaceShell() {
       {appMode === 'DOCS' && (
         <main className="flex-1 overflow-y-auto p-2.5 sm:p-4" data-testid="standalone-docs-view">
           <div className="max-w-7xl mx-auto bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
                   <BookOpen className="w-5 h-5" />
                 </div>
                 <div>
                   <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                    مستندات فنی و راهنمای کاربری
+                    مستندات، راهنمای کاربری و مراجع آموزشی
                   </h2>
                   <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                    راهنمای جامع کار با ویزارد، باکس مستقل ممیزی، معماری سامانه و مرجع کامل ابزارها، منابع و اسکیل‌ها
+                    تمامی راهنماها، مرجع ابزارهای MCP، جلسات آموزشی بهاری و مشخصات فنی SDD در یک بخش یکپارچه
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setAppMode('MCP_API')}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
-              >
-                <PlugZap className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>رفتن به ارتباطات MCP و Swagger</span>
-              </button>
+
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label="بخش‌های مستندات"
+                  className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="docs-subtab-guide"
+                    aria-selected={docsSection === 'GUIDE'}
+                    onClick={() => setDocsSection('GUIDE')}
+                    className={`min-h-[36px] sm:min-h-0 flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap min-w-0 ${
+                      docsSection === 'GUIDE'
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/80 dark:ring-slate-700'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="truncate">راهنما و مرجع MCP</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="docs-subtab-sdd"
+                    aria-selected={docsSection === 'EDUCATION_SDD'}
+                    onClick={() => setDocsSection('EDUCATION_SDD')}
+                    className={`min-h-[36px] sm:min-h-0 flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap min-w-0 ${
+                      docsSection === 'EDUCATION_SDD'
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/80 dark:ring-slate-700'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <FileCode2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span className="truncate">آموزش بهاری و SDD</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setAppMode('MCP_API')}
+                  className="min-h-[36px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap"
+                >
+                  <PlugZap className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                  <span>کاوشگر زنده MCP و API</span>
+                </button>
+              </div>
             </div>
-            <McpDocsReference />
+
+            {docsSection === 'GUIDE' ? <McpDocsReference /> : <SddAndCodeViewer embedded />}
           </div>
         </main>
       )}

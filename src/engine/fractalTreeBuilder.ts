@@ -669,6 +669,7 @@ export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottF
       candlesByTf
     );
 
+    const scenarioNodeId = drillKey ? `tree_${drillKey}__${scenario.id}` : `tree_root__${scenario.id}`;
     const legs: ElliottTreeLegBranch[] = [];
     let descendantsCount = 0;
     let drilledBranchesHere = 0;
@@ -853,7 +854,7 @@ export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottF
         );
 
       legs.push({
-        id: `${scenario.id}__d${depth}__leg${legIdx}`,
+        id: `${scenarioNodeId}__leg${legIdx}`,
         legIndex: legIdx,
         legLabel,
         shortLabel,
@@ -903,7 +904,7 @@ export function buildCompleteElliottTree(input: BuildElliottTreeInput): ElliottF
         : getPatternSubdivisionSignature(scenario.patternType);
 
     return {
-      id: drillKey ? `tree_${drillKey}__${scenario.id}` : `tree_root__${scenario.id}`,
+      id: scenarioNodeId,
       scenarioId: scenario.id,
       scenario,
       depth,
@@ -1316,11 +1317,51 @@ export function matchTreeHighlightToSubwave(
   }
 
   if (hl.kind === 'BLUEPRINT') {
+    // Blueprint leaf inside a parent leg that owns THIS subwave (e.g. hovering blueprint "(1)" of Wave 3)
+    if (
+      hl.scenarioId === target.parentScenarioId &&
+      typeof hl.legIndex === 'number' &&
+      hl.legIndex === target.parentLegIndex
+    ) {
+      return {
+        isSubMatched: true,
+        matchedSubLegIndex: typeof hl.subWaveIndex === 'number' ? hl.subWaveIndex : null
+      };
+    }
+    // Blueprint leaf directly inside a leg of THIS sub-scenario
     if (hl.scenarioId === target.id && typeof hl.legIndex === 'number') {
-      return { isSubMatched: true, matchedSubLegIndex: hl.legIndex };
+      return {
+        isSubMatched: true,
+        matchedSubLegIndex: hl.legIndex
+      };
     }
     return { isSubMatched: false, matchedSubLegIndex: null };
   }
 
   return { isSubMatched: false, matchedSubLegIndex: null };
+}
+
+/**
+ * Resolves whether the active scenario's leg index should be highlighted on the primary chart.
+ * Strictly blocks subwave/blueprint/foreign-scenario hovers from ever highlighting an unrelated
+ * root wave (e.g. hovering subwave 1 of Wave 3 must never highlight root Wave 1).
+ */
+export function resolveChartHighlightedLegIndex(
+  highlightedLegIndex: number | null | undefined,
+  treeHighlight: TreeHoverHighlight | null | undefined,
+  activeScenarioId: string
+): number | null {
+  if (treeHighlight) {
+    if (
+      treeHighlight.kind === 'LEG' &&
+      treeHighlight.scenarioId === activeScenarioId &&
+      typeof treeHighlight.legIndex === 'number'
+    ) {
+      return treeHighlight.legIndex;
+    }
+    // Active tree highlight is a BLUEPRINT, SCENARIO, or a sub-scenario LEG (different scenarioId):
+    // never allow a stale or colliding legIndex to illuminate a root wave on the chart.
+    return null;
+  }
+  return typeof highlightedLegIndex === 'number' ? highlightedLegIndex : null;
 }

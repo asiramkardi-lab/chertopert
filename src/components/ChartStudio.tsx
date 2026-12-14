@@ -29,7 +29,8 @@ import {
   collectDescendantSubwaves,
   getFractionalCandleIndex,
   matchTreeHighlightToSubwave,
-  resolveCandlesForTimestampSpan
+  resolveCandlesForTimestampSpan,
+  resolveChartHighlightedLegIndex
 } from '../engine/fractalTreeBuilder';
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine';
 import { TrendStrengthIndicator, TrendSignalLevel } from '../engine/trendStrengthIndicator';
@@ -1460,6 +1461,15 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
   }, [activeScenario, subScenariosByKey, fractalTreeNodes]);
 
   const effectiveTreeHighlight = hoveredTreeHighlight || selectedTreeHighlight || null;
+  const effectiveHighlightedLegIndex = useMemo(
+    () =>
+      resolveChartHighlightedLegIndex(
+        highlightedLegIndex,
+        effectiveTreeHighlight,
+        activeScenario.id
+      ),
+    [highlightedLegIndex, effectiveTreeHighlight, activeScenario.id]
+  );
   const isTreeHighlightSelectionActive = Boolean(
     selectedTreeHighlight &&
       (!hoveredTreeHighlight || hoveredTreeHighlight.nodeId === selectedTreeHighlight.nodeId)
@@ -2758,7 +2768,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     }
     const targetLegIdx =
       hoveredLeg ??
-      highlightedLegIndex ??
+      effectiveHighlightedLegIndex ??
       validatorHighlightLeg ??
       Math.max(0, activeScenario.vertices.length - 2);
 
@@ -2827,7 +2837,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
     return {
       ...legZones,
-      isExplicitLegFocus: hoveredLeg !== null || highlightedLegIndex !== null || validatorHighlightLeg !== null,
+      isExplicitLegFocus: hoveredLeg !== null || effectiveHighlightedLegIndex !== null || validatorHighlightLeg !== null,
       tmv100Price: tmv100,
       tmv1618Price: tmv1618,
       przLow,
@@ -2846,7 +2856,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     activeScenario.patternType,
     candles.length,
     hoveredLeg,
-    highlightedLegIndex,
+    effectiveHighlightedLegIndex,
     validatorHighlightLeg,
     projectionReport
   ]);
@@ -3338,8 +3348,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
         setMousePos(null);
       }}
     >
-      {/* Collapsible Top Pro Chart Toolbar (Row 1 + Row 2 collapse completely for maximum chart focus) */}
-      {isTopChromeCollapsed ? (
+      {/* Collapsible Top Pro Chart Toolbar (hidden in TradingView Live mode so live chart gets 100% vertical space) */}
+      {chartEngineMode === 'TRADINGVIEW_LIVE' ? null : isTopChromeCollapsed ? (
         <div
           data-testid="chart-top-chrome-collapsed"
           className="px-2.5 py-1 bg-slate-50 dark:bg-[#0a1122] border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between gap-2 shrink-0"
@@ -3435,11 +3445,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setChartEngineMode('LIGHTWEIGHT_PRO')}
-                className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 ${
-                  chartEngineMode === 'LIGHTWEIGHT_PRO'
-                    ? 'bg-cyan-600 text-white font-bold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
+                className="flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 bg-cyan-600 text-white font-bold"
               >
                 <CandlestickChart className="w-3 h-3 shrink-0" />
                 <span className="hidden sm:inline">بوم تحلیلی</span>
@@ -3448,11 +3454,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setChartEngineMode('TRADINGVIEW_LIVE')}
-                className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 ${
-                  chartEngineMode === 'TRADINGVIEW_LIVE'
-                    ? 'bg-indigo-600 text-white font-bold'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
+                className="flex items-center gap-1 px-1.5 sm:px-2 py-1 text-[10px] sm:text-[10.5px] rounded-md transition-colors whitespace-nowrap min-h-[28px] sm:min-h-0 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
               >
                 <Globe className="w-3 h-3 shrink-0" />
                 <span className="hidden sm:inline">چارت زنده</span>
@@ -3875,7 +3877,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
       {/* Main Chart Body: TradingView Live Widget OR Interactive TradingView Canvas + 15-Tool Dock */}
       {chartEngineMode === 'TRADINGVIEW_LIVE' ? (
-        <div className="flex-1 flex min-h-0 relative overflow-hidden">
+        <div className="flex-1 flex flex-col min-h-[540px] sm:min-h-[580px] md:min-h-0 relative overflow-hidden">
           <TradingViewAdvancedWidget
             assetSymbol={assetSymbol}
             timeframe={timeframe}
@@ -4019,7 +4021,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           onTouchStart={handleCanvasTouchStart}
           onTouchMove={handleCanvasTouchMove}
           onClick={handleSvgClick}
-          className={`flex-1 w-full h-full min-h-0 relative overflow-hidden ${
+          className={`flex-1 w-full h-full min-h-[420px] sm:min-h-[460px] md:min-h-0 relative overflow-hidden ${
             draggingTmvEdge ||
             isPanning ||
             draggingVertexIndex !== null ||
@@ -6085,7 +6087,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
           {/* Hovered / Externally Highlighted Wave Leg Candle-Window Preview Band */}
           {(() => {
-            const activeLegIdx = hoveredLeg ?? highlightedLegIndex ?? validatorHighlightLeg;
+            const activeLegIdx = hoveredLeg ?? effectiveHighlightedLegIndex ?? validatorHighlightLeg;
             if (activeLegIdx === null || activeLegIdx === undefined) return null;
             const vA = activeScenario.vertices[activeLegIdx];
             const vB = activeScenario.vertices[activeLegIdx + 1];
@@ -6552,7 +6554,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               const y2 = getY(vEnd.price);
               const isLegHovered =
                 hoveredLeg === legIdx ||
-                highlightedLegIndex === legIdx ||
+                effectiveHighlightedLegIndex === legIdx ||
                 validatorHighlightLeg === legIdx;
               const candleSpan = Math.abs(vEnd.candleIndex - vStart.candleIndex) + 1;
               const endLbl = (vEnd.label || '').trim().toUpperCase();
@@ -6601,7 +6603,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   style={{ pointerEvents: 'auto' }}
                   className={onDoubleClickWaveLeg && interactionMode === 'EDIT' && repositionVertexIndex === null ? 'cursor-pointer' : ''}
                 >
-                  {(highlightedLegIndex === legIdx || validatorHighlightLeg === legIdx) && (
+                  {(effectiveHighlightedLegIndex === legIdx || validatorHighlightLeg === legIdx) && (
                     <line
                       x1={x1}
                       y1={y1}

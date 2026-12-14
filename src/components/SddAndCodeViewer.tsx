@@ -18,16 +18,16 @@ import {
   BookOpen, 
   Server, 
   LayoutGrid,
-  ListTree,
-  Search,
-  PlugZap
+  ListTree
 } from 'lucide-react';
-import { McpWorkspaceViewer } from './McpWorkspaceViewer';
 
-export const SddAndCodeViewer: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'MCP' | 'CATALOG' | 'SESSION2' | 'SESSIONS_3_8' | 'SESSION11' | 'SESSION12' | 'SESSION13' | 'SESSION14' | 'SESSION15' | 'SESSION16' | 'SESSION17' | 'SESSION18' | 'SESSION19' | 'SESSIONS_9_19' | 'SDD' | 'FASTAPI' | 'NUXT4'>('MCP');
+interface SddAndCodeViewerProps {
+  embedded?: boolean;
+}
+
+export const SddAndCodeViewer: React.FC<SddAndCodeViewerProps> = ({ embedded = false }) => {
+  const [activeTab, setActiveTab] = useState<'CATALOG' | 'SESSION2' | 'SESSIONS_3_8' | 'SESSION11' | 'SESSION12' | 'SESSION13' | 'SESSION14' | 'SESSION15' | 'SESSION16' | 'SESSION17' | 'SESSION18' | 'SESSION19' | 'SESSIONS_9_19' | 'SDD' | 'FASTAPI' | 'NUXT4'>('CATALOG');
   const [copied, setCopied] = useState<boolean>(false);
-  const [searchQuery, setSearchQuery] = useState<string>('');
 
   const copyCode = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -1253,24 +1253,20 @@ const runAnalysis = async () => {
 `;
 
   return (
-    <div className="bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl flex flex-col gap-3 sm:gap-4 font-['Vazirmatn',sans-serif]">
-      {/* Tab Switcher & Search Bar */}
+    <div
+      data-testid="sdd-and-code-viewer"
+      className={
+        embedded
+          ? "flex flex-col gap-3 sm:gap-4 font-['Vazirmatn',sans-serif]"
+          : "bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl flex flex-col gap-3 sm:gap-4 font-['Vazirmatn',sans-serif]"
+      }
+    >
+      {/* Tab Switcher & Copy Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1 sm:pb-0 sm:flex-wrap flex-1 min-w-0">
           <button
-            data-testid="sdd-tab-mcp"
-            onClick={() => setActiveTab('MCP')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
-              activeTab === 'MCP'
-                ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 text-white shadow-lg shadow-cyan-600/30'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-            }`}
-          >
-            <PlugZap className="w-3.5 h-3.5" />
-            <span>سرور MCP و ابزارها</span>
-          </button>
-
-          <button
+            type="button"
+            data-testid="sdd-tab-catalog"
             onClick={() => setActiveTab('CATALOG')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
               activeTab === 'CATALOG'
@@ -1464,92 +1460,87 @@ const runAnalysis = async () => {
         </div>
 
         {/* Copy Button */}
-        {activeTab !== 'MCP' && (
-          <button
-            onClick={() => {
-              const currentText = activeTab === 'CATALOG'
-                ? catalogMarkdown
-                : activeTab === 'SESSION2'
-                ? session2Markdown
-                : activeTab === 'SESSIONS_3_8'
-                ? sessions3to8Markdown
-                : activeTab === 'SESSION11'
-                ? session11Markdown
-                : activeTab === 'SESSION12'
-                ? session12Markdown
-                : activeTab === 'SESSION13'
-                ? session13Markdown
-                : activeTab === 'SESSION14'
-                ? session14Markdown
-                : activeTab === 'SESSION15'
-                ? session15Markdown
-                : activeTab === 'SESSION16'
-                ? session16Markdown
-                : activeTab === 'SESSION17'
-                ? session17Markdown
-                : activeTab === 'SESSION18'
-                ? session18Markdown
-                : activeTab === 'SESSION19'
-                ? session19Markdown
-                : activeTab === 'SESSIONS_9_19'
-                ? sessions9to19Markdown
-                : activeTab === 'SDD'
-                ? sddMarkdown
-                : activeTab === 'FASTAPI'
-                ? fastApiCode
-                : nuxt4Code;
-              copyCode(currentText);
-            }}
-            className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium transition-all shrink-0 self-start sm:self-auto"
-          >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'کپی شد!' : 'کپی کل متن این بخش'}</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => {
+            const currentText = activeTab === 'CATALOG'
+              ? catalogMarkdown
+              : activeTab === 'SESSION2'
+              ? session2Markdown
+              : activeTab === 'SESSIONS_3_8'
+              ? sessions3to8Markdown
+              : activeTab === 'SESSION11'
+              ? session11Markdown
+              : activeTab === 'SESSION12'
+              ? session12Markdown
+              : activeTab === 'SESSION13'
+              ? session13Markdown
+              : activeTab === 'SESSION14'
+              ? session14Markdown
+              : activeTab === 'SESSION15'
+              ? session15Markdown
+              : activeTab === 'SESSION16'
+              ? session16Markdown
+              : activeTab === 'SESSION17'
+              ? session17Markdown
+              : activeTab === 'SESSION18'
+              ? session18Markdown
+              : activeTab === 'SESSION19'
+              ? session19Markdown
+              : activeTab === 'SESSIONS_9_19'
+              ? sessions9to19Markdown
+              : activeTab === 'SDD'
+              ? sddMarkdown
+              : activeTab === 'FASTAPI'
+              ? fastApiCode
+              : nuxt4Code;
+            copyCode(currentText);
+          }}
+          className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-medium transition-all shrink-0 self-start sm:self-auto"
+        >
+          {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+          <span>{copied ? 'کپی شد!' : 'کپی کل متن این بخش'}</span>
+        </button>
       </div>
 
-      {/* Interactive MCP Workspace or Code / Markdown Container */}
-      {activeTab === 'MCP' ? (
-        <McpWorkspaceViewer />
-      ) : (
-        <div
-          dir={
-            activeTab === 'CATALOG' ||
-            activeTab === 'SESSION2' ||
-            activeTab === 'SESSIONS_3_8' ||
-            activeTab === 'SESSION11' ||
-            activeTab === 'SESSION12' ||
-            activeTab === 'SESSION13' ||
-            activeTab === 'SESSION14' ||
-            activeTab === 'SESSION15' ||
-            activeTab === 'SESSION16' ||
-            activeTab === 'SESSION17' ||
-            activeTab === 'SESSION18' ||
-            activeTab === 'SESSION19' ||
-            activeTab === 'SESSIONS_9_19'
-              ? 'rtl'
-              : 'ltr'
-          }
-          className="max-h-[460px] sm:max-h-[520px] overflow-y-auto overflow-x-auto rounded-xl bg-slate-50 dark:bg-slate-950 p-2.5 sm:p-4 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-mono text-slate-800 dark:text-slate-300 leading-relaxed whitespace-pre-wrap break-words select-text"
-        >
-          {activeTab === 'CATALOG' && catalogMarkdown}
-          {activeTab === 'SESSION2' && session2Markdown}
-          {activeTab === 'SESSIONS_3_8' && sessions3to8Markdown}
-          {activeTab === 'SESSION11' && session11Markdown}
-          {activeTab === 'SESSION12' && session12Markdown}
-          {activeTab === 'SESSION13' && session13Markdown}
-          {activeTab === 'SESSION14' && session14Markdown}
-          {activeTab === 'SESSION15' && session15Markdown}
-          {activeTab === 'SESSION16' && session16Markdown}
-          {activeTab === 'SESSION17' && session17Markdown}
-          {activeTab === 'SESSION18' && session18Markdown}
-          {activeTab === 'SESSION19' && session19Markdown}
-          {activeTab === 'SESSIONS_9_19' && sessions9to19Markdown}
-          {activeTab === 'SDD' && sddMarkdown}
-          {activeTab === 'FASTAPI' && fastApiCode}
-          {activeTab === 'NUXT4' && nuxt4Code}
-        </div>
-      )}
+      {/* Code / Markdown Container */}
+      <div
+        dir={
+          activeTab === 'CATALOG' ||
+          activeTab === 'SESSION2' ||
+          activeTab === 'SESSIONS_3_8' ||
+          activeTab === 'SESSION11' ||
+          activeTab === 'SESSION12' ||
+          activeTab === 'SESSION13' ||
+          activeTab === 'SESSION14' ||
+          activeTab === 'SESSION15' ||
+          activeTab === 'SESSION16' ||
+          activeTab === 'SESSION17' ||
+          activeTab === 'SESSION18' ||
+          activeTab === 'SESSION19' ||
+          activeTab === 'SESSIONS_9_19'
+            ? 'rtl'
+            : 'ltr'
+        }
+        className="max-h-[460px] sm:max-h-[520px] overflow-y-auto overflow-x-auto rounded-xl bg-slate-50 dark:bg-slate-950 p-2.5 sm:p-4 border border-slate-200 dark:border-slate-800 text-[11px] sm:text-xs font-mono text-slate-800 dark:text-slate-300 leading-relaxed whitespace-pre-wrap break-words select-text"
+      >
+        {activeTab === 'CATALOG' && catalogMarkdown}
+        {activeTab === 'SESSION2' && session2Markdown}
+        {activeTab === 'SESSIONS_3_8' && sessions3to8Markdown}
+        {activeTab === 'SESSION11' && session11Markdown}
+        {activeTab === 'SESSION12' && session12Markdown}
+        {activeTab === 'SESSION13' && session13Markdown}
+        {activeTab === 'SESSION14' && session14Markdown}
+        {activeTab === 'SESSION15' && session15Markdown}
+        {activeTab === 'SESSION16' && session16Markdown}
+        {activeTab === 'SESSION17' && session17Markdown}
+        {activeTab === 'SESSION18' && session18Markdown}
+        {activeTab === 'SESSION19' && session19Markdown}
+        {activeTab === 'SESSIONS_9_19' && sessions9to19Markdown}
+        {activeTab === 'SDD' && sddMarkdown}
+        {activeTab === 'FASTAPI' && fastApiCode}
+        {activeTab === 'NUXT4' && nuxt4Code}
+      </div>
     </div>
   );
 };

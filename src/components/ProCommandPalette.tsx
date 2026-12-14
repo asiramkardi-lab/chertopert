@@ -11,7 +11,6 @@ import {
   X,
   Compass,
   LayoutGrid,
-  FileCode2,
   BookOpen,
   PlugZap,
   ShieldCheck,
@@ -38,10 +37,10 @@ interface ProCommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   isDark: boolean;
-  appMode: 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API' | 'DOCS';
+  appMode: 'WIZARD' | 'STUDIO' | 'MCP_API' | 'DOCS';
   currentTimeframes: string[];
   quickAssets: MarketAssetConfig[];
-  onNavigateMode: (mode: 'WIZARD' | 'STUDIO' | 'SDD' | 'MCP_API' | 'DOCS') => void;
+  onNavigateMode: (mode: 'WIZARD' | 'STUDIO' | 'MCP_API' | 'DOCS') => void;
   onToggleAudit: () => void;
   onToggleTheme: () => void;
   onOpenCalculator: () => void;
@@ -96,29 +95,20 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
         onExecute: () => onNavigateMode('STUDIO')
       },
       {
-        id: 'nav-sdd',
-        label: 'مستندات SDD و مراجع آموزشی',
-        description: 'مشاهده مفاهیم و جلسات مرجع امواج الیوت',
-        category: 'NAVIGATION',
-        shortcut: 'Alt+3',
-        icon: <FileCode2 className="w-4 h-4 text-slate-500" />,
-        onExecute: () => onNavigateMode('SDD')
-      },
-      {
         id: 'nav-mcp',
         label: 'MCP و API / Swagger',
-        description: 'کاوشگر ۷۳ ابزار، ۱۸ منبع، ۱۸ اسکیل و تست زنده REST API',
+        description: 'کاوشگر زنده ۷۳ ابزار، ۱۸ منبع، ۱۸ اسکیل و تست REST API',
         category: 'NAVIGATION',
-        shortcut: 'Alt+4',
+        shortcut: 'Alt+3',
         icon: <PlugZap className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
         onExecute: () => onNavigateMode('MCP_API')
       },
       {
         id: 'nav-docs',
-        label: 'مستندات فنی و راهنمای کاربری',
-        description: 'معماری پروتکل، راهنمای باکس ممیزی و مرجع کامل ابزارها، منابع و اسکیل‌ها',
+        label: 'مستندات، راهنمای کاربری و آموزش بهاری / SDD',
+        description: 'راهنمای ویزارد و ممیزی، مرجع ابزارها، جلسات آموزشی بهاری و کدهای مرجع',
         category: 'NAVIGATION',
-        shortcut: 'Alt+5',
+        shortcut: 'Alt+4',
         icon: <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
         onExecute: () => onNavigateMode('DOCS')
       },

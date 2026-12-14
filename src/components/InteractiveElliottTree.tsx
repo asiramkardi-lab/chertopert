@@ -175,6 +175,9 @@ function buildScenarioHoverHighlight(node: ElliottTreeScenarioNode): TreeHoverHi
   return {
     kind: 'SCENARIO',
     nodeId: node.id,
+    ownerNodeId: node.id,
+    parentNodeId: node.parentScenarioId,
+    depth: node.depth,
     scenarioId: node.scenarioId,
     parentScenarioId: node.parentScenarioId,
     legIndex: node.parentLegIndex,
@@ -199,8 +202,11 @@ function buildLegHoverHighlight(
   return {
     kind: 'LEG',
     nodeId: leg.id,
+    ownerNodeId: parentNode.id,
+    parentNodeId: parentNode.id,
+    depth: parentNode.depth,
     scenarioId: parentNode.scenarioId,
-    parentScenarioId: parentNode.scenarioId,
+    parentScenarioId: parentNode.parentScenarioId,
     legIndex: leg.legIndex,
     role: leg.role,
     timeframe: leg.targetTimeframe || parentNode.timeframe,
@@ -247,9 +253,13 @@ function buildBlueprintHoverHighlight(
   return {
     kind: 'BLUEPRINT',
     nodeId: typeof subIndex === 'number' ? `${leg.id}__bp_${subIndex}` : `${leg.id}__bp`,
+    ownerNodeId: parentNode.id,
+    parentNodeId: leg.id,
+    depth: parentNode.depth + 1,
     scenarioId: parentNode.scenarioId,
-    parentScenarioId: parentNode.scenarioId,
+    parentScenarioId: parentNode.parentScenarioId,
     legIndex: leg.legIndex,
+    subWaveIndex: typeof subIndex === 'number' ? subIndex : undefined,
     role: subRole || leg.role,
     timeframe: leg.targetTimeframe || parentNode.timeframe,
     label,
@@ -259,7 +269,7 @@ function buildBlueprintHoverHighlight(
     endTimestamp: sliceEndTs,
     startPrice: sliceStartPrice,
     endPrice: sliceEndPrice,
-    drilledChildren: collectLegHighlightChildren(leg)
+    drilledChildren: typeof subIndex === 'number' ? undefined : collectLegHighlightChildren(leg)
   };
 }
 
@@ -323,6 +333,8 @@ interface GraphPositionedNode {
 
 interface GraphEdge {
   id: string;
+  fromId: string;
+  toId: string;
   fromX: number;
   fromY: number;
   toX: number;
@@ -540,6 +552,8 @@ function computeSpatialGraphLayout(
       const childX = LAYOUT_CFG.padX + (depth + 1) * LAYOUT_CFG.colStep;
       edges.push({
         id: `${item.id}__${cp.child.id}`,
+        fromId: item.id,
+        toId: cp.child.id,
         fromX: x + item.width,
         fromY: centerY,
         toX: childX,
@@ -661,7 +675,17 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
   };
   const [showTreeSubWaves, setShowTreeSubWaves] = useState(true);
   const [localSelectedLegId, setLocalSelectedLegId] = useState<string | null>(null);
+  const [scopedHoveredNodeId, setScopedHoveredNodeId] = useState<string | null>(null);
   const activeSelectedHighlightId = selectedHighlightNodeId ?? localSelectedLegId;
+
+  const clearScopedHoverIfMatching = (leavingId: string, scenarioIdForLegClear?: string) => {
+    setScopedHoveredNodeId(prev => (prev === leavingId ? null : prev));
+    onHoverScenario?.(null);
+    if (scenarioIdForLegClear) {
+      onHoverLeg?.(null, scenarioIdForLegClear);
+    }
+    onHoverTreeNode?.(null);
+  };
 
   const triggerSelectLeg = (
     parentNode: ElliottTreeScenarioNode,
@@ -1153,31 +1177,39 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
           </svg>
         )}
 
-        {/* Scenario Row (clean elevation, zero thick stripe, zero static pills) */}
+        {/* Scenario Row (clean elevation, isolated node-scoped hover) */}
         <div
           data-testid={`${testIdPrefix}-scenario-node-${node.scenarioId}`}
-          onClick={() => {
+          data-tree-node-id={node.id}
+          data-hovered={scopedHoveredNodeId === node.id ? 'true' : 'false'}
+          onClick={e => {
+            e.stopPropagation();
             hideNodeTooltip();
             onSelectScenarioNode(node);
           }}
           onMouseEnter={e => {
-            onHoverScenario?.(node.scenarioId);
+            e.stopPropagation();
+            setScopedHoveredNodeId(node.id);
+            onHoverLeg?.(null, node.scenarioId);
+            onHoverScenario?.(node.depth === 0 ? node.scenarioId : null);
             onHoverTreeNode?.(buildScenarioHoverHighlight(node));
             showNodeTooltip(e.currentTarget, scTooltip);
           }}
-          onMouseLeave={() => {
-            onHoverScenario?.(null);
-            onHoverTreeNode?.(null);
+          onMouseLeave={e => {
+            e.stopPropagation();
+            clearScopedHoverIfMatching(node.id, node.scenarioId);
             hideNodeTooltip(node.id);
           }}
           className={`group rounded-xl border px-3 py-2.5 cursor-pointer transition-colors duration-150 space-y-1.5 ${
             node.isDiscarded
               ? 'bg-slate-100/80 dark:bg-slate-950/40 border-slate-200 dark:border-slate-900/90 opacity-60'
+              : scopedHoveredNodeId === node.id
+              ? 'bg-cyan-50/90 dark:bg-[#112240] border-cyan-500 dark:border-cyan-400/80 shadow-[0_0_0_1px_rgba(34,211,238,0.28)]'
               : isHighlighted
               ? 'bg-cyan-50/75 dark:bg-[#0e1a33] border-cyan-400 dark:border-cyan-500/60 shadow-[0_0_0_1px_rgba(34,211,238,0.16)]'
               : node.isOnActivePath
-              ? 'bg-indigo-50/65 dark:bg-[#0b1529] border-indigo-300 dark:border-indigo-500/45 hover:border-cyan-400 dark:hover:border-cyan-500/45'
-              : 'bg-white dark:bg-[#09101f] border-slate-200 dark:border-slate-800/85 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#0d1629] shadow-sm dark:shadow-none'
+              ? 'bg-indigo-50/65 dark:bg-[#0b1529] border-indigo-300 dark:border-indigo-500/45'
+              : 'bg-white dark:bg-[#09101f] border-slate-200 dark:border-slate-800/85 shadow-sm dark:shadow-none'
           }`}
         >
           {/* Row 1: Expand toggle + Color swatch + Name + Quick Actions */}
@@ -1498,6 +1530,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
 
                   <div
                     data-testid={`${testIdPrefix}-leg-node-${leg.id}`}
+                    data-tree-node-id={leg.id}
+                    data-hovered={scopedHoveredNodeId === leg.id ? 'true' : 'false'}
                     onClick={e => {
                       e.stopPropagation();
                       hideNodeTooltip();
@@ -1505,23 +1539,26 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                     }}
                     onMouseEnter={e => {
                       e.stopPropagation();
+                      setScopedHoveredNodeId(leg.id);
+                      onHoverScenario?.(null);
                       onHoverLeg?.(leg.legIndex, node.scenarioId);
                       onHoverTreeNode?.(buildLegHoverHighlight(node, leg));
                       showNodeTooltip(e.currentTarget, legTooltipById[leg.id]);
                     }}
                     onMouseLeave={e => {
                       e.stopPropagation();
-                      onHoverLeg?.(null, node.scenarioId);
-                      onHoverTreeNode?.(null);
+                      clearScopedHoverIfMatching(leg.id, node.scenarioId);
                       hideNodeTooltip(leg.id);
                     }}
                     title="کلیک برای زوم و تمرکز نرم چارت روی بازه کندل‌های این موج"
                     className={`rounded-lg border px-2.5 py-2 cursor-pointer transition-colors duration-150 space-y-1.5 ${
                       activeSelectedHighlightId === leg.id
                         ? 'bg-cyan-50 dark:bg-[#0e203d] border-cyan-500 dark:border-cyan-400/80 ring-1 ring-cyan-500/35 dark:ring-cyan-400/35'
+                        : scopedHoveredNodeId === leg.id
+                        ? 'bg-cyan-50/75 dark:bg-[#0c1d36] border-cyan-400 dark:border-cyan-400/75 ring-1 ring-cyan-400/25'
                         : leg.isOnActiveDrillPath
                         ? 'bg-sky-50/70 dark:bg-[#0b182e] border-cyan-400 dark:border-cyan-500/55'
-                        : 'bg-slate-50 dark:bg-[#070d19] border-slate-200 dark:border-slate-800/75 hover:border-cyan-400 dark:hover:border-cyan-500/45'
+                        : 'bg-slate-50 dark:bg-[#070d19] border-slate-200 dark:border-slate-800/75'
                     }`}
                   >
                     {/* Leg Header Line */}
@@ -1650,6 +1687,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                                 <React.Fragment key={`${leg.id}-sw-${sw.rawLabel}`}>
                                   <span
                                     data-testid={`${testIdPrefix}-blueprint-leaf-${leg.id}-${sIdx}`}
+                                    data-tree-node-id={bpId}
+                                    data-hovered={scopedHoveredNodeId === bpId ? 'true' : 'false'}
                                     onClick={e => {
                                       e.stopPropagation();
                                       triggerSelectLeg(
@@ -1666,6 +1705,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                                     }}
                                     onMouseEnter={e => {
                                       e.stopPropagation();
+                                      setScopedHoveredNodeId(bpId);
+                                      onHoverScenario?.(null);
+                                      onHoverLeg?.(null, node.scenarioId);
                                       onHoverTreeNode?.(
                                         buildBlueprintHoverHighlight(
                                           node,
@@ -1678,12 +1720,27 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                                     }}
                                     onMouseLeave={e => {
                                       e.stopPropagation();
-                                      onHoverTreeNode?.(buildLegHoverHighlight(node, leg));
+                                      const nextEl = e.relatedTarget as HTMLElement | null;
+                                      const returnedToParentLeg = Boolean(
+                                        nextEl &&
+                                          typeof nextEl.closest === 'function' &&
+                                          nextEl.closest(`[data-tree-node-id="${leg.id}"]`) &&
+                                          !nextEl.closest('[data-tree-node-id]')?.getAttribute('data-tree-node-id')?.includes('__bp_')
+                                      );
+                                      if (returnedToParentLeg) {
+                                        setScopedHoveredNodeId(leg.id);
+                                        onHoverLeg?.(leg.legIndex, node.scenarioId);
+                                        onHoverTreeNode?.(buildLegHoverHighlight(node, leg));
+                                      } else {
+                                        clearScopedHoverIfMatching(bpId, node.scenarioId);
+                                      }
                                     }}
                                     title={`هوور برای ردیاب نورانی و کلیک برای زوم چارت روی ریزموج ${sw.formattedLabel}`}
-                                    className={`font-bold px-1.5 py-0.5 rounded cursor-pointer transition-colors hover:bg-slate-200 dark:hover:bg-slate-800/90 ${
+                                    className={`font-bold px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
                                       isBpSelected
                                         ? 'bg-cyan-100 dark:bg-cyan-500/25 ring-1 ring-cyan-500 dark:ring-cyan-400/60 text-cyan-950 dark:text-white'
+                                        : scopedHoveredNodeId === bpId
+                                        ? 'bg-teal-100 dark:bg-teal-500/25 ring-1 ring-teal-500 dark:ring-teal-400/70 text-teal-950 dark:text-white'
                                         : sw.role === 'MOTIVE'
                                         ? 'text-emerald-700 dark:text-emerald-300'
                                         : 'text-amber-700 dark:text-amber-300'
@@ -2059,21 +2116,22 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                 const d = `M ${edge.fromX} ${edge.fromY} C ${edge.fromX + dx} ${edge.fromY}, ${
                   edge.toX - dx
                 } ${edge.toY}, ${edge.toX} ${edge.toY}`;
+                const isEdgeHovered = Boolean(scopedHoveredNodeId && edge.toId === scopedHoveredNodeId);
                 return (
                   <g key={edge.id}>
                     <path
                       d={d}
                       fill="none"
-                      stroke={edge.color}
-                      strokeWidth={edge.isActive ? 2.6 : 1.5}
-                      strokeOpacity={edge.isActive ? 0.95 : 0.6}
+                      stroke={isEdgeHovered ? '#22d3ee' : edge.color}
+                      strokeWidth={isEdgeHovered ? 3 : edge.isActive ? 2.6 : 1.5}
+                      strokeOpacity={isEdgeHovered ? 1 : edge.isActive ? 0.95 : 0.6}
                       strokeDasharray={edge.isDashed ? '5 4' : undefined}
                     />
                     <circle
                       cx={edge.toX}
                       cy={edge.toY}
-                      r={edge.isActive ? 3.5 : 2.5}
-                      fill={edge.color}
+                      r={isEdgeHovered ? 4 : edge.isActive ? 3.5 : 2.5}
+                      fill={isEdgeHovered ? '#22d3ee' : edge.color}
                     />
                   </g>
                 );
@@ -2083,13 +2141,16 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
             {/* Crisp Interactive HTML RTL Node Cards Layer */}
             {spatialGraph.nodes.map(gNode => {
               const isSelected = selectedGraphNodeId === gNode.id;
+              const isGraphHovered = scopedHoveredNodeId === gNode.id;
               const borderCol = isSelected
                 ? 'border-cyan-500 dark:border-cyan-400 ring-2 ring-cyan-400/35'
+                : isGraphHovered
+                ? 'border-cyan-400 dark:border-cyan-400 ring-2 ring-cyan-400/30'
                 : gNode.isInvalid
                 ? 'border-rose-400 dark:border-rose-500/70'
                 : gNode.isActive
                 ? 'border-sky-400 dark:border-sky-400/80 ring-1 ring-sky-400/25'
-                : 'border-slate-300 dark:border-slate-700/85 hover:border-slate-400 dark:hover:border-slate-500';
+                : 'border-slate-300 dark:border-slate-700/85';
               const bgCol =
                 gNode.kind === 'ROOT_ASSET'
                   ? 'bg-indigo-50 dark:bg-[#111936]'
@@ -2111,6 +2172,8 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
               return (
                 <div
                   key={gNode.id}
+                  data-tree-node-id={gNode.id}
+                  data-hovered={isGraphHovered ? 'true' : 'false'}
                   dir="rtl"
                   style={{
                     left: gNode.x,
@@ -2121,8 +2184,9 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                   onMouseEnter={e => {
                     e.stopPropagation();
                     if (graphDragRef.current?.moved) return;
+                    setScopedHoveredNodeId(gNode.id);
                     if (gNode.kind === 'SCENARIO' && gNode.scenarioNode) {
-                      onHoverScenario?.(gNode.scenarioNode.scenarioId);
+                      onHoverScenario?.(gNode.scenarioNode.depth === 0 ? gNode.scenarioNode.scenarioId : null);
                       onHoverLeg?.(null, gNode.scenarioNode.scenarioId);
                       onHoverTreeNode?.(buildScenarioHoverHighlight(gNode.scenarioNode));
                     } else if (
@@ -2130,6 +2194,7 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       gNode.parentScenarioNode &&
                       gNode.legBranch
                     ) {
+                      onHoverScenario?.(null);
                       onHoverLeg?.(gNode.legBranch.legIndex, gNode.parentScenarioNode.scenarioId);
                       onHoverTreeNode?.(buildLegHoverHighlight(gNode.parentScenarioNode, gNode.legBranch));
                     } else if (
@@ -2137,19 +2202,21 @@ export const InteractiveElliottTree: React.FC<InteractiveElliottTreeProps> = ({
                       gNode.parentScenarioNode &&
                       gNode.legBranch
                     ) {
+                      onHoverScenario?.(null);
                       onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
                       onHoverTreeNode?.(buildBlueprintHoverHighlight(gNode.parentScenarioNode, gNode.legBranch));
+                    } else {
+                      onHoverScenario?.(null);
+                      onHoverTreeNode?.(null);
                     }
                     showNodeTooltip(e.currentTarget, graphTooltip);
                   }}
                   onMouseLeave={e => {
                     e.stopPropagation();
-                    if (gNode.kind === 'SCENARIO') {
-                      onHoverScenario?.(null);
-                    } else if (gNode.parentScenarioNode) {
-                      onHoverLeg?.(null, gNode.parentScenarioNode.scenarioId);
-                    }
-                    onHoverTreeNode?.(null);
+                    clearScopedHoverIfMatching(
+                      gNode.id,
+                      gNode.parentScenarioNode?.scenarioId || gNode.scenarioNode?.scenarioId
+                    );
                     if (graphTooltip) hideNodeTooltip(graphTooltip.nodeId);
                   }}
                   onClick={e => {

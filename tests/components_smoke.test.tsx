@@ -892,20 +892,28 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
       expect(htmlDockPanel).toContain('test-dock-preset-selector');
     }
 
-    const htmlSddMcp = renderToString(
+    const htmlSdd = renderToString(
       <AppThemeProvider>
         <SddAndCodeViewer />
+      </AppThemeProvider>
+    );
+    expect(htmlSdd).toContain('sdd-and-code-viewer');
+    expect(htmlSdd).toContain('sdd-tab-catalog');
+    expect(htmlSdd).not.toContain('sdd-tab-mcp');
+    expect(htmlSdd).not.toContain('mcp-workspace-viewer');
+
+    const htmlMcp = renderToString(
+      <AppThemeProvider>
         <McpWorkspaceViewer />
       </AppThemeProvider>
     );
-    expect(htmlSddMcp).toContain('sdd-tab-mcp');
-    expect(htmlSddMcp).toContain('mcp-workspace-viewer');
-    expect(htmlSddMcp).toContain('mcp-tab-tools');
-    expect(htmlSddMcp).toContain('mcp-tab-resources');
-    expect(htmlSddMcp).toContain('mcp-tab-prompts');
-    expect(htmlSddMcp).toContain('mcp-tab-swagger');
-    expect(htmlSddMcp).not.toContain('mcp-tab-docs');
-    expect(htmlSddMcp).toContain('mcp-tab-config');
+    expect(htmlMcp).toContain('mcp-workspace-viewer');
+    expect(htmlMcp).toContain('mcp-tab-tools');
+    expect(htmlMcp).toContain('mcp-tab-resources');
+    expect(htmlMcp).toContain('mcp-tab-prompts');
+    expect(htmlMcp).toContain('mcp-tab-swagger');
+    expect(htmlMcp).not.toContain('mcp-tab-docs');
+    expect(htmlMcp).toContain('mcp-tab-config');
 
     const htmlDocs = renderToString(
       <AppThemeProvider>

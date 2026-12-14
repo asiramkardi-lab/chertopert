@@ -2536,8 +2536,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             wizardMobileView === 'PANEL'
               ? 'hidden md:flex md:h-full'
               : wizardMobileView === 'CHART'
-              ? 'flex h-[calc(100dvh-13.25rem)] min-h-[340px] md:h-full'
-              : 'flex h-[46dvh] min-h-[290px] sm:h-[50dvh] sm:min-h-[340px] md:h-full'
+              ? 'flex h-[calc(100dvh-12rem)] min-h-[540px] sm:min-h-[580px] md:h-full md:min-h-0'
+              : 'flex h-[56dvh] min-h-[420px] sm:h-[58dvh] sm:min-h-[460px] md:h-full md:min-h-0'
           }`}
         >
           <ChartStudio
@@ -2622,7 +2622,10 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             highlightedLegIndex={highlightedLegIndex}
             hoveredTreeHighlight={hoveredTreeHighlight}
             selectedTreeHighlight={selectedTreeHighlight}
-            onClearSelectedTreeHighlight={() => setSelectedTreeHighlight(null)}
+            onClearSelectedTreeHighlight={() => {
+              setSelectedTreeHighlight(null);
+              setHighlightedLegIndex(null);
+            }}
             subScenariosByKey={subScenariosByKey}
             candlesByTf={dataByTf}
             fractalTreeNodes={fractalTreeNodes}
@@ -2901,9 +2904,39 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
                   setHighlightedLegIndex(null);
                 }
               }}
-              onHoverTreeNode={setHoveredTreeHighlight}
+              onHoverTreeNode={highlight => {
+                setHoveredTreeHighlight(highlight);
+                if (
+                  highlight &&
+                  highlight.kind === 'LEG' &&
+                  typeof highlight.legIndex === 'number' &&
+                  highlight.scenarioId === activeScenarioForChart.id
+                ) {
+                  setHighlightedLegIndex(highlight.legIndex);
+                } else if (
+                  !highlight &&
+                  selectedTreeHighlight &&
+                  selectedTreeHighlight.kind === 'LEG' &&
+                  typeof selectedTreeHighlight.legIndex === 'number' &&
+                  selectedTreeHighlight.scenarioId === activeScenarioForChart.id
+                ) {
+                  setHighlightedLegIndex(selectedTreeHighlight.legIndex);
+                } else {
+                  setHighlightedLegIndex(null);
+                }
+              }}
               onSelectTreeLeg={highlight => {
                 setSelectedTreeHighlight(highlight);
+                if (
+                  highlight &&
+                  highlight.kind === 'LEG' &&
+                  typeof highlight.legIndex === 'number' &&
+                  highlight.scenarioId === activeScenarioForChart.id
+                ) {
+                  setHighlightedLegIndex(highlight.legIndex);
+                } else {
+                  setHighlightedLegIndex(null);
+                }
                 setWizardMobileView('CHART');
               }}
               selectedHighlightNodeId={selectedTreeHighlight?.nodeId ?? null}

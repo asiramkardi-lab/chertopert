@@ -324,6 +324,157 @@ html.dark {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+.fei-header-safe {
+  padding-top: max(0.375rem, env(safe-area-inset-top, 0px));
+  padding-inline-start: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-inline-end: max(0.5rem, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .fei-header-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-inline-start: max(0.75rem, env(safe-area-inset-left, 0px));
+    padding-inline-end: max(0.75rem, env(safe-area-inset-right, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .fei-header-safe {
+    padding-inline-start: max(1rem, env(safe-area-inset-left, 0px));
+    padding-inline-end: max(1rem, env(safe-area-inset-right, 0px));
+  }
+}
+
+/* Compact header & nav ergonomics on landscape phones and compact tablets */
+@media (max-height: 520px) and (orientation: landscape) {
+  .fei-app-header {
+    min-height: 2.5rem;
+    height: auto;
+    padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
+    padding-bottom: 0.25rem;
+  }
+
+  .fei-app-nav button {
+    min-height: 1.75rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+}
+
+/* Primary Header Navigation: smooth compositor hover micro-interactions & active accent */
+@keyframes feiNavAccentIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
+.fei-nav-btn {
+  position: relative;
+  isolation: isolate;
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 160ms ease,
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+}
+
+.fei-nav-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    120% 100% at 50% 0%,
+    rgba(99, 102, 241, 0.12) 0%,
+    rgba(99, 102, 241, 0.02) 70%,
+    transparent 100%
+  );
+  opacity: 0;
+  transform: scale(0.92);
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.dark .fei-nav-btn::before {
+  background: radial-gradient(
+    120% 100% at 50% 0%,
+    rgba(129, 140, 248, 0.16) 0%,
+    rgba(56, 189, 248, 0.04) 70%,
+    transparent 100%
+  );
+}
+
+.fei-nav-btn:hover:not([aria-current='page']) {
+  transform: translateY(-1px);
+}
+
+.fei-nav-btn:hover::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.fei-nav-btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.fei-nav-btn-icon {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 160ms ease;
+}
+
+.fei-nav-btn:hover .fei-nav-btn-icon {
+  transform: translateY(-0.5px) scale(1.1);
+}
+
+.fei-nav-btn[aria-current='page'] .fei-nav-btn-icon {
+  transform: scale(1.04);
+}
+
+.fei-nav-active-bar {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 52%;
+  max-width: 24px;
+  height: 2px;
+  border-radius: 9999px;
+  transform: translateX(-50%) scaleX(1);
+  animation: feiNavAccentIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  pointer-events: none;
+}
+
+.fei-app-nav[data-compact='true'] .fei-nav-active-bar {
+  bottom: 1.5px;
+  max-width: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fei-nav-btn,
+  .fei-nav-btn::before,
+  .fei-nav-btn-icon {
+    transition: none;
+  }
+  .fei-nav-btn:hover:not([aria-current='page']),
+  .fei-nav-btn:active,
+  .fei-nav-btn:hover .fei-nav-btn-icon,
+  .fei-nav-btn[aria-current='page'] .fei-nav-btn-icon {
+    transform: none;
+  }
+  .fei-nav-active-bar {
+    animation: none;
+  }
+}
+
 @keyframes feiScenarioEnter {
   0% {
     opacity: 0;

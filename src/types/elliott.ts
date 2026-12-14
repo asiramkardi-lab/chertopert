@@ -874,6 +874,12 @@ export interface TreeHoverDrilledChild {
 export interface TreeHoverHighlight {
   kind: 'SCENARIO' | 'LEG' | 'BLUEPRINT';
   nodeId: string;
+  /** Exact unique tree node ID of the scenario owning this hovered item. */
+  ownerNodeId?: string;
+  /** Exact unique tree node ID of the immediate parent node (e.g. leg node for blueprint leaf). */
+  parentNodeId?: string;
+  /** Fractal tree depth (0 = root macro scenario on chart, 1+ = drilled sub-waves / blueprints). */
+  depth?: number;
   scenarioId: string;
   timeframe: string;
   label: string;
@@ -884,6 +890,8 @@ export interface TreeHoverHighlight {
   startPrice?: number;
   endPrice?: number;
   legIndex?: number;
+  /** 0-based sub-wave index when hovering a specific blueprint leaf inside a leg. */
+  subWaveIndex?: number;
   parentScenarioId?: string;
   role?: WaveRole;
   vertices?: WaveVertex[];
