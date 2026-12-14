@@ -31,6 +31,22 @@ import {
   resolveRoute,
   searchMarketSymbols
 } from './src/server/marketProxy.ts';
+import {
+  DEFAULT_GEMINI_MODEL,
+  ALLOWED_GEMINI_MODELS,
+  GeminiApiError,
+  formatGeminiError,
+  isGeminiConfigured
+} from './src/server/geminiClient.ts';
+import {
+  generateGeminiForecastSynthesis,
+  runMultiTimeframeForecast
+} from './src/server/multiTfForecastEngine.ts';
+import {
+  AGENT_SKILL_PRESETS,
+  runElliottAgentGraph
+} from './src/server/elliottAgentGraph.ts';
+import type { MarketType } from './src/types/elliott.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -162,6 +178,141 @@ async function startServer() {
     } catch (err) {
       console.error('[api/market/search]', err instanceof Error ? err.message : err);
       res.status(500).json({ ok: false, error: 'جستجوی نماد با خطا مواجه شد.' });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Specialist Elliott AI Agent (Google Gemini + ReAct / LangGraph + MCP)
+  // & Multi-Timeframe Buy/Sell Forecaster REST APIs (`/api/ai/*`)
+  // ---------------------------------------------------------------------------
+  const aiJson = express.json({ limit: '512kb' });
+
+  app.get('/api/ai/capabilities', (_req, res) => {
+    res.json({
+      ok: true,
+      provider: 'Google Gemini',
+      defaultModel: DEFAULT_GEMINI_MODEL,
+      models: ALLOWED_GEMINI_MODELS,
+      geminiConfigured: isGeminiConfigured(),
+      skills: AGENT_SKILL_PRESETS,
+      mcpCounts: {
+        tools: MCP_TOOLS_CATALOG.length,
+        resources: MCP_RESOURCES_CATALOG.length,
+        promptsAndSkills: MCP_PROMPTS_SKILLS_CATALOG.length
+      },
+      graphNodes: [
+        { id: 'router_node', labelFa: 'مسیریاب کانتکست' },
+        { id: 'skill_loader_node', labelFa: 'بارگذار اسکیل MCP' },
+        { id: 'react_reason_node', labelFa: 'استدلال ReAct (جمینی)' },
+        { id: 'mcp_tool_node', labelFa: 'اجرای ابزارهای MCP' },
+        { id: 'synthesizer_node', labelFa: 'جمع‌بندی و ارزیابی' }
+      ]
+    });
+  });
+
+  app.post('/api/ai/forecast', aiJson, async (req, res) => {
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+        assetId?: string;
+        symbol?: string;
+        marketType?: MarketType;
+        query?: string;
+        includeAiSynthesis?: boolean;
+        model?: string;
+        thinkingLevel?: string;
+      };
+
+      const forecast = await runMultiTimeframeForecast({
+        assetId: typeof body.assetId === 'string' ? body.assetId.trim().slice(0, 64) : undefined,
+        symbol: typeof body.symbol === 'string' ? body.symbol.trim().slice(0, 64) : undefined,
+        marketType: body.marketType,
+        query: typeof body.query === 'string' ? body.query.trim().slice(0, 64) : undefined
+      });
+
+      let aiSynthesis = null;
+      let aiError: string | undefined;
+      if (body.includeAiSynthesis !== false) {
+        const synth = await generateGeminiForecastSynthesis(forecast, {
+          model: typeof body.model === 'string' ? body.model : undefined,
+          thinkingLevel: typeof body.thinkingLevel === 'string' ? body.thinkingLevel : undefined
+        });
+        aiSynthesis = synth.synthesis;
+        aiError = synth.error;
+      }
+
+      res.json({
+        ok: true,
+        forecast,
+        aiSynthesis,
+        aiError
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'خطا در اجرای پیش‌بینی چندتایم‌فریمی';
+      console.error('[api/ai/forecast]', msg);
+      res.status(500).json({ ok: false, error: msg });
+    }
+  });
+
+  app.post('/api/ai/chat', aiJson, async (req, res) => {
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+        message?: string;
+        history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+        activeContext?: {
+          assetId?: string;
+          symbol?: string;
+          name?: string;
+          marketType?: MarketType;
+          timeframe?: string;
+          activePattern?: string;
+          currentWave?: string;
+          currentPrice?: number;
+        };
+        skillId?: string;
+        model?: string;
+        thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH';
+      };
+
+      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
+      if (!message) {
+        res.status(400).json({ ok: false, error: 'متن پیام نمی‌تواند خالی باشد.' });
+        return;
+      }
+
+      const history = Array.isArray(body.history)
+        ? body.history
+            .filter(
+              h =>
+                h &&
+                (h.role === 'user' || h.role === 'assistant') &&
+                typeof h.content === 'string' &&
+                h.content.trim().length > 0
+            )
+            .slice(-12)
+            .map(h => ({ role: h.role, content: h.content.slice(0, 3000) }))
+        : [];
+
+      const agentResult = await runElliottAgentGraph({
+        message,
+        history,
+        activeContext: body.activeContext,
+        skillId: typeof body.skillId === 'string' ? body.skillId : undefined,
+        model: typeof body.model === 'string' ? body.model : undefined,
+        thinkingLevel: body.thinkingLevel
+      });
+
+      res.json({
+        ok: true,
+        ...agentResult
+      });
+    } catch (err) {
+      const formatted = err instanceof GeminiApiError ? err : formatGeminiError(err);
+      console.error('[api/ai/chat]', formatted.message);
+      res.status(formatted.statusCode).json({
+        ok: false,
+        code: formatted.code,
+        error: formatted.message
+      });
     }
   });
 
