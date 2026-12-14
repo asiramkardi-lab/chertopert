@@ -5602,23 +5602,40 @@ export class RulesEngine {
     const extractAlternatingSwings = (
       fromIdx: number,
       toIdx: number,
-      startType: 'HIGH' | 'LOW'
-    ): Array<{ idx: number; price: number; type: 'HIGH' | 'LOW' }> => {
+      startType: 'HIGH' | 'LOW',
+      minAmpFraction: number = 0
+    ): Array<{ idx: number; price: number; type: 'HIGH' | 'LOW'; strength: number }> => {
       const f = Math.max(0, Math.min(candles.length - 1, fromIdx));
       const t = Math.max(f, Math.min(candles.length - 1, toIdx));
       const subSlice = candles.slice(f, t + 1);
       if (subSlice.length < 4) return [];
 
-      const localWin = Math.min(getPivotWindowForTimeframe(timeframe), Math.max(1, Math.floor(subSlice.length / 10)));
+      const localWin = Math.min(
+        getPivotWindowForTimeframe(timeframe),
+        Math.max(1, Math.floor(subSlice.length / 10))
+      );
       let rawPivs = PivotDetector.detectPivots(subSlice, localWin, localWin, 0.65);
+      if (rawPivs.length < 4 && localWin > 2) {
+        const midWin = Math.max(2, Math.floor(localWin / 2));
+        rawPivs = PivotDetector.detectPivots(subSlice, midWin, midWin, 0.45);
+      }
       if (rawPivs.length < 4) {
         rawPivs = PivotDetector.detectPivots(subSlice, 1, 1, 0.35);
       }
       if (rawPivs.length < 4) {
-        rawPivs = PivotDetector.detectPivots(subSlice, 1, 1, 0.15);
+        rawPivs = PivotDetector.detectPivots(subSlice, 1, 1, 0.12);
       }
 
-      const stream: Array<{ idx: number; price: number; type: 'HIGH' | 'LOW' }> = [];
+      let sliceHigh = -Infinity;
+      let sliceLow = Infinity;
+      for (let i = 0; i < subSlice.length; i++) {
+        if (subSlice[i].high > sliceHigh) sliceHigh = subSlice[i].high;
+        if (subSlice[i].low < sliceLow) sliceLow = subSlice[i].low;
+      }
+      const totalHeight = Math.max(1e-8, sliceHigh - sliceLow);
+      const minAmp = totalHeight * Math.max(0, minAmpFraction);
+
+      const stream: Array<{ idx: number; price: number; type: 'HIGH' | 'LOW'; strength: number }> = [];
       for (const p of rawPivs) {
         const gIdx = f + p.index;
         if (gIdx <= f || gIdx >= t) continue;
@@ -5627,19 +5644,61 @@ export class RulesEngine {
         }
         const prev = stream[stream.length - 1];
         if (!prev) {
-          stream.push({ idx: gIdx, price: p.price, type: p.type });
+          stream.push({ idx: gIdx, price: p.price, type: p.type, strength: p.strength });
         } else if (prev.type === p.type) {
           const better =
             (p.type === 'HIGH' && p.price > prev.price) ||
             (p.type === 'LOW' && p.price < prev.price);
           if (better) {
-            stream[stream.length - 1] = { idx: gIdx, price: p.price, type: p.type };
+            stream[stream.length - 1] = { idx: gIdx, price: p.price, type: p.type, strength: p.strength };
           }
         } else {
-          stream.push({ idx: gIdx, price: p.price, type: p.type });
+          if (minAmp > 0 && Math.abs(p.price - prev.price) < minAmp) {
+            continue;
+          }
+          stream.push({ idx: gIdx, price: p.price, type: p.type, strength: p.strength });
         }
       }
       return stream;
+    };
+
+    // Evaluates Bahari C11 (3-candle rule) & C13 (degree proportionality) structural harmony for a candidate vertex sequence
+    const scoreBahariGeometryHarmony = (verts: WaveVertex[], windowSpan: number): number => {
+      if (verts.length < 3) return 0;
+      const barSpans: number[] = [];
+      const priceMoves: number[] = [];
+      let totalHeight = 0;
+      let minP = Infinity;
+      let maxP = -Infinity;
+      for (let i = 0; i < verts.length; i++) {
+        if (verts[i].price < minP) minP = verts[i].price;
+        if (verts[i].price > maxP) maxP = verts[i].price;
+        if (i > 0) {
+          barSpans.push(Math.max(1, verts[i].candleIndex - verts[i - 1].candleIndex));
+          priceMoves.push(Math.abs(verts[i].price - verts[i - 1].price));
+        }
+      }
+      totalHeight = Math.max(1e-8, maxP - minP);
+      let bonus = 0;
+
+      // C11: Prefer legs with >= 3 candles when the window is wide enough to support them
+      if (windowSpan >= barSpans.length * 3) {
+        const qualifiedLegs = barSpans.filter(b => b >= 3).length;
+        bonus += Math.round((qualifiedLegs / barSpans.length) * 6);
+        const crampedLegs = barSpans.filter(b => b < 2).length;
+        bonus -= crampedLegs * 3;
+      }
+
+      // C13: Penalize severe time distortion (> 6.5x ratio) or micro-noise legs (< 5% of leg height)
+      const minBar = Math.min(...barSpans);
+      const maxBar = Math.max(...barSpans);
+      if (minBar > 0 && maxBar / minBar > 6.5) {
+        bonus -= 4;
+      }
+      const tinyPriceLegs = priceMoves.filter(m => m / totalHeight < 0.05).length;
+      bonus -= tinyPriceLegs * 4;
+
+      return bonus;
     };
 
     const isBoundedChild = endIndex !== undefined;
@@ -5741,9 +5800,11 @@ export class RulesEngine {
 
       const segSpan = Math.max(4, cEnd.idx - c0.idx);
       const interiorEnd = Math.min(maxInt, Math.max(c0.idx + 2, cEnd.idx - 1));
-      const swings = extractAlternatingSwings(c0.idx, cEnd.idx, originType);
+      const swings = extractAlternatingSwings(c0.idx, cEnd.idx, originType, 0);
+      const structuralSwingsMid = extractAlternatingSwings(c0.idx, cEnd.idx, originType, 0.08);
+      const structuralSwingsMacro = extractAlternatingSwings(c0.idx, cEnd.idx, originType, 0.16);
 
-      // Proportional baseline A-B-C
+      // Proportional baseline A-B-C across classic Bahari corrective time ratios
       const aBaseRaw = pickPeak(
         c0.idx + Math.max(1, Math.round(segSpan * 0.14)),
         Math.min(interiorEnd - 1, c0.idx + Math.max(2, Math.round(segSpan * 0.45))),
@@ -5757,31 +5818,57 @@ export class RulesEngine {
       );
       const bBase = { ...bBaseRaw, idx: Math.max(aBase.idx + 1, Math.min(interiorEnd, bBaseRaw.idx)) };
 
-      // Collect candidate (A, B, C) triples from real alternating swings + proportional scan
+      // Collect candidate (A, B, C) triples from real structural swings + proportional scans
       const abcTriples: Array<{
         a: { idx: number; price: number };
         b: { idx: number; price: number };
         c: { idx: number; price: number };
       }> = [{ a: aBase, b: bBase, c: cEnd }];
 
-      for (let i = 0; i + 2 < swings.length; i++) {
-        const sA = swings[i];
-        const sB = swings[i + 1];
-        const sC = swings[i + 2];
-        if (sA.type === oppType && sB.type === originType && sC.type === oppType && sA.idx > c0.idx && sC.idx <= cEnd.idx) {
-          abcTriples.push({
-            a: sA,
-            b: sB,
-            c: isBoundedChild && contextTag === 'CHILD' ? cEnd : sC
-          });
+      for (const swingList of [structuralSwingsMacro, structuralSwingsMid, swings]) {
+        for (let i = 0; i + 2 < swingList.length; i++) {
+          const sA = swingList[i];
+          const sB = swingList[i + 1];
+          const sC = swingList[i + 2];
+          if (sA.type === oppType && sB.type === originType && sC.type === oppType && sA.idx > c0.idx && sC.idx <= cEnd.idx) {
+            abcTriples.push({
+              a: sA,
+              b: sB,
+              c: isBoundedChild && contextTag === 'CHILD' ? cEnd : sC
+            });
+          }
+        }
+        // Also pair any real swing (A, B) with cEnd when C finishes near the tail
+        for (let i = 0; i + 1 < swingList.length; i++) {
+          const sA = swingList[i];
+          const sB = swingList[i + 1];
+          if (sA.type === oppType && sB.type === originType && sA.idx > c0.idx && sB.idx < cEnd.idx) {
+            abcTriples.push({ a: sA, b: sB, c: cEnd });
+          }
         }
       }
-      // Also pair any real swing (A, B) with cEnd when C finishes near the tail
-      for (let i = 0; i + 1 < swings.length; i++) {
-        const sA = swings[i];
-        const sB = swings[i + 1];
-        if (sA.type === oppType && sB.type === originType && sA.idx > c0.idx && sB.idx < cEnd.idx) {
-          abcTriples.push({ a: sA, b: sB, c: cEnd });
+
+      // Additional proportional ratios for low-TF corrective windows with deep sub-swings
+      if (segSpan >= 8) {
+        for (const [fA, fB] of [
+          [0.34, 0.64],
+          [0.24, 0.56]
+        ]) {
+          const pA = pickPeak(
+            c0.idx + Math.max(1, Math.round(segSpan * (fA - 0.12))),
+            Math.min(interiorEnd - 1, c0.idx + Math.max(2, Math.round(segSpan * (fA + 0.12)))),
+            oppType
+          );
+          if (pA.idx > c0.idx && pA.idx < interiorEnd) {
+            const pB = pickPeak(
+              pA.idx + 1,
+              Math.min(interiorEnd, Math.max(pA.idx + 2, c0.idx + Math.round(segSpan * (fB + 0.14)))),
+              originType
+            );
+            if (pB.idx > pA.idx && pB.idx < cEnd.idx) {
+              abcTriples.push({ a: pA, b: pB, c: cEnd });
+            }
+          }
         }
       }
 
@@ -6242,7 +6329,7 @@ export class RulesEngine {
       !isBoundedChild && (w3.idx >= safeEnd - 10 || w4.idx >= safeEnd - 4);
 
     if ((isBoundedChild || !isActuallyPartial) && w5.idx > w4.idx) {
-      const idealVerts = [
+      const baseFiveVerts = [
         makeVert('0', v0.idx, v0.price),
         makeVert(fmt('1'), w1.idx, w1.price),
         makeVert(fmt('2'), w2.idx, w2.price),
@@ -6250,100 +6337,250 @@ export class RulesEngine {
         makeVert(fmt('4'), w4.idx, w4.price),
         makeVert(fmt('5'), w5.idx, w5.price, false)
       ];
-      const hasOverlap = isBull ? w4.price <= w1.price : w4.price >= w1.price;
-      const w3LenEst = Math.abs(w3.price - w2.price);
-      const w5LenEst = Math.abs(w5.price - w4.price);
 
-      scenarios.push(
-        mkScenario(
-          `sc_ideal_${Date.now()}_1`,
-          hasOverlap ? 'سیکل ایده‌آل ۵ موجی (نیازمند بررسی هم‌پوشانی)' : 'سیکل ایده‌آل ۵ موجی (Ideal Cycle)',
-          SCENARIO_COLORS[0],
-          'IDEAL_CYCLE',
-          idealVerts,
-          `موج ${fmt('5')} در حال تکمیل`,
-          false,
-          !hasOverlap
-        )
-      );
+      // Multi-sensitivity Bahari 19-session 5-wave discovery across real swings + prominence peaks + canonical Fibonacci ratios
+      // Critical on low timeframes (4H / 1H / 15M) where Wave 3 contains deep internal subwaves and single proportional guesses violate R1/R2/R3!
+      const motiveCandidateTuples: WaveVertex[][] = [baseFiveVerts];
+      const useFullMotiveSearch =
+        isBoundedChild || parentRole === 'MOTIVE' || ['4H', '1H', '15M'].includes(timeframe.toUpperCase());
 
-      scenarios.push(
-        mkScenario(
-          `sc_term_${Date.now()}_2`,
-          'سیکل ترمینال (Terminal — تداخل ۴ و ۱ / موج ۵ کوتاه)',
-          SCENARIO_COLORS[1],
-          'TERMINAL',
-          idealVerts,
-          `موج ${fmt('5')} ترمینال`,
-          false,
-          hasOverlap && w5LenEst < w3LenEst
-        )
-      );
+      if (useFullMotiveSearch && w5.idx - v0.idx >= 5) {
+        const impType: 'HIGH' | 'LOW' = isBull ? 'HIGH' : 'LOW';
+        const corrType: 'HIGH' | 'LOW' = isBull ? 'LOW' : 'HIGH';
+        const effSpan = w5.idx - v0.idx;
+        const innerMax = w5.idx - 1;
 
-      scenarios.push(
-        mkScenario(
-          `sc_antiterm_${Date.now()}_3`,
-          'سیکل آنتی‌ترمینال (Anti-Terminal — موج ۵ کشیده)',
-          SCENARIO_COLORS[2],
-          'ANTI_TERMINAL',
-          idealVerts,
-          `موج ${fmt('5')} کشیده`,
-          false,
-          false
-        )
-      );
+        const pushFiveTuple = (
+          p1: { idx: number; price: number },
+          p2: { idx: number; price: number },
+          p3: { idx: number; price: number },
+          p4: { idx: number; price: number }
+        ) => {
+          if (!(v0.idx < p1.idx && p1.idx < p2.idx && p2.idx < p3.idx && p3.idx < p4.idx && p4.idx < w5.idx)) {
+            return;
+          }
+          // Enforce basic directional polarity (W1 moves with trend, W2 retraces, W3 advances, W4 retraces, W5 advances)
+          const polarityOk = isBull
+            ? p1.price > v0.price && p2.price < p1.price && p3.price > p2.price && p4.price < p3.price && w5.price > p4.price
+            : p1.price < v0.price && p2.price > p1.price && p3.price < p2.price && p4.price > p3.price && w5.price < p4.price;
+          if (!polarityOk) return;
+          motiveCandidateTuples.push([
+            makeVert('0', v0.idx, v0.price),
+            makeVert(fmt('1'), p1.idx, p1.price),
+            makeVert(fmt('2'), p2.idx, p2.price),
+            makeVert(fmt('3'), p3.idx, p3.price),
+            makeVert(fmt('4'), p4.idx, p4.price),
+            makeVert(fmt('5'), w5.idx, w5.price, false)
+          ]);
+        };
 
-      scenarios.push(
-        mkScenario(
-          `sc_ldiag_${Date.now()}_4`,
-          'قطر پیشرو (Leading Diagonal 3-3-3-3-3)',
-          SCENARIO_COLORS[3],
-          'LEADING_DIAGONAL',
-          idealVerts,
-          `موج ${fmt('5')} قطر پیشرو`,
-          false,
-          false
-        )
-      );
+        // 1) Multi-sensitivity amplitude-filtered alternating swings
+        const swingSets = [
+          extractAlternatingSwings(v0.idx, w5.idx, corrType, 0.14),
+          extractAlternatingSwings(v0.idx, w5.idx, corrType, 0.08),
+          extractAlternatingSwings(v0.idx, w5.idx, corrType, 0.04),
+          extractAlternatingSwings(v0.idx, w5.idx, corrType, 0)
+        ];
+        for (const swList of swingSets) {
+          for (let i = 0; i + 3 < swList.length; i++) {
+            const s1 = swList[i];
+            const s2 = swList[i + 1];
+            const s3 = swList[i + 2];
+            const s4 = swList[i + 3];
+            if (s1.type === impType && s2.type === corrType && s3.type === impType && s4.type === corrType) {
+              pushFiveTuple(s1, s2, s3, s4);
+            }
+          }
+        }
 
-      scenarios.push(
-        mkScenario(
-          `sc_antildiag_${Date.now()}_4a`,
-          'قطر پیشرو آنتی (Anti-Leading Diagonal)',
-          SCENARIO_COLORS[7],
-          'ANTI_LEADING_DIAGONAL',
-          idealVerts,
-          `موج ${fmt('5')} قطر پیشرو آنتی`,
-          false,
-          false
-        )
-      );
+        // 2) Prominent non-contiguous swing combinations (skips Wave 3 internal 5-subwave ripples on 15M/1H!)
+        const rawSwings = swingSets[swingSets.length - 1];
+        const impPivots = rawSwings
+          .filter(s => s.type === impType && s.idx > v0.idx && s.idx < w5.idx)
+          .sort((a, b) => b.strength - a.strength)
+          .slice(0, 6)
+          .sort((a, b) => a.idx - b.idx);
+        const corrPivots = rawSwings
+          .filter(s => s.type === corrType && s.idx > v0.idx && s.idx < w5.idx)
+          .sort((a, b) => b.strength - a.strength)
+          .slice(0, 6)
+          .sort((a, b) => a.idx - b.idx);
 
-      scenarios.push(
-        mkScenario(
-          `sc_ediag_${Date.now()}_4b`,
-          'قطر پایانی (Ending Diagonal 3-3-3-3-3)',
-          SCENARIO_COLORS[5],
-          'ENDING_DIAGONAL',
-          idealVerts,
-          `موج ${fmt('5')} قطر پایانی`,
-          false,
-          false
-        )
-      );
+        for (let i1 = 0; i1 < impPivots.length; i1++) {
+          const p1 = impPivots[i1];
+          for (let i2 = 0; i2 < corrPivots.length; i2++) {
+            const p2 = corrPivots[i2];
+            if (p2.idx <= p1.idx) continue;
+            // Quick R1 pre-filter: Wave 2 must not break Wave 0 origin
+            if (isBull ? p2.price <= v0.price : p2.price >= v0.price) continue;
+            for (let i3 = i1 + 1; i3 < impPivots.length; i3++) {
+              const p3 = impPivots[i3];
+              if (p3.idx <= p2.idx) continue;
+              // Wave 3 must exceed Wave 1 peak
+              if (isBull ? p3.price <= p1.price : p3.price >= p1.price) continue;
+              for (let i4 = i2 + 1; i4 < corrPivots.length; i4++) {
+                const p4 = corrPivots[i4];
+                if (p4.idx <= p3.idx) continue;
+                pushFiveTuple(p1, p2, p3, p4);
+              }
+            }
+          }
+        }
 
-      scenarios.push(
-        mkScenario(
-          `sc_antidiag_${Date.now()}_4c`,
-          'آنتی‌قطر پایانی (Anti-Diagonal)',
-          SCENARIO_COLORS[6],
-          'ANTI_DIAGONAL',
-          idealVerts,
-          `موج ${fmt('5')} آنتی‌قطر`,
-          false,
-          false
-        )
-      );
+        // 3) Canonical Bahari Fibonacci-time proportional scans
+        const fibSplits: Array<[number, number, number, number]> = [
+          [0.18, 0.30, 0.64, 0.78],
+          [0.22, 0.36, 0.72, 0.86],
+          [0.14, 0.26, 0.60, 0.76],
+          [0.26, 0.42, 0.76, 0.88],
+          [0.16, 0.32, 0.68, 0.84]
+        ];
+        for (const [f1, f2, f3, f4] of fibSplits) {
+          const p1 = pickPeak(
+            v0.idx + Math.max(1, Math.round(effSpan * Math.max(0.05, f1 - 0.08))),
+            Math.min(innerMax - 3, v0.idx + Math.max(2, Math.round(effSpan * (f1 + 0.08)))),
+            impType
+          );
+          const p2 = pickPeak(
+            p1.idx + 1,
+            Math.min(innerMax - 2, Math.max(p1.idx + 2, v0.idx + Math.round(effSpan * (f2 + 0.08)))),
+            corrType
+          );
+          const p3 = pickPeak(
+            p2.idx + 1,
+            Math.min(innerMax - 1, Math.max(p2.idx + 2, v0.idx + Math.round(effSpan * (f3 + 0.08)))),
+            impType
+          );
+          const p4 = pickPeak(
+            p3.idx + 1,
+            Math.min(innerMax, Math.max(p3.idx + 2, v0.idx + Math.round(effSpan * (f4 + 0.08)))),
+            corrType
+          );
+          pushFiveTuple(p1, p2, p3, p4);
+        }
+      }
+
+      // Deduplicate candidate 5-wave tuples by candleIndex signature
+      const seenMotiveKeys = new Set<string>();
+      const uniqueMotiveTuples = motiveCandidateTuples
+        .filter(verts => {
+          const k = verts.map(v => v.candleIndex).join(',');
+          if (seenMotiveKeys.has(k)) return false;
+          seenMotiveKeys.add(k);
+          return true;
+        })
+        .slice(0, 28);
+
+      const motiveSpecs: Array<{
+        pattern: PatternFamily;
+        idSuffix: string;
+        color: string;
+        nameFor: (verts: WaveVertex[]) => string;
+        waveLabel: string;
+      }> = [
+        {
+          pattern: 'IDEAL_CYCLE',
+          idSuffix: '1',
+          color: SCENARIO_COLORS[0],
+          nameFor: verts => {
+            const ov = isBull ? verts[4].price <= verts[1].price : verts[4].price >= verts[1].price;
+            return ov ? 'سیکل ایده‌آل ۵ موجی (نیازمند بررسی هم‌پوشانی)' : 'سیکل ایده‌آل ۵ موجی (Ideal Cycle)';
+          },
+          waveLabel: `موج ${fmt('5')} در حال تکمیل`
+        },
+        {
+          pattern: 'TERMINAL',
+          idSuffix: '2',
+          color: SCENARIO_COLORS[1],
+          nameFor: () => 'سیکل ترمینال (Terminal — تداخل ۴ و ۱ / موج ۵ کوتاه)',
+          waveLabel: `موج ${fmt('5')} ترمینال`
+        },
+        {
+          pattern: 'ANTI_TERMINAL',
+          idSuffix: '3',
+          color: SCENARIO_COLORS[2],
+          nameFor: () => 'سیکل آنتی‌ترمینال (Anti-Terminal — موج ۵ کشیده)',
+          waveLabel: `موج ${fmt('5')} کشیده`
+        },
+        {
+          pattern: 'LEADING_DIAGONAL',
+          idSuffix: '4',
+          color: SCENARIO_COLORS[3],
+          nameFor: () => 'قطر پیشرو (Leading Diagonal 3-3-3-3-3)',
+          waveLabel: `موج ${fmt('5')} قطر پیشرو`
+        },
+        {
+          pattern: 'ANTI_LEADING_DIAGONAL',
+          idSuffix: '4a',
+          color: SCENARIO_COLORS[7],
+          nameFor: () => 'قطر پیشرو آنتی (Anti-Leading Diagonal)',
+          waveLabel: `موج ${fmt('5')} قطر پیشرو آنتی`
+        },
+        {
+          pattern: 'ENDING_DIAGONAL',
+          idSuffix: '4b',
+          color: SCENARIO_COLORS[5],
+          nameFor: () => 'قطر پایانی (Ending Diagonal 3-3-3-3-3)',
+          waveLabel: `موج ${fmt('5')} قطر پایانی`
+        },
+        {
+          pattern: 'ANTI_DIAGONAL',
+          idSuffix: '4c',
+          color: SCENARIO_COLORS[6],
+          nameFor: () => 'آنتی‌قطر پایانی (Anti-Diagonal)',
+          waveLabel: `موج ${fmt('5')} آنتی‌قطر`
+        }
+      ];
+
+      const tsMot = Date.now();
+      for (const spec of motiveSpecs) {
+        let bestVerts = baseFiveVerts;
+        let bestRankKey = -Infinity;
+
+        if (uniqueMotiveTuples.length > 1) {
+          for (const tuple of uniqueMotiveTuples) {
+            const vRes = this.validateStructure(
+              spec.pattern,
+              tuple,
+              inferredDir,
+              parentRole,
+              parentLegLabel || '',
+              candles,
+              { skipUnifiedDetection: true, skipSequenceValidation: true }
+            );
+            const hardPass = vRes.rules.filter(r => r.type === 'HARD').every(r => r.passed);
+            const harmony = scoreBahariGeometryHarmony(tuple, w5.idx - v0.idx);
+            const rankKey = (hardPass ? 1000 : 0) + vRes.validityScore + vRes.idealnessScore * 0.25 + harmony;
+            if (rankKey > bestRankKey) {
+              bestRankKey = rankKey;
+              bestVerts = tuple;
+            }
+          }
+        }
+
+        const hasOv = isBull ? bestVerts[4].price <= bestVerts[1].price : bestVerts[4].price >= bestVerts[1].price;
+        const w3LenEst = Math.abs(bestVerts[3].price - bestVerts[2].price);
+        const w5LenEst = Math.abs(bestVerts[5].price - bestVerts[4].price);
+        const defaultPrim =
+          spec.pattern === 'IDEAL_CYCLE'
+            ? !hasOv
+            : spec.pattern === 'TERMINAL'
+            ? hasOv && w5LenEst < w3LenEst
+            : false;
+
+        scenarios.push(
+          mkScenario(
+            `sc_${spec.pattern.toLowerCase()}_${tsMot}_${spec.idSuffix}`,
+            spec.nameFor(bestVerts),
+            spec.color,
+            spec.pattern,
+            bestVerts,
+            spec.waveLabel,
+            false,
+            defaultPrim
+          )
+        );
+      }
     }
 
     if (!isBoundedChild) {
@@ -7502,13 +7739,63 @@ export class RulesEngine {
       }));
     }
 
-    // MOTIVE child role sort
-    return scenarios.sort((a, b) => {
-      if (a.isPrimary && !b.isPrimary) return -1;
-      if (!a.isPrimary && b.isPrimary) return 1;
-      const scoreDiff = b.validityScore - a.validityScore;
-      if (Math.abs(scoreDiff) >= 8) return scoreDiff;
-      return this.getPatternPriorityRank(a.patternType) - this.getPatternPriorityRank(b.patternType);
+    // MOTIVE child role sort — strictly hard-rule-first + Bahari Session 9 §2.10 parent-slot awareness + C11/C13 harmony
+    const parentSlotNorm = (parentLegLabel || '').replace(/[()VW\s]/g, '').toUpperCase();
+    const isParentWave3 = /→3$|3$/.test(parentSlotNorm) && !/13|23/.test(parentSlotNorm);
+    const isParentWave1OrA = /→1$|→A$|1$|A$/.test(parentSlotNorm);
+    const isParentWave5OrC = /→5$|→C$|5$|C$/.test(parentSlotNorm);
+
+    const getMotiveChildScore = (sc: WaveScenario): number => {
+      const harmony = scoreBahariGeometryHarmony(sc.vertices, span);
+      let slotBonus = 0;
+      if (isParentWave3) {
+        if (sc.patternType === 'IDEAL_CYCLE') slotBonus += 8;
+        if (sc.patternType === 'ENDING_DIAGONAL' || sc.patternType === 'ANTI_DIAGONAL') slotBonus -= 10;
+        if (sc.patternType === 'LEADING_DIAGONAL' || sc.patternType === 'ANTI_LEADING_DIAGONAL') slotBonus -= 6;
+      } else if (isParentWave1OrA) {
+        if (sc.patternType === 'IDEAL_CYCLE' || sc.patternType === 'LEADING_DIAGONAL') slotBonus += 5;
+        if (sc.patternType === 'ENDING_DIAGONAL') slotBonus -= 8;
+      } else if (isParentWave5OrC) {
+        if (
+          sc.patternType === 'IDEAL_CYCLE' ||
+          sc.patternType === 'TERMINAL' ||
+          sc.patternType === 'ANTI_TERMINAL' ||
+          sc.patternType === 'ENDING_DIAGONAL'
+        ) {
+          slotBonus += 4;
+        }
+        if (sc.patternType === 'LEADING_DIAGONAL') slotBonus -= 6;
+      }
+      return sc.validityScore + sc.idealnessScore * 0.2 + harmony + slotBonus;
+    };
+
+    const isMotiveHardOk = (sc: WaveScenario) =>
+      sc.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed);
+
+    const sortedMotiveChildren = [...scenarios].sort((a, b) => {
+      const aHard = isMotiveHardOk(a);
+      const bHard = isMotiveHardOk(b);
+      if (aHard !== bHard) return aHard ? -1 : 1;
+      const aScore = getMotiveChildScore(a);
+      const bScore = getMotiveChildScore(b);
+      const diff = bScore - aScore;
+      if (Math.abs(diff) >= 6) return diff;
+      const priDiff = this.getPatternPriorityRank(a.patternType) - this.getPatternPriorityRank(b.patternType);
+      if (priDiff !== 0) return priDiff;
+      return diff;
+    });
+
+    const primaryMotiveId = sortedMotiveChildren[0]?.id;
+    let selectedMotiveCount = 0;
+    return sortedMotiveChildren.map(sc => {
+      const isPrim = sc.id === primaryMotiveId;
+      const shouldOverlay = isPrim || (isMotiveHardOk(sc) && selectedMotiveCount < 3);
+      if (shouldOverlay) selectedMotiveCount++;
+      return {
+        ...sc,
+        isPrimary: isPrim,
+        isSelectedForTree: shouldOverlay
+      };
     });
   }
 

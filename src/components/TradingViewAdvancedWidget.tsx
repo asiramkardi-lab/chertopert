@@ -118,6 +118,7 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
   );
 
   const [selectedSymbol, setSelectedSymbol] = useState<string>(mapping.tvSymbol);
+  const [selectedTimeframe, setSelectedTimeframe] = useState<string>(timeframe);
   const [customTickerInput, setCustomTickerInput] = useState<string>(mapping.tvSymbol);
   const [widgetLocale, setWidgetLocale] = useState<'fa_IR' | 'en'>('en');
   const [chartStyle, setChartStyle] = useState<string>('1');
@@ -155,7 +156,11 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isFullscreen]);
 
-  const tvInterval = useMemo(() => mapTimeframeToTradingViewInterval(timeframe), [timeframe]);
+  useEffect(() => {
+    setSelectedTimeframe(timeframe);
+  }, [timeframe]);
+
+  const tvInterval = useMemo(() => mapTimeframeToTradingViewInterval(selectedTimeframe), [selectedTimeframe]);
 
   const toggleStudy = (studyId: string) => {
     setSelectedStudies(prev =>
@@ -262,8 +267,8 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
     >
       {/* Ultra-Compact Single-Row TradingView Control Strip (Preserves Maximum Chart Height on Mobile) */}
       <div className="bg-slate-50/95 dark:bg-[#0b1326]/95 border-b border-slate-200 dark:border-slate-800 px-2 sm:px-3 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 text-[11px] shrink-0">
-        {/* Start: Back to Elliott Canvas + Quick Symbol Chips on Desktop */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        {/* Start: Back to Elliott Canvas + Live Timeframe Strip + Quick Symbol Chips */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             type="button"
             data-testid="tv-back-to-canvas"
@@ -281,14 +286,35 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
           <button
             type="button"
             onClick={() => setShowOptionsDrawer(v => !v)}
-            className="lg:hidden min-h-[32px] flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-mono text-[10.5px] font-bold truncate max-w-[135px] sm:max-w-[180px]"
+            className="hidden sm:flex xl:hidden min-h-[30px] sm:min-h-0 items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-mono text-[10.5px] font-bold truncate max-w-[130px] shrink-0"
             title="تغییر نماد و امکانات TradingView"
           >
             <span className="truncate" dir="ltr">{selectedSymbol.split(':').pop() || selectedSymbol}</span>
           </button>
 
-          <div className="hidden lg:flex items-center gap-0.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none">
-            {PRESET_TV_SYMBOLS.slice(0, 6).map(preset => (
+          <div
+            aria-label="تایم‌فریم زنده چارت"
+            data-testid="tv-live-timeframe-strip"
+            className="flex items-center gap-0.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none min-w-0"
+          >
+            {(['15M', '1H', '4H', '1D', '1W', '1M'] as const).map(tf => (
+              <button
+                key={tf}
+                type="button"
+                onClick={() => setSelectedTimeframe(tf)}
+                className={`px-1.5 sm:px-2 py-0.5 rounded-md font-mono text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                  selectedTimeframe === tf
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+
+          <div className="hidden xl:flex items-center gap-0.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 overflow-x-auto scrollbar-none">
+            {PRESET_TV_SYMBOLS.slice(0, 5).map(preset => (
               <button
                 key={preset.symbol}
                 type="button"
@@ -423,7 +449,7 @@ export const TradingViewAdvancedWidget: React.FC<TradingViewAdvancedWidgetProps>
       {/* Official TradingView Live Container (Absolute-anchored inside explicit min-height flex-1 so mobile height NEVER collapses) */}
       <div
         className={`flex-1 relative w-full ${
-          isFullscreen ? 'min-h-0' : 'min-h-[490px] sm:min-h-[530px] md:min-h-0'
+          isFullscreen ? 'min-h-0' : 'min-h-[520px] sm:min-h-[560px] md:min-h-0'
         }`}
       >
         <div ref={hostRef} className="absolute inset-0 w-full h-full" />

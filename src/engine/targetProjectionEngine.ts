@@ -33,6 +33,7 @@ import {
   WaveRole,
   WaveScenario
 } from '../types/elliott';
+import { BahariExpectedPathEngine } from './bahariExpectedPathEngine';
 
 const PATTERN_SHORT_FA: Record<PatternFamily, string> = {
   IDEAL_CYCLE: 'سیکل ایده‌آل ۵ موجی',
@@ -1611,7 +1612,15 @@ export class TargetProjectionEngine {
             sequencePhases: undefined
           }
         };
-        return this.projectScenario(scopedScenario, candles, parentRole, parentWaveLabel);
+        const subReport = this.projectScenario(scopedScenario, candles, parentRole, parentWaveLabel);
+        if (subReport.expectedPathPlan) {
+          subReport.expectedPathPlan = {
+            ...subReport.expectedPathPlan,
+            patternType: scenario.patternType,
+            effectivePatternType: lastPhase.patternType
+          };
+        }
+        return subReport;
       }
     }
 
@@ -2281,6 +2290,8 @@ export class TargetProjectionEngine {
       });
     }
 
+    const expectedPathPlan = BahariExpectedPathEngine.buildExpectedPath(scenario, candles, parentRole) || undefined;
+
     return {
       scenarioId: scenario.id,
       lastLegLabel,
@@ -2302,7 +2313,8 @@ export class TargetProjectionEngine {
       tmvPrimeApproxIdealWarningFa,
       fibValidation,
       fibValidationWarnings,
-      isWave5RetracementInvalid: Boolean(forbidWave5RetracementFa)
+      isWave5RetracementInvalid: Boolean(forbidWave5RetracementFa),
+      expectedPathPlan
     };
   }
 

@@ -664,6 +664,64 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                       </div>
                     </div>
 
+                    {/* Bahari 19-Session Expected Path Sequence Strip */}
+                    {report.expectedPathPlan && report.expectedPathPlan.points.length >= 2 && (
+                      <div
+                        data-testid="bahari-expected-path-panel"
+                        className="rounded-lg bg-cyan-50/50 dark:bg-cyan-950/20 border border-cyan-200 dark:border-cyan-500/30 p-2 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-cyan-800 dark:text-cyan-200">
+                            <GitBranch className="w-3.5 h-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
+                            <span>مسیر پیش‌بینی بهاری (۱۹ جلسه)</span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <ShieldCheck className="w-3 h-3 shrink-0" />
+                            <span>{report.expectedPathPlan.cadenceLabelFa}</span>
+                          </span>
+                        </div>
+
+                        <p className="text-[10px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                          {report.expectedPathPlan.summaryFa}
+                        </p>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                          {report.expectedPathPlan.points.slice(1).map((pt, idx) => (
+                            <div
+                              key={`exp-step-${pt.label}-${idx}`}
+                              title={`${pt.sessionRef}: ${pt.ruleNoteFa}`}
+                              className={`rounded-md px-1.5 py-1 border text-[9.5px] ${
+                                pt.phaseKind === 'POST_PATTERN_TRANSITION'
+                                  ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-500/35'
+                                  : 'bg-white/85 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-mono font-bold text-cyan-800 dark:text-cyan-200">
+                                  موج {pt.label}
+                                </span>
+                                <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400">
+                                  ({pt.internalSubwaves}موجی)
+                                </span>
+                              </div>
+                              <div className="font-mono font-bold text-slate-900 dark:text-white tabular-nums text-[10px]">
+                                {pt.price.toLocaleString()}
+                              </div>
+                              <div className="text-[9px] text-slate-600 dark:text-slate-400 truncate">
+                                {pt.ratioLabel}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {report.expectedPathPlan.warningsFa.length > 0 && (
+                          <div className="text-[9.5px] text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded px-2 py-1 leading-relaxed">
+                            {report.expectedPathPlan.warningsFa[0]}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {/* Grid-Based Target Price Levels with Intuitive Level Icons */}
                     {report.targets.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">

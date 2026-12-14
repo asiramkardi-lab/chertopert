@@ -47,6 +47,7 @@ import {
 import { adaptVerticesForPatternTransition } from '../engine/patternDrawingTools';
 import {
   alignSubwaveToParentInterval,
+  alignAndRevalidateSubwaveScenarios,
   resolveWindowCandleBounds,
   syncFractalHierarchyBottomUp,
   syncFractalHierarchyTopDown,
@@ -636,33 +637,16 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             endIdx
           );
 
-          return rawGenerated.map(sc => {
-            const aligned = alignSubwaveToParentInterval(
-              sc.vertices,
-              startIdx,
-              endIdx,
-              legCandles,
-              vStart.price,
-              vEnd.price
-            );
-            const val = RulesEngine.validateStructure(
-              sc.patternType,
-              aligned,
-              sc.direction,
-              role,
-              legLabel,
-              legCandles
-            );
-            return {
-              ...sc,
-              vertices: aligned,
-              validityScore: val.validityScore,
-              idealnessScore: val.idealnessScore,
-              confidenceScore: val.confidenceScore,
-              invalidationPrice: val.invalidationPrice,
-              targets: val.targets,
-              rulesResults: val.rules
-            };
+          return alignAndRevalidateSubwaveScenarios({
+            rawScenarios: rawGenerated,
+            startIdx,
+            endIdx,
+            candles: legCandles,
+            role,
+            direction,
+            waveLabel: legLabel,
+            parentStartPrice: vStart.price,
+            parentEndPrice: vEnd.price
           });
         };
 
@@ -2154,37 +2138,16 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         currentDrill.waveLabel,
         endIdx
       );
-      const freshSubs = rawGenerated.map(sc => {
-        const aligned = alignSubwaveToParentInterval(
-          sc.vertices,
-          startIdx,
-          endIdx,
-          activeChartCandles,
-          currentDrill.startPrice,
-          currentDrill.endPrice
-        );
-        const val = RulesEngine.validateStructure(
-          sc.patternType,
-          aligned,
-          sc.direction,
-          currentDrill.role,
-          currentDrill.waveLabel,
-          activeChartCandles
-        );
-        return RulesEngine.withScenarioValidationMetadata(
-          {
-            ...sc,
-            vertices: aligned,
-            validityScore: val.validityScore,
-            idealnessScore: val.idealnessScore,
-            confidenceScore: val.confidenceScore,
-            invalidationPrice: val.invalidationPrice,
-            targets: val.targets,
-            rulesResults: val.rules
-          },
-          val,
-          activeChartCandles
-        );
+      const freshSubs = alignAndRevalidateSubwaveScenarios({
+        rawScenarios: rawGenerated,
+        startIdx,
+        endIdx,
+        candles: activeChartCandles,
+        role: currentDrill.role,
+        direction: currentDrill.direction,
+        waveLabel: currentDrill.waveLabel,
+        parentStartPrice: currentDrill.startPrice,
+        parentEndPrice: currentDrill.endPrice
       });
       const existing = subScenariosByKey[currentDrillKey] || [];
       const merged = mergeRegeneratedCategoryScenarios({
@@ -2528,7 +2491,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         >
         {/* Chart Workspace */}
         <section
-          className={`flex-1 min-h-0 flex-col min-w-0 ${
+          className={`fei-chart-workspace-section flex-1 shrink-0 md:shrink min-h-0 flex-col min-w-0 ${
             wizardDock.dockPosition === 'TOP' || wizardDock.dockPosition === 'BOTTOM'
               ? 'md:min-h-[240px]'
               : ''
@@ -2536,8 +2499,8 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             wizardMobileView === 'PANEL'
               ? 'hidden md:flex md:h-full'
               : wizardMobileView === 'CHART'
-              ? 'flex h-[calc(100dvh-12rem)] min-h-[540px] sm:min-h-[580px] md:h-full md:min-h-0'
-              : 'flex h-[56dvh] min-h-[420px] sm:h-[58dvh] sm:min-h-[460px] md:h-full md:min-h-0'
+              ? 'flex h-[calc(100dvh-11.5rem)] min-h-[560px] sm:min-h-[600px] md:h-full md:min-h-0'
+              : 'flex h-[58dvh] min-h-[440px] sm:h-[60dvh] sm:min-h-[480px] md:h-full md:min-h-0'
           }`}
         >
           <ChartStudio

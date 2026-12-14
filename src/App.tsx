@@ -25,6 +25,7 @@ import { adaptVerticesForPatternTransition } from './engine/patternDrawingTools'
 import { deleteScenariosByIds, mergeRegeneratedCategoryScenarios } from './engine/scenarioBatchUtils';
 import {
   alignSubwaveToParentInterval,
+  alignAndRevalidateSubwaveScenarios,
   resolveWindowCandleBounds,
   syncFractalHierarchyBottomUp,
   syncFractalHierarchyTopDown,
@@ -137,6 +138,8 @@ interface StudioDrillEntry {
   degree: WaveDegree;
   startTimestamp: number;
   endTimestamp: number;
+  startPrice?: number;
+  endPrice?: number;
   legIndex: number;
 }
 
@@ -713,33 +716,16 @@ function AppWorkspaceShell() {
             waveLabel,
             endIdx
           );
-          return rawGenerated.map(sc => {
-            const aligned = alignSubwaveToParentInterval(
-              sc.vertices,
-              startIdx,
-              endIdx,
-              legCandles,
-              vStart.price,
-              vEnd.price
-            );
-            const val = RulesEngine.validateStructure(
-              sc.patternType,
-              aligned,
-              sc.direction,
-              role,
-              waveLabel,
-              legCandles
-            );
-            return {
-              ...sc,
-              vertices: aligned,
-              validityScore: val.validityScore,
-              idealnessScore: val.idealnessScore,
-              confidenceScore: val.confidenceScore,
-              invalidationPrice: val.invalidationPrice,
-              targets: val.targets,
-              rulesResults: val.rules
-            };
+          return alignAndRevalidateSubwaveScenarios({
+            rawScenarios: rawGenerated,
+            startIdx,
+            endIdx,
+            candles: legCandles,
+            role,
+            direction,
+            waveLabel,
+            parentStartPrice: vStart.price,
+            parentEndPrice: vEnd.price
           });
         };
 
@@ -780,6 +766,8 @@ function AppWorkspaceShell() {
           degree: targetDegree,
           startTimestamp,
           endTimestamp,
+          startPrice: vStart.price,
+          endPrice: vEnd.price,
           legIndex
         }
       ]);
@@ -836,6 +824,10 @@ function AppWorkspaceShell() {
   const handleStudioSwitchDrillTimeframe = useCallback(
     (newTf: string) => {
       if (!currentStudioDrill) return;
+      // Bahari C02 / N4: TSE Iran strictly disallows counting below 4H (1H & 15M invalid)
+      if (currentAsset.marketType === 'TSE_IRAN' && (newTf === '1H' || newTf === '15M')) {
+        return;
+      }
       const baseKey = currentStudioDrill.key.replace(/__[^_]+$/, '');
       const nextKey = `${baseKey}__${newTf}`;
       const nextDegree = getDegreeForTimeframe(newTf);
@@ -858,26 +850,16 @@ function AppWorkspaceShell() {
             currentStudioDrill.waveLabel,
             endIdx
           );
-          return rawGenerated.map(sc => {
-            const aligned = alignSubwaveToParentInterval(sc.vertices, startIdx, endIdx, legCandles);
-            const val = RulesEngine.validateStructure(
-              sc.patternType,
-              aligned,
-              sc.direction,
-              currentStudioDrill.role,
-              currentStudioDrill.waveLabel,
-              legCandles
-            );
-            return {
-              ...sc,
-              vertices: aligned,
-              validityScore: val.validityScore,
-              idealnessScore: val.idealnessScore,
-              confidenceScore: val.confidenceScore,
-              invalidationPrice: val.invalidationPrice,
-              targets: val.targets,
-              rulesResults: val.rules
-            };
+          return alignAndRevalidateSubwaveScenarios({
+            rawScenarios: rawGenerated,
+            startIdx,
+            endIdx,
+            candles: legCandles,
+            role: currentStudioDrill.role,
+            direction: currentStudioDrill.direction,
+            waveLabel: currentStudioDrill.waveLabel,
+            parentStartPrice: currentStudioDrill.startPrice,
+            parentEndPrice: currentStudioDrill.endPrice
           });
         };
 
@@ -1606,35 +1588,16 @@ function AppWorkspaceShell() {
         currentStudioDrill.waveLabel,
         endIdx
       );
-      const freshSubs = rawGenerated.map(sc => {
-        const aligned = alignSubwaveToParentInterval(
-          sc.vertices,
-          startIdx,
-          endIdx,
-          effectiveCandles
-        );
-        const val = RulesEngine.validateStructure(
-          sc.patternType,
-          aligned,
-          sc.direction,
-          currentStudioDrill.role,
-          currentStudioDrill.waveLabel,
-          effectiveCandles
-        );
-        return RulesEngine.withScenarioValidationMetadata(
-          {
-            ...sc,
-            vertices: aligned,
-            validityScore: val.validityScore,
-            idealnessScore: val.idealnessScore,
-            confidenceScore: val.confidenceScore,
-            invalidationPrice: val.invalidationPrice,
-            targets: val.targets,
-            rulesResults: val.rules
-          },
-          val,
-          effectiveCandles
-        );
+      const freshSubs = alignAndRevalidateSubwaveScenarios({
+        rawScenarios: rawGenerated,
+        startIdx,
+        endIdx,
+        candles: effectiveCandles,
+        role: currentStudioDrill.role,
+        direction: currentStudioDrill.direction,
+        waveLabel: currentStudioDrill.waveLabel,
+        parentStartPrice: currentStudioDrill.startPrice,
+        parentEndPrice: currentStudioDrill.endPrice
       });
 
       const merged = mergeRegeneratedCategoryScenarios({
@@ -2017,7 +1980,7 @@ function AppWorkspaceShell() {
 
   return (
     <div
-      className="min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200"
+      className="fei-app-shell min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200"
       dir="rtl"
     >
       {/* Top 3-Zone Header Bar (Two-row full-grid nav on small mobile <640px; sleek single-row on mobile/tablet landscape & desktop) */}
@@ -2036,12 +1999,12 @@ function AppWorkspaceShell() {
           </span>
         </div>
 
-        {/* Zone 2: Primary Mode Navigation (smooth hover animations + optional Compact Mode) */}
+        {/* Zone 2: Primary Mode Navigation (fluid hover/label transitions + persisted Compact Mode) */}
         <nav
           aria-label="ناوبری اصلی"
           data-testid="primary-nav"
           data-compact={isNavCompact ? 'true' : 'false'}
-          className={`fei-app-nav order-3 sm:order-none w-full sm:w-auto sm:flex-initial bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0 transition-all duration-200 ${
+          className={`fei-app-nav order-3 sm:order-none w-full sm:w-auto sm:flex-initial bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0 ${
             isNavCompact
               ? 'flex items-center justify-between sm:justify-start gap-0.5 rounded-lg p-0.5'
               : 'grid grid-cols-[1fr_1fr_1fr_1fr_auto] sm:flex sm:items-center gap-0.5 md:gap-1 rounded-xl p-0.5 sm:p-1'
@@ -2058,7 +2021,7 @@ function AppWorkspaceShell() {
               isNavCompact
                 ? appMode === 'WIZARD'
                   ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
-                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] gap-0 px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
                 : appMode === 'WIZARD'
                 ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
                 : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
@@ -2069,7 +2032,12 @@ function AppWorkspaceShell() {
                 appMode === 'WIZARD' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500'
               }`}
             />
-            {(!isNavCompact || appMode === 'WIZARD') && <span className="truncate">ویزارد</span>}
+            <span
+              className="fei-nav-label-wrap"
+              data-collapsed={isNavCompact && appMode !== 'WIZARD' ? 'true' : 'false'}
+            >
+              <span className="truncate">ویزارد</span>
+            </span>
             {appMode === 'WIZARD' && (
               <span aria-hidden="true" className="fei-nav-active-bar bg-indigo-500 dark:bg-indigo-400" />
             )}
@@ -2086,7 +2054,7 @@ function AppWorkspaceShell() {
               isNavCompact
                 ? appMode === 'STUDIO'
                   ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
-                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] gap-0 px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
                 : appMode === 'STUDIO'
                 ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
                 : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
@@ -2097,14 +2065,21 @@ function AppWorkspaceShell() {
                 appMode === 'STUDIO' ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 dark:text-slate-500'
               }`}
             />
-            {(!isNavCompact || appMode === 'STUDIO') && (
-              <>
-                <span className={isNavCompact ? 'truncate' : 'hidden md:inline'}>
-                  {isNavCompact ? 'میزکار' : 'میزکار آزاد'}
-                </span>
-                {!isNavCompact && <span className="md:hidden truncate">میزکار</span>}
-              </>
-            )}
+            <span
+              className="fei-nav-label-wrap"
+              data-collapsed={isNavCompact && appMode !== 'STUDIO' ? 'true' : 'false'}
+            >
+              <span className="truncate">
+                {isNavCompact ? (
+                  'میزکار'
+                ) : (
+                  <>
+                    <span className="hidden md:inline">میزکار آزاد</span>
+                    <span className="md:hidden">میزکار</span>
+                  </>
+                )}
+              </span>
+            </span>
             {appMode === 'STUDIO' && (
               <span aria-hidden="true" className="fei-nav-active-bar bg-indigo-500 dark:bg-indigo-400" />
             )}
@@ -2114,7 +2089,7 @@ function AppWorkspaceShell() {
             aria-hidden="true"
             className={`${
               isNavCompact ? 'block mx-0.5 h-3.5' : 'hidden sm:block mx-0.5 md:mx-1 h-4'
-            } w-px bg-slate-200 dark:bg-slate-700/80 shrink-0`}
+            } w-px bg-slate-200 dark:bg-slate-700/80 shrink-0 transition-all duration-200`}
           />
 
           <button
@@ -2128,7 +2103,7 @@ function AppWorkspaceShell() {
               isNavCompact
                 ? appMode === 'MCP_API'
                   ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
-                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] gap-0 px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
                 : appMode === 'MCP_API'
                 ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
                 : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
@@ -2139,16 +2114,22 @@ function AppWorkspaceShell() {
                 appMode === 'MCP_API' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400 dark:text-slate-500'
               }`}
             />
-            {(!isNavCompact || appMode === 'MCP_API') &&
-              (isNavCompact ? (
-                <span className="truncate">MCP/API</span>
-              ) : (
-                <>
-                  <span className="hidden md:inline">MCP و API</span>
-                  <span className="hidden min-[380px]:inline md:hidden truncate">MCP/API</span>
-                  <span className="min-[380px]:hidden">API</span>
-                </>
-              ))}
+            <span
+              className="fei-nav-label-wrap"
+              data-collapsed={isNavCompact && appMode !== 'MCP_API' ? 'true' : 'false'}
+            >
+              <span className="truncate">
+                {isNavCompact ? (
+                  'MCP/API'
+                ) : (
+                  <>
+                    <span className="hidden md:inline">MCP و API</span>
+                    <span className="hidden min-[380px]:inline md:hidden">MCP/API</span>
+                    <span className="min-[380px]:hidden">API</span>
+                  </>
+                )}
+              </span>
+            </span>
             {appMode === 'MCP_API' && (
               <span aria-hidden="true" className="fei-nav-active-bar bg-cyan-500 dark:bg-cyan-400" />
             )}
@@ -2165,7 +2146,7 @@ function AppWorkspaceShell() {
               isNavCompact
                 ? appMode === 'DOCS'
                   ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
-                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] gap-0 px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
                 : appMode === 'DOCS'
                 ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
                 : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
@@ -2176,7 +2157,12 @@ function AppWorkspaceShell() {
                 appMode === 'DOCS' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'
               }`}
             />
-            {(!isNavCompact || appMode === 'DOCS') && <span className="truncate">مستندات</span>}
+            <span
+              className="fei-nav-label-wrap"
+              data-collapsed={isNavCompact && appMode !== 'DOCS' ? 'true' : 'false'}
+            >
+              <span className="truncate">مستندات</span>
+            </span>
             {appMode === 'DOCS' && (
               <span aria-hidden="true" className="fei-nav-active-bar bg-emerald-500 dark:bg-emerald-400" />
             )}
@@ -2194,7 +2180,7 @@ function AppWorkspaceShell() {
             aria-label={isNavCompact ? 'بازگشت به نمای استاندارد نوار ناوبری' : 'فعال‌سازی حالت فشرده نوار ناوبری'}
             title={isNavCompact ? 'نمای استاندارد نوار ناوبری' : 'حالت فشرده نوار ناوبری (Compact)'}
             onClick={toggleNavCompact}
-            className={`fei-nav-btn flex items-center justify-center rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`fei-nav-btn flex items-center justify-center rounded-lg shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               isNavCompact
                 ? 'min-h-[30px] min-w-[30px] sm:min-h-[26px] sm:min-w-[26px] p-1 bg-indigo-50/90 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 ring-1 ring-indigo-200/80 dark:ring-indigo-800/70'
                 : 'min-h-[36px] min-w-[30px] sm:min-h-[30px] sm:min-w-[28px] p-1 text-slate-400 hover:text-slate-700 hover:bg-white/75 dark:text-slate-500 dark:hover:text-slate-200 dark:hover:bg-slate-800/60'
@@ -2440,14 +2426,14 @@ function AppWorkspaceShell() {
           <div className={`flex-1 min-h-0 flex ${isAuditHorizontalDock ? 'flex-col' : 'flex-col md:flex-row'} gap-2.5 md:gap-3 md:overflow-hidden`}>
           <div className={`order-2 flex-1 min-w-0 min-h-0 flex flex-col ${getFlexDirectionForDock(studioDock.dockPosition)} gap-2.5 md:gap-3 md:overflow-hidden`}>
             <section
-              className={`flex-1 min-h-0 flex-col min-w-0 gap-2 ${
+              className={`fei-chart-workspace-section flex-1 shrink-0 md:shrink min-h-0 flex-col min-w-0 gap-2 ${
                 isVerticalDock ? 'md:min-h-[260px]' : ''
               } ${
                 studioMobileView === 'PANEL'
                   ? 'hidden md:flex md:h-full'
                   : studioMobileView === 'CHART'
-                  ? 'flex h-[calc(100dvh-10.5rem)] min-h-[560px] sm:min-h-[600px] md:h-full md:min-h-0'
-                  : 'flex h-[58dvh] min-h-[440px] sm:h-[60dvh] sm:min-h-[480px] md:h-full md:min-h-0'
+                  ? 'flex h-[calc(100dvh-10rem)] min-h-[580px] sm:min-h-[620px] md:h-full md:min-h-0'
+                  : 'flex h-[60dvh] min-h-[460px] sm:h-[62dvh] sm:min-h-[500px] md:h-full md:min-h-0'
               }`}
             >
               {scenarioCreationError && (

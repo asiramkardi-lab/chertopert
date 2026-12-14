@@ -109,8 +109,52 @@ export function resolveWindowCandleBounds(
 }
 
 /**
+ * Resolves candle-safe anchor prices for a lower-timeframe drill-down window.
+ * Keeps the parent's exact vertex price when it lies within the lower-TF boundary candle's OHLC range
+ * (plus a small tolerance), and snaps cleanly to the lower-TF boundary candle's directional extreme
+ * when live lower-TF data diverges from the higher-TF candle wick (preventing vertical spikes off candles).
+ */
+export function resolveCandleSafeAnchorPrices(
+  candles: Candle[],
+  startIdx: number,
+  endIdx: number,
+  direction: 'BULLISH' | 'BEARISH',
+  parentStartPrice?: number,
+  parentEndPrice?: number
+): { startPrice?: number; endPrice?: number } {
+  if (candles.length === 0) {
+    return { startPrice: parentStartPrice, endPrice: parentEndPrice };
+  }
+  const safeStart = Math.max(0, Math.min(candles.length - 1, startIdx));
+  const safeEnd = Math.max(safeStart, Math.min(candles.length - 1, endIdx));
+  const cStart = candles[safeStart];
+  const cEnd = candles[safeEnd];
+  const isBull = direction === 'BULLISH';
+
+  const snapOne = (candle: Candle, parentPrice: number | undefined, preferLow: boolean): number | undefined => {
+    const fallbackExtreme = preferLow ? candle.low : candle.high;
+    if (typeof parentPrice !== 'number' || !Number.isFinite(parentPrice)) {
+      return fallbackExtreme;
+    }
+    const barRange = Math.max(candle.high - candle.low, Math.abs(candle.close) * 0.004);
+    const tol = barRange * 0.35;
+    if (parentPrice >= candle.low - tol && parentPrice <= candle.high + tol) {
+      return parentPrice;
+    }
+    return fallbackExtreme;
+  };
+
+  return {
+    startPrice: snapOne(cStart, parentStartPrice, isBull),
+    endPrice: snapOne(cEnd, parentEndPrice, !isBull)
+  };
+}
+
+/**
  * Enforces that a subwave scenario's vertices span EXACTLY [startIdx, endIdx]
  * (first vertex pinned at startIdx, last vertex pinned at endIdx, internal vertices strictly ordered inside).
+ * Whenever an internal vertex's candleIndex must be moved/clamped, its price is snapped to the actual
+ * candlestick extreme (high for local peaks, low for local troughs) so waves never detach from candles.
  */
 export function alignSubwaveToParentInterval(
   vertices: WaveVertex[],
@@ -140,11 +184,36 @@ export function alignSubwaveToParentInterval(
   const span = Math.max(n - 1, safeEnd - safeStart);
   const cloned = vertices.map(v => ({ ...v }));
 
+  // Infer overall bullish/bearish polarity so moved internal vertices snap to the true peak (high) or trough (low)
+  const inferredStartPrice =
+    typeof anchorStartPrice === 'number' && Number.isFinite(anchorStartPrice)
+      ? anchorStartPrice
+      : vertices[0].price;
+  const inferredEndPrice =
+    typeof anchorEndPrice === 'number' && Number.isFinite(anchorEndPrice)
+      ? anchorEndPrice
+      : vertices[n - 1].price;
+  const isOverallBull = inferredEndPrice >= inferredStartPrice;
+
+  const inferVertexWantsHigh = (i: number): boolean => {
+    const prevP = vertices[i - 1]?.price;
+    const currP = vertices[i]?.price;
+    const nextP = vertices[i + 1]?.price;
+    if (Number.isFinite(prevP) && Number.isFinite(currP) && Number.isFinite(nextP)) {
+      if (currP >= prevP && currP >= nextP) return true;
+      if (currP <= prevP && currP <= nextP) return false;
+    }
+    // Fallback to alternating Elliott parity (odd vertices = peaks in bullish, troughs in bearish)
+    return isOverallBull ? i % 2 === 1 : i % 2 === 0;
+  };
+
   // Pin first vertex strictly to parent start candle
   cloned[0].candleIndex = safeStart;
   cloned[0].timestamp = candles[safeStart].timestamp;
   if (typeof anchorStartPrice === 'number' && Number.isFinite(anchorStartPrice)) {
     cloned[0].price = anchorStartPrice;
+  } else if (vertices[0].candleIndex !== safeStart && candles[safeStart]) {
+    cloned[0].price = isOverallBull ? candles[safeStart].low : candles[safeStart].high;
   }
 
   // Pin last vertex strictly to parent end candle
@@ -152,6 +221,8 @@ export function alignSubwaveToParentInterval(
   cloned[n - 1].timestamp = candles[safeEnd].timestamp;
   if (typeof anchorEndPrice === 'number' && Number.isFinite(anchorEndPrice)) {
     cloned[n - 1].price = anchorEndPrice;
+  } else if (vertices[n - 1].candleIndex !== safeEnd && candles[safeEnd]) {
+    cloned[n - 1].price = isOverallBull ? candles[safeEnd].high : candles[safeEnd].low;
   }
 
   // Distribute/clamp internal vertices strictly inside (safeStart, safeEnd) with monotone increasing indices
@@ -159,9 +230,10 @@ export function alignSubwaveToParentInterval(
     const oldStart = vertices[0].candleIndex;
     const oldSpan = Math.max(1, vertices[n - 1].candleIndex - oldStart);
     for (let i = 1; i < n - 1; i++) {
+      const origIdx = cloned[i].candleIndex;
       const minAllowed = cloned[i - 1].candleIndex + 1;
       const maxAllowed = safeEnd - (n - 1 - i);
-      let candidate = cloned[i].candleIndex;
+      let candidate = origIdx;
       if (candidate <= safeStart || candidate >= safeEnd) {
         const ratio = (vertices[i].candleIndex - oldStart) / oldSpan;
         candidate = safeStart + Math.round(ratio * span);
@@ -170,19 +242,129 @@ export function alignSubwaveToParentInterval(
       cloned[i].candleIndex = clampedIdx;
       if (candles[clampedIdx]) {
         cloned[i].timestamp = candles[clampedIdx].timestamp;
+        if (clampedIdx !== origIdx) {
+          cloned[i].price = inferVertexWantsHigh(i) ? candles[clampedIdx].high : candles[clampedIdx].low;
+        }
       }
     }
   } else {
+    const availableSpan = Math.max(0, safeEnd - safeStart);
     for (let i = 1; i < n - 1; i++) {
-      const clampedIdx = Math.max(safeStart, Math.min(safeEnd, cloned[i].candleIndex));
+      const origIdx = cloned[i].candleIndex;
+      const proportionalIdx = safeStart + Math.round((i / (n - 1)) * availableSpan);
+      const clampedIdx = Math.max(safeStart, Math.min(safeEnd, proportionalIdx));
       cloned[i].candleIndex = clampedIdx;
       if (candles[clampedIdx]) {
         cloned[i].timestamp = candles[clampedIdx].timestamp;
+        if (clampedIdx !== origIdx) {
+          cloned[i].price = inferVertexWantsHigh(i) ? candles[clampedIdx].high : candles[clampedIdx].low;
+        }
       }
     }
   }
 
   return cloned;
+}
+
+/**
+ * Aligns, re-validates, hydrates Bahari 19-session metadata, and re-ranks subwave scenarios
+ * strictly hard-rule-first so low-timeframe drill-downs never surface a broken wave count as primary.
+ */
+export function alignAndRevalidateSubwaveScenarios(params: {
+  rawScenarios: WaveScenario[];
+  startIdx: number;
+  endIdx: number;
+  candles: Candle[];
+  role: WaveRole;
+  direction: 'BULLISH' | 'BEARISH';
+  waveLabel: string;
+  parentStartPrice?: number;
+  parentEndPrice?: number;
+}): WaveScenario[] {
+  const {
+    rawScenarios,
+    startIdx,
+    endIdx,
+    candles,
+    role,
+    direction,
+    waveLabel,
+    parentStartPrice,
+    parentEndPrice
+  } = params;
+
+  const { startPrice, endPrice } = resolveCandleSafeAnchorPrices(
+    candles,
+    startIdx,
+    endIdx,
+    direction,
+    parentStartPrice,
+    parentEndPrice
+  );
+
+  const revalidated = rawScenarios.map(sc => {
+    const aligned = alignSubwaveToParentInterval(
+      sc.vertices,
+      startIdx,
+      endIdx,
+      candles,
+      startPrice,
+      endPrice
+    );
+    const val = RulesEngine.validateStructure(
+      sc.patternType,
+      aligned,
+      sc.direction,
+      role,
+      waveLabel,
+      candles
+    );
+    return RulesEngine.withScenarioValidationMetadata(
+      {
+        ...sc,
+        vertices: aligned,
+        validityScore: val.validityScore,
+        idealnessScore: val.idealnessScore,
+        confidenceScore: val.confidenceScore,
+        invalidationPrice: val.invalidationPrice,
+        targets: val.targets,
+        rulesResults: val.rules
+      },
+      val,
+      candles
+    );
+  });
+
+  const isHardOk = (sc: WaveScenario) =>
+    sc.rulesResults.filter(r => r.type === 'HARD').every(r => r.passed) &&
+    !sc.isExcludedRunningFlat &&
+    !sc.isInvalidTriangle;
+
+  const sorted = [...revalidated].sort((a, b) => {
+    const aOk = isHardOk(a);
+    const bOk = isHardOk(b);
+    if (aOk !== bOk) return aOk ? -1 : 1;
+    const scoreDiff = b.validityScore - a.validityScore;
+    if (Math.abs(scoreDiff) >= 6) return scoreDiff;
+    const priDiff =
+      RulesEngine.getPatternPriorityRank(a.patternType) -
+      RulesEngine.getPatternPriorityRank(b.patternType);
+    if (priDiff !== 0) return priDiff;
+    return scoreDiff;
+  });
+
+  const primaryId = sorted[0]?.id;
+  let selectedCount = 0;
+  return sorted.map(sc => {
+    const isPrim = sc.id === primaryId;
+    const shouldOverlay = isPrim || (isHardOk(sc) && selectedCount < 3);
+    if (shouldOverlay) selectedCount++;
+    return {
+      ...sc,
+      isPrimary: isPrim,
+      isSelectedForTree: shouldOverlay
+    };
+  });
 }
 
 /**

@@ -79,36 +79,84 @@ export class PivotDetector {
     adaptiveAtrMult: number = 1.0
   ): PivotPoint[] {
     const pivots: PivotPoint[] = [];
-    if (candles.length < leftBars + rightBars + 1) return pivots;
+    if (candles.length < 3) return pivots;
+
+    const requestedLeft = Math.max(1, Math.round(leftBars));
+    const requestedRight = Math.max(1, Math.round(rightBars));
+    const maxSafeWindow = Math.max(1, Math.floor((candles.length - 1) / 2));
+    const effLeft =
+      candles.length >= requestedLeft + requestedRight + 1
+        ? requestedLeft
+        : Math.max(1, Math.min(requestedLeft, maxSafeWindow));
+    const effRight =
+      candles.length >= requestedLeft + requestedRight + 1
+        ? requestedRight
+        : Math.max(1, Math.min(requestedRight, Math.max(1, candles.length - 1 - effLeft)));
+
+    if (candles.length < effLeft + effRight + 1) return pivots;
 
     const atr = this.calculateATR(candles, 14);
+    const enforceProminence = adaptiveAtrMult > 0.25;
 
-    for (let i = leftBars; i < candles.length - rightBars; i++) {
+    for (let i = effLeft; i < candles.length - effRight; i++) {
       const current = candles[i];
-      const threshold = (atr[i] || (current.high * 0.01)) * adaptiveAtrMult;
+      const localAtr = atr[i] || Math.max(current.high - current.low, current.high * 0.005);
+      const threshold = localAtr * adaptiveAtrMult;
 
-      // Check Swing High
+      // Check Swing High (plateau-safe: strictly greater than right, >= left -> emits exactly one peak on flat tops)
       let isHigh = true;
-      for (let j = i - leftBars; j <= i + rightBars; j++) {
-        if (j !== i && candles[j].high >= current.high) {
+      let windowMinLow = current.low;
+      let windowMaxHigh = current.high;
+      for (let j = i - effLeft; j <= i + effRight; j++) {
+        if (candles[j].low < windowMinLow) windowMinLow = candles[j].low;
+        if (candles[j].high > windowMaxHigh) windowMaxHigh = candles[j].high;
+        if (j < i && candles[j].high >= current.high) {
           isHigh = false;
-          break;
+        } else if (j > i && candles[j].high > current.high) {
+          isHigh = false;
         }
       }
 
-      // Check Swing Low
+      // Check Swing Low (plateau-safe: emits exactly one trough on flat bottoms)
       let isLow = true;
-      for (let j = i - leftBars; j <= i + rightBars; j++) {
-        if (j !== i && candles[j].low <= current.low) {
+      for (let j = i - effLeft; j <= i + effRight; j++) {
+        if (j < i && candles[j].low <= current.low) {
+          isLow = false;
+          break;
+        } else if (j > i && candles[j].low < current.low) {
           isLow = false;
           break;
         }
       }
 
+      // Enforce ATR prominence filter against micro-noise wicks on low timeframes (15M / 1H)
+      if (isHigh && enforceProminence) {
+        const highProminence = current.high - windowMinLow;
+        if (highProminence < threshold * 0.55) {
+          isHigh = false;
+        }
+      }
+      if (isLow && enforceProminence) {
+        const lowProminence = windowMaxHigh - current.low;
+        if (lowProminence < threshold * 0.55) {
+          isLow = false;
+        }
+      }
+
+      // If an outside bar qualifies as both high and low, choose the stronger directional extreme
+      if (isHigh && isLow) {
+        if (current.high - windowMinLow >= windowMaxHigh - current.low) {
+          isLow = false;
+        } else {
+          isHigh = false;
+        }
+      }
+
       if (isHigh) {
-        // Count consecutive bullish candles leading to high (Minimum 3-candle qualification)
+        // Count consecutive bullish candles leading to high (Bahari C11 minimum 3-candle qualification)
         let consecutiveBullish = 0;
-        for (let k = i - 1; k >= Math.max(0, i - 6); k--) {
+        for (let k = i; k >= Math.max(0, i - 6); k--) {
+          if (k === i && candles[k].close < candles[k].open) continue;
           if (candles[k].close >= candles[k].open) {
             consecutiveBullish++;
           } else {
@@ -116,10 +164,14 @@ export class PivotDetector {
           }
         }
 
-        // Shadow exception: check if upper shadow is very long in strong momentum
-        const body = Math.abs(current.close - current.open);
-        const upperShadow = current.high - Math.max(current.close, current.open);
-        const isShadowException = upperShadow > body * 2 && consecutiveBullish >= 2;
+        // Bahari C11 Shadow exception: strong momentum candle with elongated rejection shadow
+        const body = Math.max(1e-8, Math.abs(current.close - current.open));
+        const fullRange = Math.max(1e-8, current.high - current.low);
+        const upperShadow = Math.max(0, current.high - Math.max(current.close, current.open));
+        const isShadowException =
+          (upperShadow >= body * 1.8 && fullRange >= localAtr * 1.25) ||
+          (upperShadow > body * 2 && consecutiveBullish >= 2);
+        const prominenceRatio = (current.high - windowMinLow) / Math.max(1e-8, localAtr);
 
         pivots.push({
           index: i,
@@ -128,11 +180,20 @@ export class PivotDetector {
           type: 'HIGH',
           consecutiveCandles: consecutiveBullish,
           isShadowException,
-          strength: Math.min(100, Math.round(50 + consecutiveBullish * 10))
+          strength: Math.min(
+            100,
+            Math.round(
+              45 +
+                Math.min(30, consecutiveBullish * 10) +
+                Math.min(25, prominenceRatio * 8) +
+                (isShadowException ? 5 : 0)
+            )
+          )
         });
       } else if (isLow) {
         let consecutiveBearish = 0;
-        for (let k = i - 1; k >= Math.max(0, i - 6); k--) {
+        for (let k = i; k >= Math.max(0, i - 6); k--) {
+          if (k === i && candles[k].close > candles[k].open) continue;
           if (candles[k].close <= candles[k].open) {
             consecutiveBearish++;
           } else {
@@ -140,9 +201,13 @@ export class PivotDetector {
           }
         }
 
-        const body = Math.abs(current.close - current.open);
-        const lowerShadow = Math.min(current.close, current.open) - current.low;
-        const isShadowException = lowerShadow > body * 2 && consecutiveBearish >= 2;
+        const body = Math.max(1e-8, Math.abs(current.close - current.open));
+        const fullRange = Math.max(1e-8, current.high - current.low);
+        const lowerShadow = Math.max(0, Math.min(current.close, current.open) - current.low);
+        const isShadowException =
+          (lowerShadow >= body * 1.8 && fullRange >= localAtr * 1.25) ||
+          (lowerShadow > body * 2 && consecutiveBearish >= 2);
+        const prominenceRatio = (windowMaxHigh - current.low) / Math.max(1e-8, localAtr);
 
         pivots.push({
           index: i,
@@ -151,7 +216,15 @@ export class PivotDetector {
           type: 'LOW',
           consecutiveCandles: consecutiveBearish,
           isShadowException,
-          strength: Math.min(100, Math.round(50 + consecutiveBearish * 10))
+          strength: Math.min(
+            100,
+            Math.round(
+              45 +
+                Math.min(30, consecutiveBearish * 10) +
+                Math.min(25, prominenceRatio * 8) +
+                (isShadowException ? 5 : 0)
+            )
+          )
         });
       }
     }

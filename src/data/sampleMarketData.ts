@@ -224,7 +224,12 @@ const ANCHOR_END_TS = new Date('2026-11-10T00:00:00Z').getTime();
 const TOTAL_SPAN_MS = 900 * 24 * 60 * 60 * 1000; // 900 days (~30 months)
 const ANCHOR_START_TS = ANCHOR_END_TS - TOTAL_SPAN_MS;
 
-function evaluatePriceAtTimestamp(assetId: string, ts: number, depth: number): number {
+function evaluatePriceAtTimestamp(
+  assetId: string,
+  ts: number,
+  depth: number,
+  jitterScale: number = 1
+): number {
   const waypoints = ASSET_WAYPOINTS[assetId] || ASSET_WAYPOINTS.BTCUSDT;
   const isFxLike = assetId === 'EURUSD' || assetId.endsWith('=X');
   const base =
@@ -265,8 +270,8 @@ function evaluatePriceAtTimestamp(assetId: string, ts: number, depth: number): n
       const localS = (u - w0.u) / Math.max(0.00001, w1.u - w0.u);
       const frac = subFractalShape(localS, w1.isMotive, depth);
       const normP = w0.p + (w1.p - w0.p) * frac;
-      // Add subtle deterministic micro-jitter
-      const jitter = Math.sin(ts / 3.7e7) * 0.004 + Math.cos(ts / 1.9e7) * 0.003;
+      // Scale deterministic micro-jitter proportionally so low-TF drill-down waves stay faithful to Bahari ratios
+      const jitter = (Math.sin(ts / 3.7e7) * 0.004 + Math.cos(ts / 1.9e7) * 0.003) * jitterScale;
       return roundPriceByMagnitude(base + (normP + jitter) * scale);
     }
   }
@@ -288,8 +293,19 @@ export function generateRealisticCandles(
   const tfMin = TIMEFRAME_MINUTES[timeframe] || 1440;
   const intervalMs = tfMin * 60 * 1000;
 
-  // Determine fractal sampling depth by timeframe
-  const depth = timeframe === '1M' ? 0 : timeframe === '1W' ? 1 : timeframe === '1D' ? 2 : 3;
+  // Determine fractal sampling depth by timeframe (deeper nesting on 1H & 15M so subwaves remain visible)
+  const depth =
+    timeframe === '1M'
+      ? 0
+      : timeframe === '1W'
+      ? 1
+      : timeframe === '1D'
+      ? 2
+      : timeframe === '4H'
+      ? 3
+      : timeframe === '1H'
+      ? 4
+      : 5;
 
   let startOrigin: number;
   let actualCount: number;
@@ -350,7 +366,23 @@ export function generateRealisticCandles(
       : assetId === 'EURUSD' || assetId.endsWith('=X')
       ? 0.085
       : 880;
-  const noiseAmp = timeframe === '15M' ? 0.008 : timeframe === '1H' ? 0.005 : 0.003;
+
+  // Compute local price span inside the target window so low-TF wicks & jitter stay proportional (never macro-scale!)
+  const windowDurationRatio = Math.max(0.005, Math.min(1, (actualCount * stepMs) / TOTAL_SPAN_MS));
+  const jitterScale = windowRange
+    ? Math.max(0.03, Math.min(0.45, Math.pow(windowDurationRatio, 0.65)))
+    : Math.max(0.12, Math.min(1, Math.pow(windowDurationRatio, 0.5)));
+
+  const rawPoints: Array<{
+    tOpen: number;
+    tClose: number;
+    pOpen: number;
+    pClose: number;
+    pMid1: number;
+    pMid2: number;
+  }> = [];
+  let localMin = Infinity;
+  let localMax = -Infinity;
 
   for (let i = 0; i < actualCount; i++) {
     const tOpen = startOrigin + i * stepMs;
@@ -358,18 +390,30 @@ export function generateRealisticCandles(
     const tMid1 = tOpen + stepMs * 0.33;
     const tMid2 = tOpen + stepMs * 0.66;
 
-    const pOpen = evaluatePriceAtTimestamp(assetId, tOpen, depth);
-    const pClose = evaluatePriceAtTimestamp(assetId, tClose, depth);
-    const pMid1 = evaluatePriceAtTimestamp(assetId, tMid1, depth);
-    const pMid2 = evaluatePriceAtTimestamp(assetId, tMid2, depth);
+    const pOpen = evaluatePriceAtTimestamp(assetId, tOpen, depth, jitterScale);
+    const pClose = evaluatePriceAtTimestamp(assetId, tClose, depth, jitterScale);
+    const pMid1 = evaluatePriceAtTimestamp(assetId, tMid1, depth, jitterScale);
+    const pMid2 = evaluatePriceAtTimestamp(assetId, tMid2, depth, jitterScale);
 
-    const wickUp = Math.abs(Math.sin(i * 2.1 + tOpen * 1e-6)) * baseScale * noiseAmp;
-    const wickDown = Math.abs(Math.cos(i * 1.7 + tClose * 1e-6)) * baseScale * noiseAmp;
+    localMin = Math.min(localMin, pOpen, pClose, pMid1, pMid2);
+    localMax = Math.max(localMax, pOpen, pClose, pMid1, pMid2);
+    rawPoints.push({ tOpen, tClose, pOpen, pClose, pMid1, pMid2 });
+  }
+
+  const localSpan = Math.max(baseScale * 0.002, localMax - localMin);
+  const localWickScale = windowRange
+    ? Math.min(baseScale * 0.004, localSpan * 0.035)
+    : Math.min(baseScale * (timeframe === '15M' ? 0.006 : timeframe === '1H' ? 0.005 : 0.003), localSpan * 0.045);
+
+  for (let i = 0; i < rawPoints.length; i++) {
+    const { tOpen, tClose, pOpen, pClose, pMid1, pMid2 } = rawPoints[i];
+    const wickUp = Math.abs(Math.sin(i * 2.1 + tOpen * 1e-6)) * localWickScale;
+    const wickDown = Math.abs(Math.cos(i * 1.7 + tClose * 1e-6)) * localWickScale;
 
     const high = roundPriceByMagnitude(Math.max(pOpen, pClose, pMid1, pMid2) + wickUp);
     const low = roundPriceByMagnitude(Math.min(pOpen, pClose, pMid1, pMid2) - wickDown);
     const move = Math.abs(pClose - pOpen);
-    const volume = Math.round(1200 + (move / baseScale) * 90000 + Math.abs(Math.sin(i * 1.3)) * 1500);
+    const volume = Math.round(1200 + (move / Math.max(1e-6, localSpan)) * 90000 + Math.abs(Math.sin(i * 1.3)) * 1500);
 
     const dateObj = new Date(tClose);
     const dateStr =

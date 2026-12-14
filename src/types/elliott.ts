@@ -662,6 +662,50 @@ export interface FibonacciToolValidationResult {
   toolDomain?: 'PRICE' | 'TIME' | 'PRICE_AND_TIME';
 }
 
+export interface ExpectedPathPoint {
+  label: string;
+  price: number;
+  /** Normalized 0..1 position along the projected future horizon (derived from Bahari time proportionality) */
+  relativeTime: number;
+  /** Estimated bar offset from anchorVertex (proportional to completed wave bar durations) */
+  expectedBars: number;
+  phaseKind: 'ANCHOR' | 'CURRENT_PATTERN' | 'POST_PATTERN_TRANSITION';
+  waveRole: 'MOTIVE' | 'CORRECTIVE';
+  /** Expected internal sub-wave structure per Bahari rules (3 or 5) */
+  internalSubwaves: 3 | 5;
+  ratioLabel: string;
+  sessionRef: string;
+  ruleNoteFa: string;
+}
+
+export interface BahariExpectedPathCompliance {
+  r1Wave2Valid: boolean;
+  r2Wave3NotShortest: boolean;
+  r3OverlapCompliance: boolean;
+  c17NoSameDegreeRetrace: boolean;
+  patternSpecificValid: boolean;
+  allRulesPassed: boolean;
+  violationsFa: string[];
+}
+
+export interface BahariExpectedPathPlan {
+  scenarioId: string;
+  patternType: PatternFamily;
+  effectivePatternType: PatternFamily;
+  direction: WaveDirection;
+  nextDirection: WaveDirection;
+  anchorVertex: WaveVertex;
+  points: ExpectedPathPoint[];
+  primaryTargetPrice: number;
+  finalTargetPrice: number;
+  invalidationPrice: number;
+  cadenceLabelFa: string;
+  summaryFa: string;
+  appliedRules: string[];
+  compliance: BahariExpectedPathCompliance;
+  warningsFa: string[];
+}
+
 export interface ScenarioProjectionReport {
   scenarioId: string;
   lastLegLabel: string;
@@ -684,6 +728,7 @@ export interface ScenarioProjectionReport {
   fibValidation?: FibonacciToolValidationResult;
   fibValidationWarnings?: string[];
   isWave5RetracementInvalid?: boolean;
+  expectedPathPlan?: BahariExpectedPathPlan;
 }
 
 export type PipelineStepStatus = 'PASSED' | 'WARNING' | 'BLOCKED' | 'SKIPPED';

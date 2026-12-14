@@ -345,8 +345,20 @@ html.dark {
   }
 }
 
-/* Compact header & nav ergonomics on landscape phones and compact tablets */
-@media (max-height: 520px) and (orientation: landscape) {
+/* Compact header & nav ergonomics + chart height protection on landscape phones and compact tablets */
+@media (max-height: 540px) and (orientation: landscape) {
+  .fei-app-shell {
+    height: auto !important;
+    min-height: 100dvh;
+    overflow-y: auto !important;
+  }
+
+  .fei-app-shell .fei-chart-workspace-section {
+    height: auto;
+    min-height: 460px;
+    flex-shrink: 0;
+  }
+
   .fei-app-header {
     min-height: 2.5rem;
     height: auto;
@@ -361,7 +373,7 @@ html.dark {
   }
 }
 
-/* Primary Header Navigation: smooth compositor hover micro-interactions & active accent */
+/* Primary Header Navigation: smooth compositor hover micro-interactions, compact label glide & active accent */
 @keyframes feiNavAccentIn {
   from {
     opacity: 0;
@@ -373,14 +385,24 @@ html.dark {
   }
 }
 
+.fei-app-nav {
+  transition:
+    padding 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    gap 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease;
+}
+
 .fei-nav-btn {
   position: relative;
   isolation: isolate;
   transition:
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    padding 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    gap 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
     color 160ms ease,
-    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 180ms ease;
 }
 
@@ -391,15 +413,15 @@ html.dark {
   border-radius: inherit;
   background: radial-gradient(
     120% 100% at 50% 0%,
-    rgba(99, 102, 241, 0.12) 0%,
+    rgba(99, 102, 241, 0.13) 0%,
     rgba(99, 102, 241, 0.02) 70%,
     transparent 100%
   );
   opacity: 0;
   transform: scale(0.92);
   transition:
-    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
   z-index: -1;
 }
@@ -407,7 +429,7 @@ html.dark {
 .dark .fei-nav-btn::before {
   background: radial-gradient(
     120% 100% at 50% 0%,
-    rgba(129, 140, 248, 0.16) 0%,
+    rgba(129, 140, 248, 0.18) 0%,
     rgba(56, 189, 248, 0.04) 70%,
     transparent 100%
   );
@@ -423,12 +445,12 @@ html.dark {
 }
 
 .fei-nav-btn:active {
-  transform: translateY(0) scale(0.97);
+  transform: translateY(0) scale(0.96);
 }
 
 .fei-nav-btn-icon {
   transition:
-    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
     color 160ms ease;
 }
 
@@ -440,6 +462,31 @@ html.dark {
   transform: scale(1.04);
 }
 
+/* Fluid label expand/collapse wrapper for Compact Mode transitions */
+.fei-nav-label-wrap {
+  display: inline-grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fei-nav-label-wrap > span {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.fei-nav-label-wrap[data-collapsed='true'] {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transform: translateX(4px);
+  pointer-events: none;
+}
+
 .fei-nav-active-bar {
   position: absolute;
   bottom: 2px;
@@ -449,7 +496,7 @@ html.dark {
   height: 2px;
   border-radius: 9999px;
   transform: translateX(-50%) scaleX(1);
-  animation: feiNavAccentIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: feiNavAccentIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
   pointer-events: none;
 }
 
@@ -458,16 +505,24 @@ html.dark {
   max-width: 16px;
 }
 
+.fei-app-nav[data-compact='true'] .fei-nav-btn:hover:not([aria-current='page']) {
+  transform: translateY(-1px) scale(1.04);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .fei-app-nav,
   .fei-nav-btn,
   .fei-nav-btn::before,
-  .fei-nav-btn-icon {
+  .fei-nav-btn-icon,
+  .fei-nav-label-wrap {
     transition: none;
   }
   .fei-nav-btn:hover:not([aria-current='page']),
+  .fei-app-nav[data-compact='true'] .fei-nav-btn:hover:not([aria-current='page']),
   .fei-nav-btn:active,
   .fei-nav-btn:hover .fei-nav-btn-icon,
-  .fei-nav-btn[aria-current='page'] .fei-nav-btn-icon {
+  .fei-nav-btn[aria-current='page'] .fei-nav-btn-icon,
+  .fei-nav-label-wrap[data-collapsed='true'] {
     transform: none;
   }
   .fei-nav-active-bar {
