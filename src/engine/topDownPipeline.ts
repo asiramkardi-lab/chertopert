@@ -1204,7 +1204,7 @@ export class TopDownPipelineEngine {
       status: validation.isValid ? 'PASSED' : 'BLOCKED',
       summaryFa: `پنجره پیوت: ${pivotWin} کندل (${detectedPivots.length} پیوت) · ${coarseEval.candidateCount} کاندید درشت‌شمارش · ${priorityRankedCandidates.length} سناریوی رتبه‌بندی‌شده`,
       detailsFa: [
-        'ترتیب اولویت بهاری: ۱.ایده‌آل ← ۲.قطر ← ۳.ترمینال/آنتی‌سیکل ← ۴.زیگزاگ ← ۵.فلت ← ۶.مثلث ← ۷.ترکیبی.',
+        'ترتیب اولویت الیوت پیشرفته: ۱.ایده‌آل ← ۲.قطر ← ۳.ترمینال/آنتی‌سیکل ← ۴.زیگزاگ ← ۵.فلت ← ۶.مثلث ← ۷.ترکیبی.',
         ...(coarseEval.selectedPattern
           ? [
               `نتیجه درشت‌شمارش از کف مطلق: ${PATTERN_LABELS_FA[coarseEval.selectedPattern]} (اولویت ${coarseEval.selectedPriorityRank ?? '-'} · اطمینان ${Math.round(coarseEval.confidence * 100)}٪)`

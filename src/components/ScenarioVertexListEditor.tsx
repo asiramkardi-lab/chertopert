@@ -573,7 +573,7 @@ export const ScenarioVertexListEditor: React.FC<ScenarioVertexListEditorProps> =
                       }}
                       className="w-full h-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 accent-cyan-600 dark:accent-cyan-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     />
-                    <div className="flex items-center justify-between text-[9px] font-mono tabular-nums text-slate-500">
+                    <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                       <span>{roundPriceToStep(sliderMin, sliderSpan).toLocaleString()}</span>
                       <span>{roundPriceToStep(sliderMax, sliderSpan).toLocaleString()}</span>
                     </div>

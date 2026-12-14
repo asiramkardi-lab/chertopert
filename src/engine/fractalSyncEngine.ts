@@ -14,6 +14,7 @@ import {
   DrillDownContext,
   FractalNode,
   PatternFamily,
+  WaveDegree,
   WaveRole,
   WaveScenario,
   WaveVertex
@@ -61,6 +62,109 @@ export function isPatternAllowedForRole(pattern: PatternFamily, parentRole: Wave
   if (parentRole === 'ROOT') return true;
   if (parentRole === 'MOTIVE') return MOTIVE_PATTERN_FAMILIES.includes(pattern);
   return CORRECTIVE_PATTERN_FAMILIES.includes(pattern) || pattern === 'ANTI_CYCLE';
+}
+
+/**
+ * Extracts normalized destination wave label (e.g. "موج 1→2" -> "2", "موج W→X" -> "X").
+ */
+function extractTargetWaveToken(waveLabel?: string): string {
+  if (!waveLabel) return '';
+  const tail = waveLabel.split(/[←→>-]/).pop() || waveLabel;
+  const fa = '۰۱۲۳۴۵۶۷۸۹';
+  const ar = '٠١٢٣٤٥٦٧٨٩';
+  return tail
+    .replace(/[۰-۹]/g, ch => String(fa.indexOf(ch)))
+    .replace(/[٠-٩]/g, ch => String(ar.indexOf(ch)))
+    .replace(/موج/g, '')
+    .replace(/[()\[\]\s]/g, '')
+    .toUpperCase();
+}
+
+/**
+ * Enforces strict parent/child pattern & wave-slot isolation per Bahari rules:
+ * - Hard mutual exclusion between MOTIVE and CORRECTIVE families.
+ * - Triangles (Converging/Expanding) are strictly forbidden in Wave 1, 2, 3, 5, A, C.
+ * - Ending Diagonals are forbidden in Wave 1 or A; Leading Diagonals are forbidden in Wave 5 or C.
+ */
+export function isPatternAllowedForParentSlot(
+  pattern: PatternFamily,
+  parentRole: WaveRole,
+  waveLabel?: string
+): boolean {
+  if (!isPatternAllowedForRole(pattern, parentRole)) return false;
+  if (parentRole === 'ROOT') return true;
+
+  const token = extractTargetWaveToken(waveLabel);
+  if (!token) return true;
+
+  if (pattern === 'TRIANGLE_CONVERGING' || pattern === 'TRIANGLE_EXPANDING') {
+    if (['1', '2', '3', '5', 'A', 'C'].includes(token)) {
+      return false;
+    }
+  }
+  if ((pattern === 'ENDING_DIAGONAL' || pattern === 'ANTI_DIAGONAL') && ['1', 'A'].includes(token)) {
+    return false;
+  }
+  if ((pattern === 'LEADING_DIAGONAL' || pattern === 'ANTI_LEADING_DIAGONAL') && ['5', 'C'].includes(token)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Deep-clones a scenario so child and parent branches never share mutable vertex/rule/metadata references.
+ */
+export function cloneIsolatedScenario(
+  sc: WaveScenario,
+  scope?: { parentNodeId?: string; parentLegLabel?: string }
+): WaveScenario {
+  return {
+    ...sc,
+    ...(scope?.parentNodeId !== undefined ? { parentNodeId: scope.parentNodeId } : {}),
+    ...(scope?.parentLegLabel !== undefined ? { parentLegLabel: scope.parentLegLabel } : {}),
+    vertices: sc.vertices.map(v => ({ ...v })),
+    targets: sc.targets ? sc.targets.map(t => ({ ...t })) : [],
+    rulesResults: sc.rulesResults ? sc.rulesResults.map(r => ({ ...r })) : [],
+    metadata: sc.metadata
+      ? {
+          ...sc.metadata,
+          ...(sc.metadata.sequencePhases
+            ? { sequencePhases: sc.metadata.sequencePhases.map(p => ({ ...p })) }
+            : {})
+        }
+      : undefined
+  };
+}
+
+/**
+ * Strictly checks whether a sub-scenario map key belongs directly to a given (parentNodeKeyOrId, parentScenarioId)
+ * pair, preventing cross-branch leaks when sibling branches share scenario IDs or nested drill paths.
+ */
+export function doesSubKeyBelongToParent(
+  key: string,
+  parentScenarioId: string,
+  parentNodeKeyOrId?: string
+): { matches: boolean; legIndex: number | null } {
+  const marker = `__${parentScenarioId}__`;
+  const markerIdx = key.lastIndexOf(marker);
+  if (markerIdx === -1) return { matches: false, legIndex: null };
+
+  const prefix = key.slice(0, markerIdx);
+  const suffix = key.slice(markerIdx + marker.length);
+  const legMatch = suffix.match(/^(?:leg)?(\d+)__[^_]+$/);
+  if (!legMatch) return { matches: false, legIndex: null };
+
+  if (parentNodeKeyOrId && parentNodeKeyOrId.trim().length > 0) {
+    const normPrefix = prefix.trim();
+    const normParent = parentNodeKeyOrId.trim();
+    const rootEquiv = normPrefix.toUpperCase() === 'ROOT' && normParent.toUpperCase() === 'ROOT';
+    const exactMatch = normPrefix === normParent;
+    if (!rootEquiv && !exactMatch) {
+      return { matches: false, legIndex: null };
+    }
+  }
+
+  return { matches: true, legIndex: parseInt(legMatch[1], 10) };
 }
 
 /**
@@ -151,10 +255,55 @@ export function resolveCandleSafeAnchorPrices(
 }
 
 /**
+ * Selects the strongest local candlestick pivot (highest high or lowest low) inside [winStart, winEnd]
+ * near a target index when a complex/corrective internal vertex must be relocated inside a parent window.
+ */
+function pickBestCandleExtremeInRange(
+  candles: Candle[],
+  winStart: number,
+  winEnd: number,
+  targetIdx: number,
+  wantsHigh: boolean,
+  preferredPriceBand?: { min?: number; max?: number }
+): { idx: number; price: number } {
+  const s = Math.max(0, Math.min(candles.length - 1, winStart));
+  const e = Math.max(s, Math.min(candles.length - 1, winEnd));
+  const clampedTarget = Math.max(s, Math.min(e, targetIdx));
+  const searchRadius = Math.max(1, Math.min(4, Math.floor((e - s) / 3)));
+  const rStart = Math.max(s, clampedTarget - searchRadius);
+  const rEnd = Math.min(e, clampedTarget + searchRadius);
+
+  let bestIdx = clampedTarget;
+  let bestPrice = wantsHigh ? candles[clampedTarget].high : candles[clampedTarget].low;
+  let bestScore = -Infinity;
+
+  for (let i = rStart; i <= rEnd; i++) {
+    const p = wantsHigh ? candles[i].high : candles[i].low;
+    const distPenalty = Math.abs(i - clampedTarget) * 0.015;
+    let bandBonus = 0;
+    if (preferredPriceBand) {
+      const aboveMin = preferredPriceBand.min === undefined || p >= preferredPriceBand.min;
+      const belowMax = preferredPriceBand.max === undefined || p <= preferredPriceBand.max;
+      if (aboveMin && belowMax) {
+        bandBonus = 1000;
+      }
+    }
+    const extScore = (wantsHigh ? p : -p) + bandBonus - distPenalty * Math.max(1, Math.abs(p) * 0.005);
+    if (extScore > bestScore) {
+      bestScore = extScore;
+      bestIdx = i;
+      bestPrice = p;
+    }
+  }
+
+  return { idx: bestIdx, price: bestPrice };
+}
+
+/**
  * Enforces that a subwave scenario's vertices span EXACTLY [startIdx, endIdx]
  * (first vertex pinned at startIdx, last vertex pinned at endIdx, internal vertices strictly ordered inside).
- * Whenever an internal vertex's candleIndex must be moved/clamped, its price is snapped to the actual
- * candlestick extreme (high for local peaks, low for local troughs) so waves never detach from candles.
+ * Pattern-aware for Complex Corrective (W-X-Y / W-X-Y-XX-Z), Expanded/Regular Flats, and Triangles so
+ * X-wave connector polarity, expanded-B extremes, and alternating triangle swings remain geometrically faithful.
  */
 export function alignSubwaveToParentInterval(
   vertices: WaveVertex[],
@@ -162,9 +311,13 @@ export function alignSubwaveToParentInterval(
   endIdx: number,
   candles: Candle[],
   anchorStartPrice?: number,
-  anchorEndPrice?: number
+  anchorEndPrice?: number,
+  options?: {
+    patternType?: PatternFamily;
+    direction?: 'BULLISH' | 'BEARISH';
+  }
 ): WaveVertex[] {
-  if (vertices.length === 0 || candles.length === 0) return vertices;
+  if (vertices.length === 0 || candles.length === 0) return vertices.map(v => ({ ...v }));
 
   const safeStart = Math.max(0, Math.min(candles.length - 1, startIdx));
   const safeEnd = Math.max(safeStart, Math.min(candles.length - 1, endIdx));
@@ -183,6 +336,7 @@ export function alignSubwaveToParentInterval(
   const n = vertices.length;
   const span = Math.max(n - 1, safeEnd - safeStart);
   const cloned = vertices.map(v => ({ ...v }));
+  const patternType = options?.patternType;
 
   // Infer overall bullish/bearish polarity so moved internal vertices snap to the true peak (high) or trough (low)
   const inferredStartPrice =
@@ -193,9 +347,32 @@ export function alignSubwaveToParentInterval(
     typeof anchorEndPrice === 'number' && Number.isFinite(anchorEndPrice)
       ? anchorEndPrice
       : vertices[n - 1].price;
-  const isOverallBull = inferredEndPrice >= inferredStartPrice;
+  const isOverallBull =
+    options?.direction !== undefined
+      ? options.direction === 'BULLISH'
+      : inferredEndPrice >= inferredStartPrice;
+
+  const isComplexCombination = patternType === 'COMPLEX_COMBINATION';
+  const isExpandedOrRunningFlat = patternType === 'FLAT_EXPANDED' || patternType === 'FLAT_RUNNING';
+  const isRegularFlat = patternType === 'FLAT_REGULAR';
+  const isTriangle = patternType === 'TRIANGLE_CONVERGING' || patternType === 'TRIANGLE_EXPANDING';
+
+  // For triangles, Leg A polarity determines alternating A/B/C/D/E peaks & troughs
+  const firstLegUp = vertices.length >= 2 ? vertices[1].price >= vertices[0].price : isOverallBull;
 
   const inferVertexWantsHigh = (i: number): boolean => {
+    // Explicit pattern-aware polarity for complex corrective & flats so B-exceeds-0 or X-connectors never invert
+    if (isComplexCombination) {
+      // 0 -> W (1) -> X (2) -> Y (3) -> XX (4) -> Z (5): odd = actionary extreme, even = X-connector extreme
+      return isOverallBull ? i % 2 === 1 : i % 2 === 0;
+    }
+    if (isExpandedOrRunningFlat || isRegularFlat) {
+      // 0 -> A (1) -> B (2) -> C (3): A moves with overall corrective direction, B retraces against A
+      return isOverallBull ? i % 2 === 1 : i % 2 === 0;
+    }
+    if (isTriangle) {
+      return firstLegUp ? i % 2 === 1 : i % 2 === 0;
+    }
     const prevP = vertices[i - 1]?.price;
     const currP = vertices[i]?.price;
     const nextP = vertices[i + 1]?.price;
@@ -229,21 +406,79 @@ export function alignSubwaveToParentInterval(
   if (safeEnd - safeStart >= n - 1) {
     const oldStart = vertices[0].candleIndex;
     const oldSpan = Math.max(1, vertices[n - 1].candleIndex - oldStart);
+    // Preserve clean minimum bar separation between W-X-Y / W-X-Y-XX-Z legs when candle window allows
+    const minComplexStep =
+      isComplexCombination && safeEnd - safeStart >= (n - 1) * 3
+        ? 2
+        : 1;
+
     for (let i = 1; i < n - 1; i++) {
       const origIdx = cloned[i].candleIndex;
-      const minAllowed = cloned[i - 1].candleIndex + 1;
-      const maxAllowed = safeEnd - (n - 1 - i);
+      const remainingSteps = n - 1 - i;
+      const minAllowed = Math.min(
+        safeEnd - remainingSteps,
+        cloned[i - 1].candleIndex + minComplexStep
+      );
+      const maxAllowed = Math.max(
+        minAllowed,
+        safeEnd - remainingSteps * minComplexStep
+      );
       let candidate = origIdx;
+      const wasOutOfBounds = candidate <= safeStart || candidate >= safeEnd || candidate < minAllowed || candidate > maxAllowed;
       if (candidate <= safeStart || candidate >= safeEnd) {
         const ratio = (vertices[i].candleIndex - oldStart) / oldSpan;
         candidate = safeStart + Math.round(ratio * span);
       }
       const clampedIdx = Math.max(minAllowed, Math.min(maxAllowed, candidate));
-      cloned[i].candleIndex = clampedIdx;
-      if (candles[clampedIdx]) {
+
+      if (!wasOutOfBounds && clampedIdx === origIdx && candles[clampedIdx]) {
+        cloned[i].candleIndex = clampedIdx;
         cloned[i].timestamp = candles[clampedIdx].timestamp;
-        if (clampedIdx !== origIdx) {
-          cloned[i].price = inferVertexWantsHigh(i) ? candles[clampedIdx].high : candles[clampedIdx].low;
+        continue;
+      }
+
+      const wantsHigh = inferVertexWantsHigh(i);
+      if ((isComplexCombination || isExpandedOrRunningFlat || isRegularFlat || isTriangle) && candles[clampedIdx]) {
+        // Compute preferred price band so relocated complex/flat vertices preserve Elliott geometry on real candles
+        let preferredBand: { min?: number; max?: number } | undefined;
+        const p0 = cloned[0].price;
+        const pPrev = cloned[i - 1].price;
+        if (isComplexCombination && i % 2 === 0 && i >= 2) {
+          // X or XX connector should stay inside the prior leg [origin, W/Y] rather than breaking beyond origin
+          const lo = Math.min(p0, pPrev);
+          const hi = Math.max(p0, pPrev);
+          preferredBand = { min: lo, max: hi };
+        } else if (isExpandedOrRunningFlat && i === 2) {
+          // Expanded/Running Flat B ideally exceeds Wave 0 extreme
+          preferredBand = isOverallBull ? { max: p0 } : { min: p0 };
+        } else if (isRegularFlat && i === 2) {
+          // Regular Flat B retraces 61.8% - 100% of Wave A
+          const lenA = Math.abs(pPrev - p0);
+          if (lenA > 1e-6) {
+            preferredBand = isOverallBull
+              ? { min: p0, max: pPrev - lenA * 0.618 }
+              : { min: pPrev + lenA * 0.618, max: p0 };
+          }
+        }
+
+        const picked = pickBestCandleExtremeInRange(
+          candles,
+          minAllowed,
+          maxAllowed,
+          clampedIdx,
+          wantsHigh,
+          preferredBand
+        );
+        cloned[i].candleIndex = picked.idx;
+        cloned[i].timestamp = candles[picked.idx].timestamp;
+        cloned[i].price = picked.price;
+      } else {
+        cloned[i].candleIndex = clampedIdx;
+        if (candles[clampedIdx]) {
+          cloned[i].timestamp = candles[clampedIdx].timestamp;
+          if (clampedIdx !== origIdx) {
+            cloned[i].price = wantsHigh ? candles[clampedIdx].high : candles[clampedIdx].low;
+          }
         }
       }
     }
@@ -267,8 +502,8 @@ export function alignSubwaveToParentInterval(
 }
 
 /**
- * Aligns, re-validates, hydrates Bahari 19-session metadata, and re-ranks subwave scenarios
- * strictly hard-rule-first so low-timeframe drill-downs never surface a broken wave count as primary.
+ * Aligns, isolates, re-validates, hydrates Bahari 19-session metadata, and re-ranks subwave scenarios
+ * strictly hard-rule-first so low-timeframe drill-downs never surface a broken or cross-role wave count as primary.
  */
 export function alignAndRevalidateSubwaveScenarios(params: {
   rawScenarios: WaveScenario[];
@@ -280,6 +515,8 @@ export function alignAndRevalidateSubwaveScenarios(params: {
   waveLabel: string;
   parentStartPrice?: number;
   parentEndPrice?: number;
+  parentNodeId?: string;
+  strictRoleIsolation?: boolean;
 }): WaveScenario[] {
   const {
     rawScenarios,
@@ -290,7 +527,9 @@ export function alignAndRevalidateSubwaveScenarios(params: {
     direction,
     waveLabel,
     parentStartPrice,
-    parentEndPrice
+    parentEndPrice,
+    parentNodeId,
+    strictRoleIsolation = true
   } = params;
 
   const { startPrice, endPrice } = resolveCandleSafeAnchorPrices(
@@ -302,26 +541,39 @@ export function alignAndRevalidateSubwaveScenarios(params: {
     parentEndPrice
   );
 
-  const revalidated = rawScenarios.map(sc => {
+  // Enforce strict parent/child role & wave-slot isolation before alignment
+  const roleScopedScenarios = strictRoleIsolation
+    ? rawScenarios.filter(sc => isPatternAllowedForParentSlot(sc.patternType, role, waveLabel))
+    : rawScenarios;
+
+  const revalidated = roleScopedScenarios.map(rawSc => {
+    const isolated = cloneIsolatedScenario(rawSc, {
+      ...(parentNodeId !== undefined ? { parentNodeId } : {}),
+      parentLegLabel: waveLabel
+    });
     const aligned = alignSubwaveToParentInterval(
-      sc.vertices,
+      isolated.vertices,
       startIdx,
       endIdx,
       candles,
       startPrice,
-      endPrice
+      endPrice,
+      {
+        patternType: isolated.patternType,
+        direction: isolated.direction
+      }
     );
     const val = RulesEngine.validateStructure(
-      sc.patternType,
+      isolated.patternType,
       aligned,
-      sc.direction,
+      isolated.direction,
       role,
       waveLabel,
       candles
     );
     return RulesEngine.withScenarioValidationMetadata(
       {
-        ...sc,
+        ...isolated,
         vertices: aligned,
         validityScore: val.validityScore,
         idealnessScore: val.idealnessScore,
@@ -344,7 +596,16 @@ export function alignAndRevalidateSubwaveScenarios(params: {
     const aOk = isHardOk(a);
     const bOk = isHardOk(b);
     if (aOk !== bOk) return aOk ? -1 : 1;
+
+    // Bahari C26 / Session 13 priority: prefer valid simple Zigzag/Flat over Complex Combination
+    // unless Complex Combination beats it decisively in validity (>= 10 pts)
+    const aIsComplex = a.patternType === 'COMPLEX_COMBINATION';
+    const bIsComplex = b.patternType === 'COMPLEX_COMBINATION';
     const scoreDiff = b.validityScore - a.validityScore;
+    if (aOk && bOk && aIsComplex !== bIsComplex && Math.abs(scoreDiff) < 10) {
+      return aIsComplex ? 1 : -1;
+    }
+
     if (Math.abs(scoreDiff) >= 6) return scoreDiff;
     const priDiff =
       RulesEngine.getPatternPriorityRank(a.patternType) -
@@ -365,6 +626,94 @@ export function alignAndRevalidateSubwaveScenarios(params: {
       isSelectedForTree: shouldOverlay
     };
   });
+}
+
+/**
+ * Automatic Sub-Wave Generator for a specific parent scenario leg.
+ * Encapsulates parent-leg role inference (including Complex Combination W/X/Y/XX/Z & sequential phases),
+ * candle interval binding, candidate generation, complex corrective alignment, and strict parent/child isolation.
+ */
+export function generateAlignedSubwavesForParentLeg(params: {
+  parentScenario: WaveScenario;
+  legIndex: number;
+  candles: Candle[];
+  targetTimeframe: string;
+  targetDegree: WaveDegree;
+  parentNodeId?: string;
+}): {
+  role: WaveRole;
+  direction: 'BULLISH' | 'BEARISH';
+  waveLabel: string;
+  startIdx: number;
+  endIdx: number;
+  scenarios: WaveScenario[];
+} {
+  const { parentScenario, legIndex, candles, targetTimeframe, targetDegree, parentNodeId } = params;
+  const vStart = parentScenario.vertices[legIndex];
+  const vEnd = parentScenario.vertices[legIndex + 1];
+
+  if (!vStart || !vEnd || candles.length === 0) {
+    return {
+      role: 'MOTIVE',
+      direction: parentScenario.direction,
+      waveLabel: '',
+      startIdx: 0,
+      endIdx: 0,
+      scenarios: []
+    };
+  }
+
+  const startTs = Math.min(vStart.timestamp, vEnd.timestamp);
+  const endTs = Math.max(vStart.timestamp, vEnd.timestamp);
+  const { startIdx, endIdx } = resolveWindowCandleBounds(candles, startTs, endTs);
+  const role = inferWaveRole(vEnd.label, parentScenario.patternType, legIndex, parentScenario);
+  const direction: 'BULLISH' | 'BEARISH' = vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH';
+  const waveLabel = `موج ${vStart.label}→${vEnd.label}`;
+  const effectiveParentId = parentNodeId || parentScenario.id;
+
+  const rawGenerated = RulesEngine.generateCandidateScenarios(
+    candles,
+    targetTimeframe,
+    targetDegree,
+    startIdx,
+    role,
+    direction,
+    effectiveParentId,
+    waveLabel,
+    endIdx
+  );
+
+  // Scope IDs uniquely to parentNodeId + legIndex so sibling branches never collide on scenario IDs
+  const scopePrefix = `${effectiveParentId}_L${legIndex}`;
+  const scopedRaw = rawGenerated.map(sc => ({
+    ...sc,
+    id: sc.id.startsWith(scopePrefix) ? sc.id : `${scopePrefix}_${sc.id}`,
+    parentNodeId: effectiveParentId,
+    parentLegLabel: waveLabel
+  }));
+
+  const scenarios = alignAndRevalidateSubwaveScenarios({
+    rawScenarios: scopedRaw,
+    startIdx,
+    endIdx,
+    candles,
+    role,
+    direction,
+    waveLabel,
+    parentStartPrice: vStart.price,
+    parentEndPrice: vEnd.price,
+    parentNodeId: effectiveParentId,
+    strictRoleIsolation: true
+  });
+
+  return {
+    role,
+    direction,
+    waveLabel,
+    startIdx,
+    endIdx,
+    scenarios
+  };
 }
 
 /**
@@ -541,17 +890,21 @@ export function syncFractalHierarchyBottomUp(input: BottomUpSyncInput): BottomUp
         childValidity = val.validityScore;
         childHardValid = hardValid;
 
-        return {
-          ...parentSc,
-          vertices: updatedVerts,
-          validityScore: val.validityScore,
-          idealnessScore: val.idealnessScore,
-          confidenceScore: val.confidenceScore,
-          invalidationPrice: val.invalidationPrice,
-          targets: val.targets,
-          rulesResults: val.rules,
-          source: (parentSc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED') as WaveScenario['source']
-        };
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...cloneIsolatedScenario(parentSc),
+            vertices: updatedVerts.map(v => ({ ...v })),
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: (parentSc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED') as WaveScenario['source']
+          },
+          val,
+          parentCandles
+        );
       });
 
       nextSubMap[parentKey] = updatedParentList;
@@ -580,7 +933,7 @@ export function syncFractalHierarchyBottomUp(input: BottomUpSyncInput): BottomUp
               candleIndex: cIdx
             };
           }
-          return v;
+          return { ...v };
         });
 
         const val = RulesEngine.validateStructure(
@@ -596,7 +949,7 @@ export function syncFractalHierarchyBottomUp(input: BottomUpSyncInput): BottomUp
         const lastMv = updatedVerts[updatedVerts.length - 1];
 
         treeUpdatesByScenarioId[macroSc.id] = {
-          vertices: updatedVerts,
+          vertices: updatedVerts.map(v => ({ ...v })),
           patternType: macroSc.patternType,
           validityScore: val.validityScore,
           isValid: hardValid,
@@ -606,17 +959,21 @@ export function syncFractalHierarchyBottomUp(input: BottomUpSyncInput): BottomUp
           endTimestamp: lastMv?.timestamp ?? highestCandles[highestCandles.length - 1]?.timestamp ?? 0
         };
 
-        return {
-          ...macroSc,
-          vertices: updatedVerts,
-          validityScore: val.validityScore,
-          idealnessScore: val.idealnessScore,
-          confidenceScore: val.confidenceScore,
-          invalidationPrice: val.invalidationPrice,
-          targets: val.targets,
-          rulesResults: val.rules,
-          source: macroSc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
-        };
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...cloneIsolatedScenario(macroSc),
+            vertices: updatedVerts.map(v => ({ ...v })),
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules,
+            source: macroSc.source === 'MANUAL_DRAW' ? 'MANUAL_DRAW' : 'USER_EDITED'
+          },
+          val,
+          highestCandles
+        );
       });
     }
   }
@@ -633,7 +990,7 @@ export function syncFractalHierarchyBottomUp(input: BottomUpSyncInput): BottomUp
         }
         return {
           ...node,
-          vertices: upd.vertices,
+          vertices: upd.vertices.map(v => ({ ...v })),
           patternType: upd.patternType,
           validityScore: upd.validityScore,
           isValid: upd.isValid,
@@ -659,8 +1016,12 @@ export function syncFractalHierarchyBottomUp(input: BottomUpSyncInput): BottomUp
 }
 
 /**
- * Propagates edits on a parent scenario's vertices top-down into any already-drilled child branches
- * in subScenariosByKey & fractalTreeNodes so child subwaves remain bounded strictly inside [startIdx, endIdx].
+ * Propagates edits on a parent scenario's vertices top-down into ONLY the directly scoped child branches
+ * of (parentNodeKeyOrId, parentScenario.id) in subScenariosByKey & fractalTreeNodes, ensuring:
+ * 1. Strict parent/child isolation (sibling branches sharing a scenarioId or legIndex are NEVER touched).
+ * 2. Pattern-aware Complex Corrective / Flat / Triangle alignment inside [startIdx, endIdx].
+ * 3. Exact parent-role & leg-role inference (including Complex Combination W/X/Y/XX/Z & sequential phases).
+ * 4. Deep-cloned isolated vertices and freshly hydrated Bahari 19-session validation metadata.
  */
 export function syncFractalHierarchyTopDown(params: {
   assetId: string;
@@ -673,19 +1034,26 @@ export function syncFractalHierarchyTopDown(params: {
   fractalTreeNodes?: FractalNode[];
 } {
   const { assetId, parentScenario, parentNodeKeyOrId, subScenariosByKey, fractalTreeNodes } = params;
-  const nextSubMap = { ...subScenariosByKey };
+  const nextSubMap: Record<string, WaveScenario[]> = { ...subScenariosByKey };
   const keys = Object.keys(nextSubMap);
-  const nodeUpdates: Record<string, { vertices: WaveVertex[]; startTs: number; endTs: number; startPrice: number; endPrice: number; validityScore: number; isValid: boolean }> = {};
+  const nodeUpdates: Record<
+    string,
+    {
+      vertices: WaveVertex[];
+      startTs: number;
+      endTs: number;
+      startPrice: number;
+      endPrice: number;
+      validityScore: number;
+      isValid: boolean;
+    }
+  > = {};
 
   for (const key of keys) {
-    // Match both Wizard keys (`parentNodeId__parentScenarioId__legX__TF`) and Studio keys (`parentKey__parentScenarioId__legIndex__TF`)
-    const matchesParent = key.includes(`__${parentScenario.id}__`);
-    if (!matchesParent) continue;
+    // Strictly match direct children scoped to (parentNodeKeyOrId, parentScenario.id)
+    const { matches, legIndex } = doesSubKeyBelongToParent(key, parentScenario.id, parentNodeKeyOrId);
+    if (!matches || legIndex === null) continue;
 
-    // Extract legIndex from key
-    const legMatch = key.match(/__(?:leg)?(\d+)__[^_]+$/);
-    if (!legMatch) continue;
-    const legIndex = parseInt(legMatch[1], 10);
     const vStart = parentScenario.vertices[legIndex];
     const vEnd = parentScenario.vertices[legIndex + 1];
     if (!vStart || !vEnd) continue;
@@ -695,64 +1063,88 @@ export function syncFractalHierarchyTopDown(params: {
 
     const startTs = Math.min(vStart.timestamp, vEnd.timestamp);
     const endTs = Math.max(vStart.timestamp, vEnd.timestamp);
-    const role = inferWaveRole(vEnd.label, parentScenario.patternType);
+    const role = inferWaveRole(vEnd.label, parentScenario.patternType, legIndex, parentScenario);
     const legLabel = `موج ${vStart.label}→${vEnd.label}`;
+    const legDirection: 'BULLISH' | 'BEARISH' = vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH';
 
-    nextSubMap[key] = list.map(childSc => {
-      const childCandles = getRealOrFallbackCandles(assetId, childSc.timeframe, 120, { startTs, endTs });
-      const bounds = resolveWindowCandleBounds(childCandles, startTs, endTs);
-      const alignedVerts = alignSubwaveToParentInterval(
-        childSc.vertices,
-        bounds.startIdx,
-        bounds.endIdx,
-        childCandles,
-        vStart.price,
-        vEnd.price
-      );
-      const val = RulesEngine.validateStructure(
-        childSc.patternType,
-        alignedVerts,
-        vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH',
-        role,
-        legLabel,
-        childCandles
-      );
-      const hardValid = val.rules.filter(r => r.type === 'HARD').every(r => r.passed);
-      nodeUpdates[childSc.id] = {
-        vertices: alignedVerts,
-        startTs,
-        endTs,
-        startPrice: vStart.price,
-        endPrice: vEnd.price,
-        validityScore: val.validityScore,
-        isValid: hardValid
-      };
-      return {
-        ...childSc,
-        direction: vEnd.price >= vStart.price ? 'BULLISH' : 'BEARISH',
-        vertices: alignedVerts,
-        validityScore: val.validityScore,
-        idealnessScore: val.idealnessScore,
-        confidenceScore: val.confidenceScore,
-        invalidationPrice: val.invalidationPrice,
-        targets: val.targets,
-        rulesResults: val.rules
-      };
-    });
+    nextSubMap[key] = list
+      .filter(childSc => isPatternAllowedForParentSlot(childSc.patternType, role, legLabel))
+      .map(rawChildSc => {
+        const isolatedChild = cloneIsolatedScenario(rawChildSc, {
+          parentNodeId: parentNodeKeyOrId || parentScenario.id,
+          parentLegLabel: legLabel
+        });
+        const childCandles = getRealOrFallbackCandles(assetId, isolatedChild.timeframe, 120, { startTs, endTs });
+        const bounds = resolveWindowCandleBounds(childCandles, startTs, endTs);
+        const alignedVerts = alignSubwaveToParentInterval(
+          isolatedChild.vertices,
+          bounds.startIdx,
+          bounds.endIdx,
+          childCandles,
+          vStart.price,
+          vEnd.price,
+          {
+            patternType: isolatedChild.patternType,
+            direction: legDirection
+          }
+        );
+        const val = RulesEngine.validateStructure(
+          isolatedChild.patternType,
+          alignedVerts,
+          legDirection,
+          role,
+          legLabel,
+          childCandles
+        );
+        const hardValid = val.rules.filter(r => r.type === 'HARD').every(r => r.passed);
+        nodeUpdates[isolatedChild.id] = {
+          vertices: alignedVerts.map(v => ({ ...v })),
+          startTs,
+          endTs,
+          startPrice: vStart.price,
+          endPrice: vEnd.price,
+          validityScore: val.validityScore,
+          isValid: hardValid
+        };
+        return RulesEngine.withScenarioValidationMetadata(
+          {
+            ...isolatedChild,
+            direction: legDirection,
+            vertices: alignedVerts,
+            validityScore: val.validityScore,
+            idealnessScore: val.idealnessScore,
+            confidenceScore: val.confidenceScore,
+            invalidationPrice: val.invalidationPrice,
+            targets: val.targets,
+            rulesResults: val.rules
+          },
+          val,
+          childCandles
+        );
+      });
   }
 
   let nextTreeNodes = fractalTreeNodes;
   if (nextTreeNodes && Object.keys(nodeUpdates).length > 0) {
-    const walk = (nodes: FractalNode[]): FractalNode[] =>
+    const normalizedParentScope = (parentNodeKeyOrId || '').trim();
+    const isRootScope =
+      !normalizedParentScope || normalizedParentScope.toUpperCase() === 'ROOT';
+
+    const walk = (nodes: FractalNode[], insideParentSubtree: boolean): FractalNode[] =>
       nodes.map(node => {
-        const upd = nodeUpdates[node.scenarioId];
-        const nextChildren = node.children.length > 0 ? walk(node.children) : node.children;
+        const isMatchingParentNode =
+          node.scenarioId === parentScenario.id &&
+          (isRootScope || node.id === normalizedParentScope || node.id === `node_${parentScenario.id}`);
+        const childSubtreeActive = insideParentSubtree || isMatchingParentNode;
+        const upd = insideParentSubtree ? nodeUpdates[node.scenarioId] : undefined;
+        const nextChildren =
+          node.children.length > 0 ? walk(node.children, childSubtreeActive) : node.children;
         if (!upd) {
           return nextChildren !== node.children ? { ...node, children: nextChildren } : node;
         }
         return {
           ...node,
-          vertices: upd.vertices,
+          vertices: upd.vertices.map(v => ({ ...v })),
           startTimestamp: upd.startTs,
           endTimestamp: upd.endTs,
           startPrice: upd.startPrice,
@@ -762,9 +1154,8 @@ export function syncFractalHierarchyTopDown(params: {
           children: nextChildren
         };
       });
-    nextTreeNodes = walk(nextTreeNodes);
+    nextTreeNodes = walk(nextTreeNodes, false);
   }
 
-  void parentNodeKeyOrId;
   return { subScenariosByKey: nextSubMap, fractalTreeNodes: nextTreeNodes };
 }

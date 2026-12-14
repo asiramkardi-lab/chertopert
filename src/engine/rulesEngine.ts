@@ -2670,6 +2670,475 @@ export class RulesEngine {
   }
 
   /**
+   * Master Bahari Sessions 3 & 5 (§2.8 / §2.12):
+   * Maximum allowed fractal wave degrees by timeframe and market type.
+   * Iranian Bourse: Daily/Intraday = 4, Weekly = 3, Monthly = 2. Forex = 15.
+   */
+  public static getMaxAllowedDegreesForTimeframe(
+    timeframe: string,
+    marketType: 'BOURSE' | 'FOREX' | 'CRYPTO' = 'BOURSE'
+  ): number {
+    if (marketType === 'FOREX') return 15;
+    if (marketType === 'CRYPTO') return 6;
+    const tf = String(timeframe || '1D').trim().toUpperCase();
+    if (tf === '1M' || tf === 'M' || tf === 'MN' || tf === 'MONTHLY') return 2;
+    if (tf === '1W' || tf === 'W' || tf === 'WEEKLY') return 3;
+    return 4;
+  }
+
+  /**
+   * Master Bahari Sessions 8 (§2.5) & 18 (§2.14):
+   * Validates Fibonacci tool placement (e.g. Retracement on Wave 5 or Wave C is strictly forbidden
+   * because the final wave of a trend has no same-degree correction).
+   */
+  public static validateFibonacciPlacement(
+    tool: 'RETRACEMENT' | 'EXTENSION' | 'PROJECTION',
+    targetWaveLabel: string,
+    sourceWavePair?: string
+  ): { valid: boolean; reasonFa: string; conceptId: string } {
+    const normalizeDigit = (s: string) =>
+      s
+        .replace(/[۰-۹]/g, ch => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(ch)))
+        .replace(/موج|WAVE/gi, '')
+        .replace(/[()VW\s]/g, '')
+        .toUpperCase();
+    const token = normalizeDigit(targetWaveLabel).split(/[→./\-]/).pop() || '';
+
+    if (tool === 'RETRACEMENT') {
+      if (token === '5' || token === 'C') {
+        return {
+          valid: false,
+          conceptId: 'C17',
+          reasonFa: `خطای سبک الیوت پیشرفته (جلسه ۸ و ۱۸): موج ${token} آخرین موج روند است و اصلاح هم‌درجه ندارد؛ رسم فیبوناچی رتریسمنت روی موج ${token} اشتباه است (اگر اصلاح وجود دارد، شمارش را بازبینی کنید — احتمالاً موج ${token === '5' ? '۳' : 'A'} است).`
+        };
+      }
+      if (['1', '3', 'A'].includes(token)) {
+        const nextCorr = token === '1' ? '۲' : token === '3' ? '۴' : 'B';
+        return {
+          valid: true,
+          conceptId: 'C09',
+          reasonFa: `رسم رتریسمنت روی موج ${token} برای پیش‌بینی محدوده PRZ موج اصلاحی ${nextCorr} کاملاً صحیح است.`
+        };
+      }
+      return {
+        valid: true,
+        conceptId: 'C09',
+        reasonFa: `رسم رتریسمنت روی موج ${token || targetWaveLabel} در چارچوب بررسی بازگشت قیمتی مجاز است.`
+      };
+    }
+
+    if (tool === 'PROJECTION') {
+      const pairNorm = sourceWavePair ? normalizeDigit(sourceWavePair) : '';
+      const validPairs = ['1-2', '12', '3-4', '34', 'A-B', 'AB', 'W-X', 'WX'];
+      if (pairNorm && !validPairs.some(vp => pairNorm.includes(vp))) {
+        return {
+          valid: false,
+          conceptId: 'C09',
+          reasonFa: `جفت موج «${sourceWavePair}» برای فیبوناچی پروجکشن (سه‌نقطه‌ای) استاندارد نیست؛ جفت‌های معتبر: ۱-۲ (برای موج ۳)، ۳-۴ (برای موج ۵) یا A-B (برای موج C).`
+        };
+      }
+      return {
+        valid: true,
+        conceptId: 'C09',
+        reasonFa: `کاربرد فیبوناچی پروجکشن برای هدف‌گذاری TMV موج ${token || targetWaveLabel} مطابق اصول جلسه ۸ و ۱۸ صحیح است.`
+      };
+    }
+
+    // EXTENSION
+    if (['2', '4', 'B'].includes(token)) {
+      return {
+        valid: true,
+        conceptId: 'C09',
+        reasonFa: `رسم اکستنشن معکوس روی موج اصلاحی ${token} برای سنجش شکست سقف/کف قبلی صحیح است.`
+      };
+    }
+    return {
+      valid: true,
+      conceptId: 'C09',
+      reasonFa: `رسم فیبوناچی اکستنشن روی موج ${token || targetWaveLabel} مجاز است.`
+    };
+  }
+
+  /**
+   * Master Bahari Sessions 12, 13 & 18:
+   * Strict evaluation of Wave 3 >= 1.618 * Wave 1 minimum ratio for standard Impulse structures.
+   * Respects Bahari exemptions: Diagonals (contracting/broadening), Wave 1 Extension (W1 >= 1.618 * W3),
+   * and Wave 5 Extension (W5 > 1.618 * W3 with W3 >= W1).
+   */
+  public static evaluateWave3MinRatio1618(
+    len1: number,
+    len3: number,
+    len5: number,
+    pattern: PatternFamily
+  ): {
+    ratio: number;
+    meets1618: boolean;
+    isExempt: boolean;
+    passed: boolean;
+    tier: 'EXTENDED_2618' | 'BAHARI_IDEAL_1618' | 'EXEMPT_PATTERN' | 'SUB_OPTIMAL_1272' | 'WEAK_1000' | 'BELOW_1000';
+    score: number;
+    messageFa: string;
+  } {
+    const ratio = len1 > 0 ? cleanFloat(len3 / len1, 6) : 0;
+    const isDiagonal = pattern.includes('DIAGONAL');
+    const isWave1Extended = len1 > 0 && len3 > 0 && len1 >= 1.618 * len3 - 1e-6;
+    const isWave5Extended = len5 > 0 && len3 > 0 && len5 > 1.618 * len3 && ratio >= 1.0 - 0.001;
+    const isExempt = isDiagonal || isWave1Extended || isWave5Extended;
+    const meets1618 = ratio >= 1.618 - 0.001;
+    const passed = isExempt || meets1618;
+
+    if (ratio >= 2.618 - 0.001) {
+      return {
+        ratio,
+        meets1618: true,
+        isExempt,
+        passed: true,
+        tier: 'EXTENDED_2618',
+        score: 100,
+        messageFa: `نسبت موج ۳ به موج ۱ برابر ${(ratio * 100).toFixed(1)}٪ (≥ ۲۶۱.۸٪) است — کشیدگی قدرتمند موج ۳ کاملاً مطابق سخت‌گیری جلسه ۱۲، ۱۳ و ۱۸ الیوت پیشرفته.`
+      };
+    }
+    if (meets1618) {
+      return {
+        ratio,
+        meets1618: true,
+        isExempt,
+        passed: true,
+        tier: 'BAHARI_IDEAL_1618',
+        score: 100,
+        messageFa: `نسبت موج ۳ به موج ۱ برابر ${(ratio * 100).toFixed(1)}٪ (≥ ۱۶۱.۸٪) است — شرط حداقل ۱.۶۱۸ موج سوم نسبت به موج اول الیوت پیشرفته برقرار است.`
+      };
+    }
+    if (isExempt) {
+      const reason = isDiagonal
+        ? 'الگوی قطر (ساختار ۳-۳-۳-۳-۳)'
+        : isWave1Extended
+        ? 'کشیدگی موج ۱ (W1 ≥ ۱.۶۱۸ × W3)'
+        : 'کشیدگی موج ۵ (W5 > ۱.۶۱۸ × W3)';
+      return {
+        ratio,
+        meets1618: false,
+        isExempt: true,
+        passed: true,
+        tier: 'EXEMPT_PATTERN',
+        score: isDiagonal ? 92 : 90,
+        messageFa: `نسبت موج ۳ به موج ۱ برابر ${(ratio * 100).toFixed(1)}٪ است اما به‌دلیل ${reason} از الزام ۱۶۱.۸٪ موج ۳ مستثنی است.`
+      };
+    }
+    if (ratio >= 1.272 - 0.001) {
+      return {
+        ratio,
+        meets1618: false,
+        isExempt: false,
+        passed: false,
+        tier: 'SUB_OPTIMAL_1272',
+        score: 58,
+        messageFa: `هشدار سخت‌گیرانه جلسه ۱۲ و ۱۳ الیوت پیشرفته: نسبت موج ۳ به موج ۱ برابر ${(ratio * 100).toFixed(1)}٪ و کمتر از حداقل استاندارد ۱۶۱.۸٪ است (موج ۳ ضعیف‌تر از حد مطلوب ایمپالس ایده‌آل).`
+      };
+    }
+    if (ratio >= 1.0 - 0.001) {
+      return {
+        ratio,
+        meets1618: false,
+        isExempt: false,
+        passed: false,
+        tier: 'WEAK_1000',
+        score: 40,
+        messageFa: `هشدار سخت‌گیرانه جلسه ۱۲ و ۱۳ الیوت پیشرفته: نسبت موج ۳ به موج ۱ برابر ${(ratio * 100).toFixed(1)}٪ (بسیار کمتر از حداقل ۱۶۱.۸٪) است ← احتمال الگوی غیرشتابدار، قطر پیشرو یا شمارش اصلاحی بررسی شود.`
+      };
+    }
+    return {
+      ratio,
+      meets1618: false,
+      isExempt: false,
+      passed: false,
+      tier: 'BELOW_1000',
+      score: 18,
+      messageFa: `نقض شدید نسبت قدرت موج ۳ (${(ratio * 100).toFixed(1)}٪ < ۱۰۰٪ و بسیار کمتر از حداقل ۱۶۱.۸٪ الیوت پیشرفته): در نبود کشیدگی موج ۱، ساختار بیشتر شبیه اصلاح (زیگزاگ/فلت) یا قطر است تا ایمپالس استاندارد.`
+    };
+  }
+
+  /**
+   * Master Bahari Sessions 12 & 13 Channeling Validator:
+   * Evaluates Elliott/Bahari trend channels for Motives (0-2 || 1 base channel & 2-4 || 3/1 confirmation channel),
+   * converging/broadening wedge channels for Diagonals, parallel/expanding/running channels for Flats,
+   * corrective channels for Zigzags, and horizontal consolidation channels for Complex Combinations.
+   */
+  public static evaluateBahariChanneling(
+    pattern: PatternFamily,
+    vertices: WaveVertex[],
+    direction: WaveDirection,
+    _candles?: Candle[]
+  ): {
+    passed: boolean;
+    score: number;
+    channelType: string;
+    detailsFa: string;
+    suggestedAlternative?: PatternFamily;
+  } {
+    const isBull = direction === 'BULLISH';
+    const sign = isBull ? 1 : -1;
+    const lineAt = (x0: number, y0: number, x1: number, y1: number, x: number): number => {
+      const dx = x1 - x0;
+      if (Math.abs(dx) < 1e-6) return y1;
+      return y0 + ((y1 - y0) / dx) * (x - x0);
+    };
+
+    const p0 = vertices[0]?.price ?? 0;
+    const p1 = vertices[1]?.price ?? 0;
+    const p2 = vertices[2]?.price ?? 0;
+    const p3 = vertices[3]?.price ?? 0;
+    const p4 = vertices[4]?.price ?? 0;
+    const p5 = vertices[5]?.price ?? 0;
+    const x0 = vertices[0]?.candleIndex ?? 0;
+    const x1 = vertices[1]?.candleIndex ?? 1;
+    const x2 = vertices[2]?.candleIndex ?? 2;
+    const x3 = vertices[3]?.candleIndex ?? 3;
+    const x4 = vertices[4]?.candleIndex ?? 4;
+    const x5 = vertices[5]?.candleIndex ?? 5;
+    const len1 = Math.abs(p1 - p0);
+    const scale = Math.max(1e-6, len1);
+
+    // 1. Flat Channeling (Sessions 12 & 13: Horizontal/Parallel Regular, Controlled Expanding Irregular, Deprecated Running)
+    if (pattern === 'FLAT_REGULAR' || pattern === 'FLAT_EXPANDED' || pattern === 'FLAT_RUNNING') {
+      const retrace2 = Math.abs(p2 - p1);
+      const lenC = Math.abs(p3 - p2);
+      const bPct = len1 > 0 ? (retrace2 / len1) * 100 : 0;
+      const cPctOfB = retrace2 > 0 ? (lenC / retrace2) * 100 : 0;
+      const topDrift = Math.abs(p2 - p0) / scale;
+      const botDrift = Math.abs(p3 - p1) / scale;
+
+      if (pattern === 'FLAT_RUNNING') {
+        const isRunningGeom = bPct > 100.1 && cPctOfB < 61.8 - 1e-4;
+        return {
+          passed: false,
+          score: isRunningGeom ? 76 : 42,
+          channelType: 'FLAT_RUNNING_EXCLUDED',
+          detailsFa: isRunningGeom
+            ? `کانال فلت جاری/رانینگ (B=${bPct.toFixed(1)}٪ > ۱۰۰٪، C=${cPctOfB.toFixed(1)}٪ < ۶۱.۸٪) شناسایی شد؛ هشدار سخت‌گیرانه جلسه ۱۳ الیوت پیشرفته: این نوع منسوخ و غیرقابل اتکا است.`
+            : `نسبت‌های فعلی (B=${bPct.toFixed(1)}٪، C=${cPctOfB.toFixed(1)}٪) با کانال فلت جاری/رانینگ مطابقت ندارد.`,
+          suggestedAlternative: bPct > 100.1 && cPctOfB >= 61.8 ? 'FLAT_EXPANDED' : 'FLAT_REGULAR'
+        };
+      }
+
+      if (pattern === 'FLAT_REGULAR') {
+        const insideBox = bPct > 61.8 && bPct <= 100.5 && cPctOfB >= 61.8 && botDrift <= 0.65;
+        const tightParallel = bPct >= 80.5 && bPct <= 100.5 && cPctOfB >= 80.5 && topDrift <= 0.2 && botDrift <= 0.25;
+        return {
+          passed: insideBox,
+          score: tightParallel ? 100 : insideBox ? 86 : 48,
+          channelType: tightParallel ? 'FLAT_HORIZONTAL_PARALLEL' : insideBox ? 'FLAT_DEFICIENT_CHANNEL' : 'FLAT_CHANNEL_BREACH',
+          detailsFa: tightParallel
+            ? `کانال افقی-موازی فلت متعارف (جلسه ۱۲ و ۱۳) کاملاً برقرار است: سقف 0→B و کف A→C هم‌تراز و درون کانال رنج قرار دارند.`
+            : insideBox
+            ? `کانال اصلاحی فلت (ناقص B/C/دوگانه) درون محدوده مجاز 0→B و A→C حفظ شده است (انحراف مرز C برابر ${(botDrift * 100).toFixed(0)}٪).`
+            : `عدم انطباق کانال موازی فلت متعارف (B=${bPct.toFixed(1)}٪، انحراف A→C=${(botDrift * 100).toFixed(0)}٪) ← الگوی فلت گسترش‌یافته یا زیگزاگ بررسی شود.`,
+          suggestedAlternative: !insideBox ? (bPct > 100.5 ? 'FLAT_EXPANDED' : 'ZIGZAG') : undefined
+        };
+      }
+
+      // FLAT_EXPANDED
+      const validExpanded = bPct > 100.1 && cPctOfB >= 61.8;
+      const controlledExpanded = validExpanded && bPct <= 138.5 && cPctOfB >= 80.5;
+      const extremeExpanded = validExpanded && bPct > 138.5;
+      return {
+        passed: validExpanded,
+        score: controlledExpanded ? 100 : extremeExpanded ? 86 : validExpanded ? 82 : 46,
+        channelType: controlledExpanded
+          ? 'FLAT_EXPANDING_CONTROLLED'
+          : extremeExpanded
+          ? 'FLAT_EXPANDING_EXTENDED'
+          : validExpanded
+          ? 'FLAT_EXPANDING_DEFICIENT'
+          : 'FLAT_EXPANDING_INVALID',
+        detailsFa: controlledExpanded
+          ? `کانال واگرای کنترل‌شده فلت نامنظم (جلسه ۱۳): شکست B در بازه ۱۰۰–۱۳۸.۲٪ (${bPct.toFixed(1)}٪) و تکمیل C (${cPctOfB.toFixed(1)}٪ موج B) برقرار است.`
+          : extremeExpanded
+          ? `کانال واگرای کشیده فلت نامنظم (B=${bPct.toFixed(1)}٪ > ۱۳۸.۲٪): فلت نامنظم کشیده (ریسک بالاتر در کانال‌بندی جلسه ۱۳).`
+          : validExpanded
+          ? `کانال واگرای فلت نامنظم ناقص (B=${bPct.toFixed(1)}٪، C=${cPctOfB.toFixed(1)}٪) معتبر اما نیازمند تایید شکست خط روند است.`
+          : `شرط کانال واگرای فلت گسترش‌یافته نقض شده (موج B برابر ${bPct.toFixed(1)}٪ از مبدأ 0 عبور نکرده یا موج C زیر ۶۱.۸٪ B است).`,
+        suggestedAlternative: !validExpanded ? (bPct <= 100.1 && bPct > 61.8 ? 'FLAT_REGULAR' : 'ZIGZAG') : undefined
+      };
+    }
+
+    // 2. Zigzag Corrective Channel (0-B parallel through A)
+    if (pattern === 'ZIGZAG') {
+      const lenC = Math.abs(p3 - p2);
+      const cCoversB = isBull ? p3 >= p1 - 1e-6 : p3 <= p1 + 1e-6;
+      const slope0B = (p2 - p0) / Math.max(1, x2 - x0);
+      const parallelAAtX3 = p1 + slope0B * (x3 - x1);
+      const base0BAtX3 = lineAt(x0, p0, x2, p2, x3);
+      const cOnCorrectSideOf0B = sign * (p3 - base0BAtX3) > 0;
+      const distFromChannelRatio = Math.abs(p3 - parallelAAtX3) / scale;
+      const cToARatio = len1 > 0 ? lenC / len1 : 0;
+      const channelOk = cCoversB && cOnCorrectSideOf0B && cToARatio >= 0.618 - 0.001 && distFromChannelRatio <= 2.2;
+      const tightFit = channelOk && distFromChannelRatio <= 0.85;
+      return {
+        passed: channelOk,
+        score: tightFit ? 100 : channelOk ? 84 : 46,
+        channelType: tightFit ? 'ZIGZAG_PARALLEL_CHANNEL' : channelOk ? 'ZIGZAG_WIDE_CHANNEL' : 'ZIGZAG_CHANNEL_BREACH',
+        detailsFa: tightFit
+          ? `کانال اصلاحی زیگزاگ (خط 0→B و موازی از A) کاملاً منظم است و موج C با نسبت ${(cToARatio * 100).toFixed(0)}٪ در محدوده کانال پایان یافته است.`
+          : channelOk
+          ? `موج C زیگزاگ جهت کانال 0→B را حفظ کرده اما اندکی از خط موازی A کشیده‌تر/فاصله‌دارتر است (نسبت C/A برابر ${(cToARatio * 100).toFixed(0)}٪).`
+          : `نقض کانال اصلاحی زیگزاگ: موج C نتوانسته محدوده کانال 0→B را به شکل معتبر تکمیل کند.`
+      };
+    }
+
+    // 3. Complex Combination Horizontal Consolidation Channel (0→X vs W→Y)
+    if (pattern === 'COMPLEX_COMBINATION') {
+      const lenW = Math.max(1e-6, len1);
+      const lenY = Math.abs(p3 - p2);
+      const yToWRatio = lenY / lenW;
+      const xNotBeyond0 = isBull ? p2 > p0 - lenW * 0.05 : p2 < p0 + lenW * 0.05;
+      const bounded = xNotBeyond0 && yToWRatio >= 0.382 && yToWRatio <= 2.618;
+      return {
+        passed: bounded,
+        score: bounded ? (yToWRatio >= 0.618 && yToWRatio <= 1.618 ? 96 : 82) : 45,
+        channelType: bounded ? 'COMPLEX_SIDEWAYS_CHANNEL' : 'COMPLEX_CHANNEL_OVEREXTENDED',
+        detailsFa: bounded
+          ? `کانال اصلاحی الگوی ترکیبی (0→X در برابر W→Y) پایدار و مهارشده است (نسبت Y/W برابر ${(yToWRatio * 100).toFixed(0)}٪).`
+          : `خروج غیرمتعارف از کانال اصلاحی ترکیبی (نسبت Y/W برابر ${(yToWRatio * 100).toFixed(0)}٪) — بازبینی با الگوی ساده پیشنهاد می‌شود.`
+      };
+    }
+
+    // 4. Diagonal Converging Wedge vs Anti-Diagonal Broadening Funnel Channel (Sessions 9, 12, 13)
+    if (pattern.includes('DIAGONAL')) {
+      const w3CoversW2 = isBull ? p3 >= p1 - scale * 0.001 : p3 <= p1 + scale * 0.001;
+      if (vertices.length < 5) {
+        return {
+          passed: w3CoversW2,
+          score: w3CoversW2 ? 88 : 42,
+          channelType: 'DIAGONAL_PARTIAL_CHANNEL',
+          detailsFa: w3CoversW2
+            ? 'ساختار اولیه کانال قطر با پوشش موج ۲ توسط موج ۳ همخوان است.'
+            : 'کانال قطر ناقص است: موج ۳ هنوز موج ۲ را پوشش نداده است.'
+        };
+      }
+      const line13AtX2 = lineAt(x1, p1, x3, p3, x2);
+      const line13AtX4 = lineAt(x1, p1, x3, p3, x4);
+      const gap2 = Math.max(1e-6, Math.abs(line13AtX2 - p2));
+      const gap4 = Math.abs(line13AtX4 - p4);
+      const isConverging = gap4 <= gap2 * 1.08;
+      const isDiverging = gap4 >= gap2 * 0.96;
+
+      if (pattern === 'ANTI_DIAGONAL') {
+        const ok = w3CoversW2 && isDiverging;
+        return {
+          passed: ok,
+          score: ok ? (gap4 > gap2 * 1.04 ? 100 : 88) : 48,
+          channelType: ok ? 'DIAGONAL_BROADENING_CHANNEL' : 'DIAGONAL_CONVERGING_MISMATCH',
+          detailsFa: ok
+            ? 'کانال واگرای قیف بازشونده (خط ۱→۳ و ۲→۴) در الگوی آنتی‌قطر تایید شد.'
+            : 'خطوط کانال ۱→۳ و ۲→۴ همگرا هستند؛ الگوی قطر همگرا (پایانی/پیشرو) به‌جای آنتی‌قطر محتمل‌تر است.',
+          suggestedAlternative: !ok && isConverging ? 'ENDING_DIAGONAL' : undefined
+        };
+      }
+      if (pattern === 'ANTI_LEADING_DIAGONAL') {
+        return {
+          passed: w3CoversW2,
+          score: w3CoversW2 ? 90 : 45,
+          channelType: 'ANTI_LEADING_DIAGONAL_CHANNEL',
+          detailsFa: w3CoversW2
+            ? 'کانال قطر پیشرو آنتی با پوشش کامل موج ۲ توسط موج ۳ معتبر است.'
+            : 'در قطر پیشرو آنتی، موج ۳ نتوانسته ۱۰۰٪ موج ۲ را پوشش دهد.'
+        };
+      }
+      // LEADING_DIAGONAL / ENDING_DIAGONAL
+      const ok = w3CoversW2 && isConverging;
+      return {
+        passed: ok,
+        score: ok ? (gap4 < gap2 * 0.96 ? 100 : 86) : 48,
+        channelType: ok ? 'DIAGONAL_CONVERGING_WEDGE' : 'DIAGONAL_BROADENING_MISMATCH',
+        detailsFa: ok
+          ? 'کانال همگرای گوه‌ای (خط ۱→۳ و ۲→۴ همگرا) مطابق استاندارد کانال‌بندی قطر الیوت پیشرفته تایید شد.'
+          : 'خطوط کانال ۱→۳ و ۲→۴ در حال واگرا شدن (بازشدن) هستند؛ الگوی آنتی‌قطر محتمل‌تر است.',
+        suggestedAlternative: !ok && isDiverging ? 'ANTI_DIAGONAL' : undefined
+      };
+    }
+
+    // 5. Motive Impulse Channeling (IDEAL_CYCLE / TERMINAL / ANTI_TERMINAL) — Sessions 12 & 13
+    const slope02 = (p2 - p0) / Math.max(1, x2 - x0);
+    const baseUpperAtX3 = p1 + slope02 * (x3 - x1);
+    const w3ChannelThrust = (sign * (p3 - baseUpperAtX3)) / scale;
+    const len3 = Math.abs(p3 - p2);
+    const w3Ratio = len1 > 0 ? len3 / len1 : 0;
+
+    let score = 90;
+    let passed = true;
+    const notes: string[] = [];
+
+    if (w3ChannelThrust >= -0.08) {
+      score = 100;
+      notes.push('موج ۳ با قدرت به سقف کانال پایه (۰→۲ موازی از ۱) رسیده یا آن را شکسته است');
+    } else if (w3ChannelThrust >= -0.45) {
+      score = 84;
+      notes.push('موج ۳ درون کانال پایه ۰→۲ قرار دارد');
+    } else {
+      score = 62;
+      if (pattern === 'IDEAL_CYCLE' && w3Ratio < 1.618 - 0.001) {
+        passed = false;
+      }
+      notes.push('موج ۳ بسیار پایین‌تر از سقف کانال پایه ۰→۲ متوقف شده (ضعف شتاب روند)');
+    }
+
+    if (vertices.length >= 5) {
+      const baseLowerAtX4 = lineAt(x0, p0, x2, p2, x4);
+      const w4BreakBelow02 = (sign * (baseLowerAtX4 - p4)) / scale;
+      if (w4BreakBelow02 <= 0.18) {
+        notes.push('موج ۴ خط روند حمایتی ۰→۲ کانال پایه را حفظ کرده است');
+      } else if (pattern === 'IDEAL_CYCLE') {
+        score = Math.min(score, w4BreakBelow02 > 0.45 ? 52 : 70);
+        if (w4BreakBelow02 > 0.45) passed = false;
+        notes.push('شکست عمیق موج ۴ به زیر خط روند ۰→۲ (هشدار ضعف کانال ایده‌آل)');
+      } else {
+        notes.push('نفوذ موج ۴ به زیر خط روند ۰→۲ در ساختار غیرایده‌آل (ترمینال/آنتی‌ترمینال) قابل انتظار است');
+      }
+    }
+
+    if (vertices.length >= 6) {
+      const slope24 = (p4 - p2) / Math.max(1, x4 - x2);
+      const l24AtX5 = lineAt(x2, p2, x4, p4, x5);
+      const w5Respects24 = sign * (p5 - l24AtX5) > 0;
+      // Elliott/Bahari acceleration channel: if W3 extended (>=1.618), project parallel through W1; else through W3
+      const anchorX = w3Ratio >= 1.618 - 0.001 ? x1 : x3;
+      const anchorP = w3Ratio >= 1.618 - 0.001 ? p1 : p3;
+      const upper24AtX5 = anchorP + slope24 * (x5 - anchorX);
+      const w5ToUpper = (sign * (p5 - upper24AtX5)) / Math.max(1e-6, len3);
+
+      if (!w5Respects24) {
+        passed = false;
+        score = Math.min(score, 45);
+        notes.push('نقض کانال تایید ۲→۴: انتهای موج ۵ نتوانسته بالای خط روند ۲→۴ باقی بماند');
+      } else if (Math.abs(w5ToUpper) <= 0.45) {
+        score = Math.min(100, Math.max(score, 94));
+        notes.push('موج ۵ با دقت مطلوب به سقف کانال تایید (۲→۴ موازی از ۳/۱) واکنش نشان داده است');
+      } else if (w5ToUpper > 0.45) {
+        notes.push('موج ۵ از سقف کانال ۲→۴ فراتر رفته (Throw-over / احتمال کشیدگی یا پایان هیجانی)');
+      } else {
+        score = Math.min(score, 80);
+        notes.push('موج ۵ پیش از رسیدن به سقف کانال ۲→۴ متوقف شده (احتمال ضعف یا کوتاه‌شدگی)');
+      }
+    }
+
+    return {
+      passed,
+      score,
+      channelType:
+        vertices.length >= 6
+          ? passed
+            ? 'MOTIVE_TREND_CHANNEL_2_4'
+            : 'MOTIVE_CHANNEL_BREACH'
+          : passed
+          ? 'MOTIVE_BASE_CHANNEL_0_2'
+          : 'MOTIVE_BASE_CHANNEL_WEAK',
+      detailsFa: `کانال‌بندی سخت‌گیرانه جلسه ۱۲ و ۱۳ الیوت پیشرفته: ${notes.join('؛ ')}.`,
+      suggestedAlternative: !passed && pattern === 'IDEAL_CYCLE' ? 'TERMINAL' : undefined
+    };
+  }
+
+  /**
    * Validate a wave structure against rules corresponding to its declared PatternFamily & optional ParentRole
    */
   public static validateStructure(
@@ -2685,6 +3154,7 @@ export class RulesEngine {
       sequencePhases?: SequentialWavePhaseDescriptor[];
       internalSubwaves?: [3 | 5, 3 | 5, 3 | 5];
       triangleOptions?: TriangleAnalysisOptions;
+      strictBahari1618?: boolean;
     }
   ): ValidationSummary {
     const rules: RuleValidationItem[] = [];
@@ -2747,7 +3217,8 @@ export class RulesEngine {
           candles,
           {
             skipUnifiedDetection: true,
-            skipSequenceValidation: true
+            skipSequenceValidation: true,
+            strictBahari1618: options?.strictBahari1618
           }
         );
         phaseSummaries.push(phSummary);
@@ -2755,13 +3226,61 @@ export class RulesEngine {
         for (const r of phSummary.rules) {
           const isPrimaryMainRule =
             ph.role === 'MOTIVE' &&
-            ['CARDINAL_RULE_1', 'CARDINAL_RULE_2', 'CARDINAL_RULE_3', 'CB_WAVE5_COVERS_W4'].includes(r.ruleId);
+            [
+              'CARDINAL_RULE_1',
+              'CARDINAL_RULE_1_W4_W3',
+              'CARDINAL_RULE_2',
+              'CARDINAL_RULE_3',
+              'CB_WAVE5_COVERS_W4',
+              'BAHARI_W3_MIN_1618',
+              'BAHARI_CHANNELING_S12_13'
+            ].includes(r.ruleId);
           mergedRules.push({
             ...r,
             ruleId: isPrimaryMainRule ? r.ruleId : `PHASE${ph.phaseIndex}_${r.ruleId}`,
             nameFa: `[فاز ${ph.phaseIndex}: ${ph.subwaveSignature}] ${r.nameFa}`,
             messageFa: r.messageFa
           });
+        }
+      }
+
+      // Session 19 §2.8: In a full 8-wave cycle (5-wave Motive + 3-wave Corrective A-B-C), Wave C covers 100% of Wave B and reaches >= 92% of Wave 5
+      for (let i = 0; i < detectedPhases.length - 1; i++) {
+        const mPh = detectedPhases[i];
+        const cPh = detectedPhases[i + 1];
+        if (
+          mPh.role === 'MOTIVE' &&
+          cPh.role === 'CORRECTIVE' &&
+          mPh.endVertexIndex - mPh.startVertexIndex >= 5 &&
+          cPh.endVertexIndex - cPh.startVertexIndex >= 3
+        ) {
+          const v4 = vertices[mPh.endVertexIndex - 1];
+          const v5 = vertices[mPh.endVertexIndex];
+          const vA = vertices[cPh.startVertexIndex + 1];
+          const vB = vertices[cPh.startVertexIndex + 2];
+          const vC = vertices[cPh.startVertexIndex + 3];
+          if (v4 && v5 && vA && vB && vC) {
+            const lenW5 = Math.abs(v5.price - v4.price);
+            const lenWC = Math.abs(vC.price - vB.price);
+            const corrIsDown = cPh.direction === 'BEARISH';
+            const cCoversB = corrIsDown ? vC.price <= vA.price + 1e-6 : vC.price >= vA.price - 1e-6;
+            const cToW5Pct = lenW5 > 0 ? (lenWC / lenW5) * 100 : 0;
+            const meets92 = cCoversB && cToW5Pct >= 92 - 0.1;
+            mergedRules.push({
+              ruleId: 'WAVE_C_MIN_92_OF_W5',
+              name: 'Session 19 §2.8: Wave C Covers 100% B & Reaches >= 92% Wave 5',
+              nameFa: 'قاعده جلسه ۱۹ (۲-۸): پوشش ۱۰۰٪ موج B و رسیدن موج C به حداقل ۹۲٪ موج ۵',
+              type: 'SOFT',
+              passed: meets92,
+              score: meets92 ? 100 : cCoversB ? 94 : 60,
+              conceptId: 'C22',
+              messageFa: !cCoversB
+                ? `موج C هنوز ۱۰۰٪ موج B را پوشش نداده است (نسبت فعلی به موج ۵ برابر ${cToW5Pct.toFixed(1)}٪).`
+                : meets92
+                ? `موج C ضمن پوشش کامل موج B به ${cToW5Pct.toFixed(1)}٪ طول موج ۵ (≥ ۹۲٪ استاندارد جلسه ۱۹ الیوت پیشرفته) رسیده است.`
+                : `موج C موج B را پوشش داده اما طول آن برابر ${cToW5Pct.toFixed(1)}٪ (< ۹۲٪) موج ۵ است؛ احتمال ادامه یا اصلاح ترکیبی موج C وجود دارد.`
+            });
+          }
         }
       }
 
@@ -3220,13 +3739,34 @@ export class RulesEngine {
           const zzFibCombined = Math.round(bFibScore * 0.5 + cFibScore * 0.5);
           rules.push({
             ruleId: 'FIB_ZIGZAG_BC_RATIO',
-            name: 'Bahari Zigzag Fibonacci Proportions (B Retrace & C/A Extension)',
-            nameFa: 'تناسب فیبوناچی زیگزاگ بهاری (اصلاح B و پروجکشن C نسبت به A)',
+            name: 'Advanced Elliott Zigzag Fibonacci Proportions (B Retrace & C/A Extension)',
+            nameFa: 'تناسب فیبوناچی زیگزاگ استاندارد (اصلاح B و پروجکشن C نسبت به A)',
             type: 'FIBONACCI',
             passed: bRatioFib < 1.0 && cRatioFib >= 0.618 && zzFibCombined >= 70,
             score: zzFibCombined,
             conceptId: 'C22',
-            messageFa: `اصلاح موج B برابر ${(bRatioFib * 100).toFixed(1)}٪ موج A (ناحیه طلایی بهاری: ۳۸.۲–۶۱.۸٪) و نسبت موج C به A برابر ${(cRatioFib * 100).toFixed(1)}٪ (تارگت‌های ۶۱.۸ / ۱۰۰ / ۱۶۱.۸٪) است.`
+            messageFa: `اصلاح موج B برابر ${(bRatioFib * 100).toFixed(1)}٪ موج A (ناحیه طلایی الیوت: ۳۸.۲–۶۱.۸٪) و نسبت موج C به A برابر ${(cRatioFib * 100).toFixed(1)}٪ (تارگت‌های ۶۱.۸ / ۱۰۰ / ۱۶۱.۸٪) است.`
+          });
+
+          // Session 10 §2.12: AB=CD Harmonic Symmetry Subset inside Zigzag (Exact <= 0.5%, Approximate <= 5%)
+          const abcdDiffRatio = len1 > 0 ? Math.abs(cLen - len1) / len1 : 1;
+          const abcdKind =
+            abcdDiffRatio <= 0.005 ? 'EXACT_ABCD' : abcdDiffRatio <= 0.05 + 1e-6 ? 'APPROX_ABCD' : 'NON_ABCD';
+          rules.push({
+            ruleId: 'ZIGZAG_ABCD_SYMMETRY',
+            name: 'Zigzag AB=CD Symmetry Detection (Session 10 §2.12)',
+            nameFa: 'بررسی تقارن هارمونیک AB=CD در زیگزاگ (جلسه ۱۰)',
+            type: 'SOFT',
+            passed: true,
+            score: abcdKind === 'EXACT_ABCD' ? 100 : abcdKind === 'APPROX_ABCD' ? 98 : 96,
+            conceptId: 'C22',
+            details: abcdKind,
+            messageFa:
+              abcdKind === 'EXACT_ABCD'
+                ? 'تقارن دقیق AB=CD شناسایی شد (طول موج C دقیقاً برابر موج A — زیرمجموعه ایده‌آل زیگزاگ).'
+                : abcdKind === 'APPROX_ABCD'
+                ? `تقارن تقریبی AB=CD شناسایی شد (اختلاف طول C و A برابر ${(abcdDiffRatio * 100).toFixed(1)}٪ ≤ ۵٪).`
+                : `زیگزاگ بدون تقارن AB=CD (نسبت C/A برابر ${(cRatioFib * 100).toFixed(1)}٪، اختلاف بیش از ۵٪).`
           });
         }
       } else if (
@@ -3255,31 +3795,84 @@ export class RulesEngine {
           const lenC = isBull ? p3 - p2 : p2 - p3;
           const cPctOfB = (Math.max(0, lenC) / retrace2) * 100;
           const cCoversB = isBull ? p3 >= p1 - 1e-6 : p3 <= p1 + 1e-6;
+
+          // Complete Session 12 §2.7–2.11 & Session 13 §2.3–2.13 8-Subtype Classification
+          let flatSubtypeCode:
+            | 'REGULAR'
+            | 'B_DEFICIENT'
+            | 'C_DEFICIENT'
+            | 'DOUBLE_DEFICIENT'
+            | 'IRREGULAR'
+            | 'IRREGULAR_DEFICIENT'
+            | 'IRREGULAR_EXTENDED'
+            | 'RUNNING'
+            | 'INVALID' = 'INVALID';
+          let flatSubtypeFa = 'خارج از بازه استاندارد فلت';
+          let flatSubtypeScore = 52;
+
+          if (bPct > 100.1) {
+            if (cPctOfB < 61.8 - 1e-4) {
+              flatSubtypeCode = 'RUNNING';
+              flatSubtypeFa = 'فلت جاری/رانینگ (منسوخ و پرریسک — جلسه ۱۳)';
+              flatSubtypeScore = 92;
+            } else if (bPct > 138.2 + 1e-4 && cPctOfB >= 100 - 0.5) {
+              flatSubtypeCode = 'IRREGULAR_EXTENDED';
+              flatSubtypeFa = 'فلت نامنظم کشیده (B > ۱۳۸.۲٪ و C ≥ ۱۰۰٪ B)';
+              flatSubtypeScore = 90;
+            } else if (cPctOfB >= 80.5) {
+              flatSubtypeCode = 'IRREGULAR';
+              flatSubtypeFa = 'فلت نامنظم متعارف (B در ۱۰۰–۱۳۸.۲٪ و C ≥ ۸۱٪ B)';
+              flatSubtypeScore = 100;
+            } else {
+              flatSubtypeCode = 'IRREGULAR_DEFICIENT';
+              flatSubtypeFa = 'فلت نامنظم ناقص (B > ۱۰۰٪ و C بین ۶۱.۸–۸۱٪ B)';
+              flatSubtypeScore = 84;
+            }
+          } else if (bPct >= 61.8 - 0.1) {
+            if (bPct >= 80.5 && cPctOfB >= 80.5) {
+              flatSubtypeCode = 'REGULAR';
+              flatSubtypeFa = 'فلت متعارف ایده‌آل (B و C در بازه ۸۱–۱۰۰٪)';
+              flatSubtypeScore = 100;
+            } else if (bPct < 80.5 && cPctOfB >= 80.5) {
+              flatSubtypeCode = 'B_DEFICIENT';
+              flatSubtypeFa = 'فلت B ناقص (B بین ۶۱.۸–۸۱٪ A و C در ۸۱–۱۰۰٪ B)';
+              flatSubtypeScore = 88;
+            } else if (bPct >= 80.5 && cPctOfB >= 61.8 - 0.1) {
+              flatSubtypeCode = 'C_DEFICIENT';
+              flatSubtypeFa = 'فلت C ناقص (B در ۸۱–۱۰۰٪ A و C بین ۶۱.۸–۸۱٪ B)';
+              flatSubtypeScore = 88;
+            } else if (cPctOfB >= 61.8 - 0.1) {
+              flatSubtypeCode = 'DOUBLE_DEFICIENT';
+              flatSubtypeFa = 'فلت ناقص دوگانه (B و C هر دو ۶۱.۸–۸۱٪ — ریسک بالا در جلسه ۱۳)';
+              flatSubtypeScore = 74;
+            }
+          }
+
           const subtypeMatch =
             pattern === 'FLAT_REGULAR'
-              ? bPct >= 80 && bPct <= 102 && cPctOfB >= 80
+              ? ['REGULAR', 'B_DEFICIENT', 'C_DEFICIENT', 'DOUBLE_DEFICIENT'].includes(flatSubtypeCode)
               : pattern === 'FLAT_EXPANDED'
-              ? bPct > 100.1 && cPctOfB >= 61.8
-              : bPct > 100.1 && cPctOfB < 61.8;
+              ? ['IRREGULAR', 'IRREGULAR_DEFICIENT', 'IRREGULAR_EXTENDED'].includes(flatSubtypeCode)
+              : flatSubtypeCode === 'RUNNING';
+
           rules.push({
             ruleId: 'FLAT_VARIANT_FIT',
-            name: 'Flat Subtype Proportion Fit (Session 13)',
-            nameFa: 'تطبیق زیرنوع فلت (متعارف / گسترش‌یافته / رانینگ)',
+            name: 'Flat 8-Subtype Proportion Fit (Sessions 12 & 13)',
+            nameFa: 'تطبیق ۸ زیرنوع فلت (متعارف / ناقص B، C، دوگانه / نامنظم / رانینگ)',
             type: 'STRUCTURE',
             passed: subtypeMatch,
-            score: subtypeMatch ? 100 : 52,
+            score: subtypeMatch ? flatSubtypeScore : 52,
             conceptId: 'C23',
+            details: flatSubtypeCode,
             messageFa:
               pattern === 'FLAT_RUNNING'
                 ? subtypeMatch
                   ? `فلت رانینگ (B=${bPct.toFixed(1)}٪ > ۱۰۰٪ و C=${cPctOfB.toFixed(1)}٪ < ۶۱.۸٪)؛ هشدار جلسه ۱۳: این نوع منسوخ و پرریسک است.`
                   : `نسبت‌های فعلی (B=${bPct.toFixed(1)}٪، C=${cPctOfB.toFixed(1)}٪) با فلت رانینگ مطابقت ندارد.`
                 : subtypeMatch
-                ? `نسبت B=${bPct.toFixed(1)}٪ و C=${cPctOfB.toFixed(1)}٪ با ${
-                    pattern === 'FLAT_EXPANDED' ? 'فلت گسترش‌یافته/نامنظم' : 'فلت متعارف'
-                  } منطبق است.`
-                : `نسبت B=${bPct.toFixed(1)}٪ و C=${cPctOfB.toFixed(1)}٪ با الگوی ${
-                    pattern === 'FLAT_EXPANDED' ? 'فلت گسترش‌یافته (B > ۱۰۰٪)' : 'فلت متعارف (۸۱–۱۰۰٪)'
+                ? `زیرنوع شناسایی‌شده: ${flatSubtypeFa} (B=${bPct.toFixed(1)}٪ A و C=${cPctOfB.toFixed(1)}٪ B).`
+                : `نسبت B=${bPct.toFixed(1)}٪ و C=${cPctOfB.toFixed(1)}٪ (${flatSubtypeFa}) با الگوی ${
+                    pattern === 'FLAT_EXPANDED' ? 'فلت گسترش‌یافته/نامنظم (B > ۱۰۰٪)' : 'فلت متعارف/ناقص (۶۱.۸–۱۰۰٪)'
                   } هماهنگ نیست.`,
             canBeSolvedByAlternate:
               !subtypeMatch && flatBValid
@@ -3322,8 +3915,8 @@ export class RulesEngine {
           const flatFibScore = Math.round(flatBFib * 0.5 + flatCFib * 0.5);
           rules.push({
             ruleId: 'FIB_FLAT_BC_RATIO',
-            name: 'Bahari Flat Fibonacci Proportions (Wave B > 61.8% & C Extension)',
-            nameFa: 'تناسب فیبوناچی فلت بهاری (نسبت موج B و پروجکشن C)',
+            name: 'Advanced Elliott Flat Fibonacci Proportions (Wave B > 61.8% & C Extension)',
+            nameFa: 'تناسب فیبوناچی فلت استاندارد (نسبت موج B و پروجکشن C)',
             type: 'FIBONACCI',
             passed: flatBValid && flatFibScore >= 72,
             score: flatFibScore,
@@ -3473,8 +4066,8 @@ export class RulesEngine {
           const triFibScore = Math.round(ratioScores.reduce((acc, s) => acc + s, 0) / Math.max(1, ratioScores.length));
           rules.push({
             ruleId: 'FIB_TRIANGLE_RATIO',
-            name: 'Bahari Triangle Alternating Fibonacci Leg Ratio (C/A, D/B, E/C)',
-            nameFa: 'تناسب فیبوناچی اضلاع متناوب مثلث بهاری (C/A و D/B و E/C)',
+            name: 'Advanced Elliott Triangle Alternating Fibonacci Leg Ratio (C/A, D/B, E/C)',
+            nameFa: 'تناسب فیبوناچی اضلاع متناوب مثلث استاندارد (C/A و D/B و E/C)',
             type: 'FIBONACCI',
             passed: ok && triFibScore >= 72,
             score: ok ? triFibScore : Math.min(55, triFibScore),
@@ -3504,8 +4097,8 @@ export class RulesEngine {
           const complexFibScore = Math.round(xScore * 0.5 + yScore * 0.5);
           rules.push({
             ruleId: 'FIB_COMPLEX_RATIO',
-            name: 'Bahari Complex W-X-Y Fibonacci Retracement & Extension Ratio',
-            nameFa: 'تناسب فیبوناچی الگوی ترکیبی بهاری (اصلاح X و نسبت Y به W)',
+            name: 'Advanced Elliott Complex W-X-Y Fibonacci Retracement & Extension Ratio',
+            nameFa: 'تناسب فیبوناچی الگوی ترکیبی استاندارد (اصلاح X و نسبت Y به W)',
             type: 'FIBONACCI',
             passed: xCheck.isValid && complexFibScore >= 70,
             score: complexFibScore,
@@ -3557,6 +4150,21 @@ export class RulesEngine {
               score: 0,
               conceptId: 'C07',
               messageFa: 'نقض قانون ۳ در الگوی ترکیبی: موج اصلاحی چهارم وارد محدوده قیمتی گام اول شده است.'
+            });
+          }
+        }
+        if (vertices.length >= 5 && len3 > 0) {
+          const w4VsW3Complex = evaluateWave2Retracement(cleanFloat(len3), cleanFloat(retrace4));
+          if (!w4VsW3Complex.passed) {
+            rules.push({
+              ruleId: 'CARDINAL_RULE_1_W4_W3',
+              name: 'Cardinal Rule 1 (Wave 4 < 100% Wave 3) inside Complex Pattern (Session 16 §2.4)',
+              nameFa: 'قانون اول (عدم پوشش ۱۰۰٪ موج ۳ توسط موج ۴) در الگوی ترکیبی',
+              type: 'HARD',
+              passed: false,
+              score: 0,
+              conceptId: 'C07',
+              messageFa: `نقض قانون ۱ در الگوی ترکیبی (جلسه ۱۶): موج اصلاحی چهارم ${(w4VsW3Complex.ratio * 100).toFixed(1)}٪ (≥ ۱۰۰٪) موج سوم را پوشش داده است.`
             });
           }
         }
@@ -3726,6 +4334,48 @@ export class RulesEngine {
               ? `موج ۳ (${Math.round(len3).toLocaleString()}) بلندترین موج محرک است (نسبت به ۱: ${ratioW3ToW1.toFixed(2)}x، نسبت به ۵: ${ratioW3ToW5.toFixed(2)}x).`
               : `موج ۳ (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج نیست و نقش موج میانی معتبر دارد (موج ۱: ${Math.round(len1).toLocaleString()}، موج ۵: ${Math.round(len5).toLocaleString()}).`
             : `نقض قانون ۲ (${w3Eval.shortfallPct.toFixed(1)}٪ کسری): موج ۳ (${Math.round(len3).toLocaleString()}) کوتاه‌ترین موج بین ۱ (${Math.round(len1).toLocaleString()}) و ۵ (${Math.round(len5).toLocaleString()}) است. حداقل طول لازم برای موج ۳ برابر ${Math.round(w3Eval.minOtherLen).toLocaleString()} است ← شمارش اشتباه است یا موج ۳ در واقع موج ۱ است.`
+        });
+      }
+
+      // 1b. RULE 1b (Cardinal — Session 4 §2.2 & Session 16 §2.4): Wave 4 cannot retrace >= 100% of Wave 3
+      // Applies to ALL Motive patterns (including Terminal, Anti-Terminal, and Diagonals where Rule 3 overlap is allowed)
+      if (vertices.length >= 5 && len3 > 0) {
+        const w4VsW3Eval = evaluateWave2Retracement(cleanFloat(len3), cleanFloat(retrace4));
+        const w4VsW3Passed = w4VsW3Eval.passed;
+        if (!w4VsW3Passed) {
+          rule1PassedState = false;
+        }
+        rules.push({
+          ruleId: 'CARDINAL_RULE_1_W4_W3',
+          name: 'Cardinal Rule 1: Wave 4 Cannot Retrace 100% of Wave 3 (Session 4 §2.2)',
+          nameFa: 'قانون اول (بخش دوم): موج ۴ نمی‌تواند ۱۰۰٪ موج ۳ را پوشش دهد',
+          type: 'HARD',
+          passed: w4VsW3Passed,
+          score: w4VsW3Passed ? (w4VsW3Eval.isBorderline999 ? 88 : 100) : 0,
+          conceptId: 'C07',
+          messageFa: w4VsW3Passed
+            ? w4VsW3Eval.isBorderline999
+              ? `موج ۴ در مرز بحرانی (${(w4VsW3Eval.ratio * 100).toFixed(1)}٪ < ۱۰۰٪) موج ۳ متوقف شده است — معتبر مرزی.`
+              : `موج ۴ به میزان ${(w4VsW3Eval.ratio * 100).toFixed(1)}٪ موج ۳ را اصلاح کرده و مبدأ موج ۳ را نشکسته است.`
+            : `نقض قانون ۱ (جلسه ۴): موج ۴ به میزان ${(w4VsW3Eval.ratio * 100).toFixed(1)}٪ (≥ ۱۰۰٪) موج ۳ را پوشش داده است ← شمارش در همه الگوهای محرک (حتی ترمینال و قطر) نامعتبر است.`
+        });
+      }
+
+      // 1c. Session 9 §2.4 (T-9.10 / T-9.11): In Diagonals, Wave 3 MUST cover 100% of Wave 2 (p3 >= p1 bullish / p3 <= p1 bearish)
+      if (pattern.includes('DIAGONAL') && vertices.length >= 4 && len1 > 0) {
+        const tolDiag = Math.max(len1 * 0.001, 1e-6);
+        const w3CoversW2Diag = isBull ? p3 >= p1 - tolDiag : p3 <= p1 + tolDiag;
+        rules.push({
+          ruleId: 'DIAGONAL_W3_COVERS_W2',
+          name: 'Diagonal Wave 3 Must Cover 100% of Wave 2 (Session 9 §2.4)',
+          nameFa: 'قانون قطر (جلسه ۹): موج ۳ باید ۱۰۰٪ موج ۲ را پوشش دهد',
+          type: 'HARD',
+          passed: w3CoversW2Diag,
+          score: w3CoversW2Diag ? 100 : 0,
+          conceptId: 'C20',
+          messageFa: w3CoversW2Diag
+            ? 'موج ۳ از انتهای موج ۱ عبور کرده و ۱۰۰٪ موج ۲ را به‌درستی پوشش داده است (شرط تایید قطر).'
+            : 'نقض شرط قطر (جلسه ۹): موج ۳ هنوز ۱۰۰٪ موج ۲ را پوشش نداده است ← الگوی قطر تایید نمی‌شود و شمارش اشتباه است.'
         });
       }
 
@@ -4021,15 +4671,19 @@ export class RulesEngine {
           const locMatched =
             (isLeadingType && ['1', '3', 'A'].includes(diagTailToken)) ||
             (isEndingType && ['5', 'C'].includes(diagTailToken));
+          const isRareDiagWave3OrA = locMatched && (diagTailToken === '3' || diagTailToken === 'A');
           rules.push({
             ruleId: 'DIAGONAL_LOCATION',
-            name: 'Diagonal Positional Fit (Leading in 1/3/A, Ending in 5/C)',
-            nameFa: 'جایگاه استاندارد قطر (پیشرو در ۱/۳/A و پایانی در ۵/C)',
+            name: 'Diagonal Positional Fit (Leading in 1/3/A, Ending in 5/C — Session 9 §2.10)',
+            nameFa: 'جایگاه استاندارد قطر (پیشرو در ۱/A، پایانی در ۵/C و احتیاط در ۳/A)',
             type: 'STRUCTURE',
             passed: locMatched,
-            score: locMatched ? 100 : 60,
+            score: !locMatched ? 60 : isRareDiagWave3OrA ? 78 : 100,
             conceptId: 'C20',
-            messageFa: locMatched
+            details: isRareDiagWave3OrA ? 'RARE_WAVE_3_OR_A' : locMatched ? 'STANDARD' : 'MISMATCH',
+            messageFa: isRareDiagWave3OrA
+              ? `احتیاط جلسه ۹ (۲-۱۰): تشکیل قطر در موج ${diagTailToken} بسیار نادر است؛ از درستی شمارش و احتمال اشتباه نبودن آن مطمئن شوید.`
+              : locMatched
               ? `الگوی ${isLeadingType ? 'قطر پیشرو' : 'قطر پایانی'} در جایگاه استاندارد موج ${diagTailToken} قرار دارد.`
               : isLeadingType
               ? `قطر پیشرو معمولاً در موج ۱، ۳ یا A رخ می‌دهد، اما اکنون در موج ${diagTailToken} انتخاب شده است.`
@@ -4095,7 +4749,7 @@ export class RulesEngine {
           rules.push({
             ruleId: 'CB_WAVE5_COVERS_W4',
             name: 'CB-Wave Wave 5 100% Coverage of Wave 4',
-            nameFa: 'الزام پوشش ۱۰۰٪ موج ۴ توسط موج ۵ در سبک بهاری (CB-Wave)',
+            nameFa: 'الزام پوشش ۱۰۰٪ موج ۴ توسط موج ۵ در سبک الیوت پیشرفته (CB-Wave)',
             type: 'HARD',
             passed: w5CoversW4,
             score: w5CoversW4 ? 100 : 0,
@@ -4103,8 +4757,8 @@ export class RulesEngine {
             messageFa: w5CoversW4
               ? 'موج ۵ از انتهای موج ۳ عبور کرده و ۱۰۰٪ موج ۴ را به‌درستی پوشش داده است.'
               : pattern === 'TERMINAL'
-              ? 'خطای سبک بهاری (CB-Wave): در ترمینال نیز موج ۵ باید حتماً ۱۰۰٪ موج ۴ را پوشش دهد؛ در غیر این صورت ترمینال نیست و شمارش اشتباه است.'
-              : 'خطای سبک بهاری (CB-Wave): موج ۵ حتی ۱۰۰٪ موج ۴ را پوشش نداده است؛ شمارش اشتباه است و باید بازبینی شود.'
+              ? 'خطای سبک الیوت پیشرفته (CB-Wave): در ترمینال نیز موج ۵ باید حتماً ۱۰۰٪ موج ۴ را پوشش دهد؛ در غیر این صورت ترمینال نیست و شمارش اشتباه است.'
+              : 'خطای سبک الیوت پیشرفته (CB-Wave): موج ۵ حتی ۱۰۰٪ موج ۴ را پوشش نداده است؛ شمارش اشتباه است و باید بازبینی شود.'
           });
         }
 
@@ -4143,7 +4797,7 @@ export class RulesEngine {
             score: isW5Short && w5CoversW4 ? (isWedgeShape ? 100 : 92) : 30,
             conceptId: 'C19',
             messageFa: !w5CoversW4
-              ? 'خطای سبک بهاری (CB-Wave): موج ۵ به محدوده پوشش ۱۰۰٪ موج ۴ نرسیده است — ترمینال نیست و شمارش اشتباه است.'
+              ? 'خطای سبک الیوت پیشرفته (CB-Wave): موج ۵ به محدوده پوشش ۱۰۰٪ موج ۴ نرسیده است — ترمینال نیست و شمارش اشتباه است.'
               : isW5Short
               ? `موج ۵ از موج ۳ کوتاه‌تر است، به PRZ (پوشش ۱۰۰٪ موج ۴) رسیده اما به TMV نمی‌رسد${wedgeDetails ? ` (${wedgeDetails})` : ''}.`
               : 'موج ۵ بلندتر از موج ۳ شده (افزایش دامنه)؛ ساختار به آنتی‌ترمینال (قیف بازشونده) نزدیک‌تر است.',
@@ -4336,23 +4990,68 @@ export class RulesEngine {
         } else if (ext) {
           const extLabel = ext === 'WAVE_1' ? 'موج ۱' : ext === 'WAVE_3' ? 'موج ۳' : 'موج ۵';
           const w3ExtWithW4Overlap = ext === 'WAVE_3' && w4EnteredW1 && pattern === 'IDEAL_CYCLE';
+          const w2RetracePct = len1 > 0 ? (retrace2 / len1) * 100 : 100;
+          const w4RetracePct = len3 > 0 ? (retrace4 / len3) * 100 : 100;
+          const w3ToW1Pct = len1 > 0 ? (len3 / len1) * 100 : 0;
+          const w5ToW3Pct = len3 > 0 ? (len5 / len3) * 100 : 0;
+
+          const w1ExtConfirmed = ext === 'WAVE_1' && w2RetracePct <= 38.2 + 0.5;
+          const w3ExtConfirmed = ext === 'WAVE_3' && w4RetracePct <= 38.2 + 0.5;
+          const w3ExtSevere = ext === 'WAVE_3' && w3ToW1Pct > 261.8;
+          const w5Danger200 = ext === 'WAVE_5' && w5ToW3Pct > 200;
+          const w5Extreme2618 = ext === 'WAVE_5' && w5ToW3Pct > 261.8;
+
+          const extDetailTag =
+            ext === 'WAVE_1'
+              ? w1ExtConfirmed
+                ? 'WAVE_1_CONFIRMED_W2_LT_382'
+                : 'WAVE_1_UNCONFIRMED_W2_GT_382'
+              : ext === 'WAVE_3'
+              ? w3ExtSevere
+                ? 'WAVE_3_SEVERE_GT_2618'
+                : w3ExtConfirmed
+                ? 'WAVE_3_CONFIRMED_W4_LT_382'
+                : 'WAVE_3_UNCONFIRMED_W4_GT_382'
+              : w5Extreme2618
+              ? 'WAVE_5_EXTREME_DANGER_GT_2618'
+              : w5Danger200
+              ? 'WAVE_5_DANGER_ALARM_GT_200'
+              : 'WAVE_5_EXTENDED_GT_1618';
+
           rules.push({
             ruleId: 'WAVE_EXTENSION_CHECK',
-            name: 'Wave Extension Detection (C10 / Session 2.6 & 2.12)',
-            nameFa: 'تشخیص کشیدگی امواج (> ۱۶۱.۸٪)',
+            name: 'Wave Extension Detection & Session 18 Confirmation (C10 / Session 18 §2.2–2.7)',
+            nameFa: 'تشخیص و تایید کشیدگی امواج (> ۱۶۱.۸٪ — جلسه ۱۸)',
             type: 'SOFT',
             passed: !isDiag && !w3ExtWithW4Overlap,
-            score: isDiag ? 60 : w3ExtWithW4Overlap ? 55 : 100,
+            score: isDiag
+              ? 60
+              : w3ExtWithW4Overlap
+              ? 55
+              : (ext === 'WAVE_1' && !w1ExtConfirmed) || (ext === 'WAVE_3' && !w3ExtConfirmed)
+              ? 86
+              : 100,
             conceptId: 'C10',
+            details: extDetailTag,
             messageFa: isDiag
               ? `هشدار قطر: ${extLabel} کشیدگی دارد اما در الگوی قطر معمولاً امواج بدون کشیدگی و ضعیف هستند.`
               : w3ExtWithW4Overlap
               ? 'شرط مرزی ناممکن: موج ۳ ممتد است اما موج ۴ وارد محدوده ۱ شده است ← شمارش اشتباه است و باید بازبینی شود.'
               : ext === 'WAVE_1'
-              ? 'کشیدگی موج ۱ (نادر) شناسایی شد: موج ۳ کوتاه‌تر می‌شود، موج ۴ ممکن است وارد محدوده ۱ شود (نقض قانون ۳) و موج ۵ کوتاه‌تر خواهد بود.'
+              ? w1ExtConfirmed
+                ? `کشیدگی موج ۱ (نادر) با شرط جلسه ۱۸ تایید شد (اصلاح موج ۲ برابر ${w2RetracePct.toFixed(1)}٪ ≤ ۳۸.۲٪): موج ۳ کوتاه‌تر می‌شود، موج ۴ ممکن است وارد محدوده ۱ شود و موج ۵ کوتاه‌تر خواهد بود.`
+                : `کشیدگی موج ۱ (نادر) شناسایی شد: موج ۳ کوتاه‌تر می‌شود، موج ۴ ممکن است وارد محدوده ۱ شود (نقض قانون ۳) و موج ۵ کوتاه‌تر خواهد بود (احتیاط جلسه ۱۸: اصلاح موج ۲ برابر ${w2RetracePct.toFixed(1)}٪ > ۳۸.۲٪ است).`
               : ext === 'WAVE_3'
-              ? 'کشیدگی موج ۳ (رایج‌ترین حالت) شناسایی شد: قانون ۲ خودکار رعایت و موج ۴ بالاتر از حریم ۱ متوقف شده است؛ موج ۵ کوتاه‌تر و به TMV نمی‌رسد (سیو سود در انتهای موج ۳).'
-              : 'کشیدگی موج ۵ (نادر) شناسایی شد: پس از پایان موج ۵ احتمال ریزش پرقدرت وجود دارد و سیو سود فوری توصیه می‌شود.'
+              ? `کشیدگی ${w3ExtSevere ? 'شدید (> ۲۶۱.۸٪) ' : ''}موج ۳ (${w3ToW1Pct.toFixed(0)}٪ موج ۱) شناسایی شد: قانون ۲ خودکار رعایت و موج ۴ بالاتر از حریم ۱ متوقف شده است${
+                  w3ExtConfirmed
+                    ? ` (تایید جلسه ۱۸: اصلاح موج ۴ برابر ${w4RetracePct.toFixed(1)}٪ ≤ ۳۸.۲٪)`
+                    : ` (احتیاط جلسه ۱۸: اصلاح موج ۴ برابر ${w4RetracePct.toFixed(1)}٪ > ۳۸.۲٪)`
+                }؛ موج ۵ کوتاه‌تر و به TMV نمی‌رسد (سیو سود و Trailing Stop ضروری است).`
+              : w5Extreme2618
+              ? `زنگ خطر بسیار شدید کشیدگی موج ۵ (${w5ToW3Pct.toFixed(0)}٪ > ۲۶۱.۸٪ موج ۳ — جلسه ۱۸): احتمال ریزش شارپ قریب‌الوقوع بسیار بالاست؛ سیو سود فوری ضروری است.`
+              : w5Danger200
+              ? `زنگ خطر کشیدگی شدید موج ۵ (${w5ToW3Pct.toFixed(0)}٪ > ۲۰۰٪ موج ۳ — جلسه ۱۸): هر لحظه امکان ریزش شدید وجود دارد؛ سیو سود فوری توصیه می‌شود.`
+              : `کشیدگی موج ۵ (${w5ToW3Pct.toFixed(0)}٪ > ۱۶۱.۸٪ موج ۳ — نادر) شناسایی شد: پس از پایان موج ۵ احتمال ریزش پرقدرت وجود دارد و سیو سود ضروری است.`
           });
         }
       }
@@ -4393,7 +5092,7 @@ export class RulesEngine {
             span4 >= span2 && w4MoreTime
               ? w2IsComplex && w4IsComplex
                 ? `موج ۲ و موج ۴ هر دو ساختار پیچیده دارند (ممکن است؛ موج ۴ با ${span4} کندل ویژگی ایده‌آل را رعایت کرده است).`
-                : `موج ۴ (${span4} کندل) از موج ۲ (${span2} کندل) کندل‌ها و زمان بیشتری دارد (ویژگی ایده‌آل بهاری برقرار است).`
+                : `موج ۴ (${span4} کندل) از موج ۲ (${span2} کندل) کندل‌ها و زمان بیشتری دارد (ویژگی ایده‌آل الیوت برقرار است).`
               : w4IdealComplexity
               ? w2IsComplex && !w4IsComplex
                 ? `موج ۲ پیچیده و موج ۴ ساده است (${span4} در برابر ${span2} کندل): ممکن است اما نادر؛ از کامل‌شدن موج ۴ مطمئن شوید.`
@@ -4422,23 +5121,40 @@ export class RulesEngine {
               : isAccel786
               ? 'ناحیه ۷۸.۶٪: چرخش موج ۲ همراه با شتاب‌گیری و احتمال کشیدگی موج ۱'
               : isFib2Ideal
-              ? 'محدوده مطلوب بهاری'
+              ? 'محدوده مطلوب الیوت'
               : 'خارج از محدوده ایده‌آل'
           }).`
         });
       }
 
       if (vertices.length >= 4 && len1 > 0) {
-        const fibRatio3 = len3 / len1;
+        const w3MinEval = this.evaluateWave3MinRatio1618(len1, len3, vertices.length >= 6 ? len5 : 0, pattern);
         rules.push({
           ruleId: 'FIB_WAVE_3_EXT',
-          name: 'Wave 3 Extension Ratio',
-          nameFa: 'قدرت و کشیدگی موج ۳ نسبت به موج ۱',
+          name: 'Wave 3 Minimum 1.618 Extension Ratio (Sessions 12, 13 & 18)',
+          nameFa: 'قدرت و حداقل نسبت ۱.۶۱۸ موج ۳ نسبت به موج ۱',
           type: 'FIBONACCI',
-          passed: fibRatio3 >= 1.0,
-          score: fibRatio3 >= 1.618 ? 100 : fibRatio3 >= 1.0 ? 80 : 45,
+          passed: w3MinEval.passed,
+          score: w3MinEval.score,
           conceptId: 'C10',
-          messageFa: `نسبت طول موج ۳ به موج ۱ برابر ${(fibRatio3 * 100).toFixed(1)}٪ است.`
+          details: w3MinEval.tier,
+          messageFa: w3MinEval.messageFa
+        });
+        rules.push({
+          ruleId: 'BAHARI_W3_MIN_1618',
+          name: 'Advanced Elliott Strict Wave 3 >= 1.618 Wave 1 Rule (Sessions 12 & 13)',
+          nameFa: 'قاعده سخت‌گیرانه جلسه ۱۲ و ۱۳ الیوت پیشرفته: حداقل نسبت ۱.۶۱۸ موج ۳ به موج ۱',
+          type: options?.strictBahari1618 ? 'HARD' : 'STRUCTURE',
+          passed: w3MinEval.passed,
+          score: w3MinEval.score,
+          conceptId: 'C10',
+          details: w3MinEval.tier,
+          messageFa: w3MinEval.messageFa,
+          canBeSolvedByAlternate: !w3MinEval.passed
+            ? w3MinEval.ratio < 1.0
+              ? 'ZIGZAG'
+              : 'LEADING_DIAGONAL'
+            : undefined
         });
       }
 
@@ -4514,6 +5230,28 @@ export class RulesEngine {
         messageFa: isCorrectivePattern
           ? `نقطه پایانی ${lastLbl} (موج C) آخرین موج روند اصلاحی است و اصلاح هم‌درجه ندارد؛ ساختار ۵موجی بعدی شروع روند جدید (موج ۱ سیکل بعد) محسوب می‌شود.`
           : `نقطه پایانی ${lastLbl} (موج ۵) آخرین موج این روند است و اصلاح هم‌درجه ندارد؛ ساختار سه‌موجی بعدی شروع روند جدید (موج A از سیکل بعدی) است، نه اصلاح موج ۵.`
+      });
+    }
+
+    // Master Bahari Sessions 12 & 13 Strict Channeling Rule (Motive, Diagonals, Flats, Zigzag, Complex Combination)
+    if (
+      vertices.length >= 4 &&
+      pattern !== 'TRIANGLE_CONVERGING' &&
+      pattern !== 'TRIANGLE_EXPANDING' &&
+      pattern !== 'ANTI_CYCLE'
+    ) {
+      const chEval = this.evaluateBahariChanneling(pattern, vertices, direction, candles);
+      rules.push({
+        ruleId: 'BAHARI_CHANNELING_S12_13',
+        name: 'Advanced Elliott Strict Channeling Rule (Sessions 12 & 13)',
+        nameFa: 'قاعده سخت‌گیرانه کانال‌بندی امواج (جلسات ۱۲ و ۱۳ الیوت پیشرفته)',
+        type: pattern === 'FLAT_RUNNING' ? 'SOFT' : 'STRUCTURE',
+        passed: chEval.passed,
+        score: chEval.score,
+        conceptId: 'C23',
+        details: chEval.channelType,
+        messageFa: chEval.detailsFa,
+        canBeSolvedByAlternate: chEval.suggestedAlternative
       });
     }
 
@@ -5261,7 +5999,7 @@ export class RulesEngine {
       7: 'ترکیبی'
     };
     const ladderSummaryFa =
-      'سلسله‌مراتب اولویت بهاری: ۱.ایده‌آل ← ۲.قطر ← ۳.ترمینال/آنتی‌سیکل ← ۴.زیگزاگ ← ۵.فلت ← ۶.مثلث ← ۷.ترکیبی (آخرین راه‌حل)';
+      'سلسله‌مراتب اولویت الیوت پیشرفته: ۱.ایده‌آل ← ۲.قطر ← ۳.ترمینال/آنتی‌سیکل ← ۴.زیگزاگ ← ۵.فلت ← ۶.مثلث ← ۷.ترکیبی (آخرین راه‌حل)';
 
     const currentPattern = scenario.patternType;
     const currentRank = RulesEngine.getPatternPriorityRank(currentPattern);
@@ -7630,7 +8368,7 @@ export class RulesEngine {
           penalty += Math.min(20, Math.round((trailing / Math.max(1, span)) * 38));
         }
 
-        // Reward sequential Motive+Corrective scenarios that capture both waves 1-5 and post-5 corrective leg(s) cleanly
+        // Reward sequential Motive+Corrective scenarios that capture both waves 1-5 and complete post-5 corrective leg(s) cleanly
         const seqBonus =
           sc.metadata?.sequenceKind === 'MOTIVE_THEN_CORRECTIVE' &&
           !sc.isPartial &&
@@ -7638,12 +8376,34 @@ export class RulesEngine {
           timeCov >= 0.85
             ? sc.vertices.length >= 9
               ? 8
+              : isPost5Partial
+              ? 2
               : 6
             : 0;
 
         // Slight coverage bonus when a complete structure spans nearly the whole analysis window
         const covBonus = !sc.isPartial && timeCov >= 0.72 ? 4 : 0;
-        return sc.validityScore - penalty + covBonus + seqBonus;
+
+        // Master Bahari Sessions 12 & 13 ranking preference: reward genuine >= 1.618 W3/W1 & valid channeling on Motive impulses (without artificially boosting exempt Diagonals over Corrective patterns)
+        const isCoreImpulse =
+          sc.patternType === 'IDEAL_CYCLE' ||
+          sc.patternType === 'TERMINAL' ||
+          sc.patternType === 'ANTI_TERMINAL';
+        const w3Rule1618 = sc.rulesResults.find(r => r.ruleId === 'BAHARI_W3_MIN_1618');
+        const chRule1213 = sc.rulesResults.find(r => r.ruleId === 'BAHARI_CHANNELING_S12_13');
+        let bahariStrictAdj = 0;
+        if (isCoreImpulse && w3Rule1618) {
+          if (w3Rule1618.passed && w3Rule1618.details !== 'EXEMPT_PATTERN') {
+            bahariStrictAdj += 3;
+          } else if (!w3Rule1618.passed) {
+            bahariStrictAdj += sc.patternType === 'IDEAL_CYCLE' ? -4 : -2;
+          }
+        }
+        if (isCoreImpulse && chRule1213) {
+          bahariStrictAdj += chRule1213.passed ? 2 : -3;
+        }
+
+        return sc.validityScore - penalty + covBonus + seqBonus + bahariStrictAdj;
       };
 
       const hasFullValidMotive = uniqueScenarios.some(
@@ -7901,7 +8661,7 @@ export class RulesEngine {
           ruleId: 'CARDINAL_RULE_1',
           kind: 'MORPH_PATTERN',
           titleFa: 'تبدیل به ساختار آنتی‌سیکل (Anti-Cycle 3-5)',
-          descriptionFa: 'در اصول بهاری وقتی اصلاح از مبدأ موج ۱ عبور کند، ساختار می‌تواند یک الگوی آنتی‌سیکل باشد.',
+          descriptionFa: 'در اصول الیوت پیشرفته وقتی اصلاح از مبدأ موج ۱ عبور کند، ساختار می‌تواند یک الگوی آنتی‌سیکل باشد.',
           previewDiffFa: `الگو: ${PATTERN_LABELS_FA[pattern].split('(')[0].trim()} ← آنتی‌سیکل ۳-۵`,
           impactBadgeFa: 'جایگزین ساختاری C21',
           targetPattern: 'ANTI_CYCLE'
@@ -8128,7 +8888,7 @@ export class RulesEngine {
           ruleId: 'CARDINAL_RULE_2',
           kind: 'ADJUST_VERTICES',
           titleFa: 'بازشماری الزامی: حتی در آنتی‌ترمینال هم موج ۳ نباید کوتاه‌ترین باشد',
-          descriptionFa: `موج ۳ (${Math.round(len3).toLocaleString()}) از هر دو موج ۱ (${Math.round(len1).toLocaleString()}) و ۵ (${Math.round(len5).toLocaleString()}) کوتاه‌تر است. طبق اصول الیوت بهاری، تغییر الگو به آنتی‌ترمینال یا دیاگونال این نقض را برطرف نمی‌کند؛ حداقل طول لازم برای موج ۳ برابر ${Math.round(minLen).toLocaleString()} است.`,
+          descriptionFa: `موج ۳ (${Math.round(len3).toLocaleString()}) از هر دو موج ۱ (${Math.round(len1).toLocaleString()}) و ۵ (${Math.round(len5).toLocaleString()}) کوتاه‌تر است. طبق اصول الیوت پیشرفته، تغییر الگو به آنتی‌ترمینال یا دیاگونال این نقض را برطرف نمی‌کند؛ حداقل طول لازم برای موج ۳ برابر ${Math.round(minLen).toLocaleString()} است.`,
           previewDiffFa: `موج ۳ باید ≥ ${Math.round(minLen).toLocaleString()} باشد یا شمارش به‌عنوان بخشی از موج ۱/اصلاحی بازبینی شود`,
           impactBadgeFa: 'قانون مطلق C07',
           updatedVertices: vertices.map(v => ({ ...v }))
@@ -8263,7 +9023,7 @@ export class RulesEngine {
         ruleId: 'GENERAL',
         kind: 'MORPH_PATTERN',
         titleFa: `تبدیل الگو به ${PATTERN_LABELS_FA[summary.suggestedAlternative].split('(')[0].trim()}`,
-        descriptionFa: summary.alternativeReason || 'الگوی جایگزین پیشنهادی موتور قوانین بهاری.',
+        descriptionFa: summary.alternativeReason || 'الگوی جایگزین پیشنهادی موتور قوانین الیوت پیشرفته.',
         previewDiffFa: `الگو ← ${PATTERN_LABELS_FA[summary.suggestedAlternative].split('(')[0].trim()}`,
         impactBadgeFa: 'پیشنهاد جایگزین',
         targetPattern: summary.suggestedAlternative
@@ -8554,7 +9314,9 @@ export class RulesEngine {
       );
       const hardRules = summary.rules.filter(r => r.type === 'HARD');
       const hardPassCount = hardRules.filter(r => r.passed).length;
-      const softAndStructFails = summary.rules.filter(r => r.type !== 'HARD' && !r.passed);
+      const softAndStructFails = summary.rules.filter(
+        r => r.type !== 'HARD' && r.ruleId !== 'WAVE_C_MIN_92_OF_W5' && !r.passed
+      );
       const passedRuleCount = summary.rules.filter(r => r.passed).length;
 
       let status: PatternHypothesisEvaluation['status'] = 'VALID';
@@ -9287,7 +10049,7 @@ export class RulesEngine {
             subwaveSignature: '5-3-5',
             retracementPct: retPct,
             candleSpan,
-            detailsFa: `اصلاح ${retPct}٪ در محدوده ایده‌آل بهاری (۳۸.۲٪ تا ۶۱.۸٪) طی ${candleSpan} کندل با الگوی غالب زیگزاگ.`,
+            detailsFa: `اصلاح ${retPct}٪ در محدوده ایده‌آل الیوت (۳۸.۲٪ تا ۶۱.۸٪) طی ${candleSpan} کندل با الگوی غالب زیگزاگ.`,
             warningsFa: []
           });
         } else {
@@ -9598,7 +10360,7 @@ export class RulesEngine {
           : vertices.length < 6
           ? 'سیکل ایده‌آل در حال توسعه'
           : 'سیکل ایده‌آل متعادل بدون هم‌پوشانی';
-      fullDetailsFa.push(bestFit?.primaryReasonFa || 'تمامی قوانین سه‌گانه بهاری در سیکل ایده‌آل رعایت شده‌اند.');
+      fullDetailsFa.push(bestFit?.primaryReasonFa || 'تمامی قوانین سه‌گانه الیوت پیشرفته در سیکل ایده‌آل رعایت شده‌اند.');
     }
 
     if (correctiveWaves.length > 0) {
@@ -9611,7 +10373,7 @@ export class RulesEngine {
     const idealness = isPatternNonIdeal(primaryDetectedPattern, bestFit?.status, diagDetected33333);
     const idealnessReasonFa =
       idealness === 'IDEAL'
-        ? 'ساختار و تناسبات فعلی منطبق بر رفتار ایده‌آل بهاری است.'
+        ? 'ساختار و تناسبات فعلی منطبق بر رفتار ایده‌آل الیوت پیشرفته است.'
         : 'الگو دارای رفتار غیرایده‌آل (هم‌پوشانی، ساختار ۳-۳-۳-۳-۳، آنتی‌سیکل، فلت نامنظم/رانینگ یا ترکیبی) است و مدیریت ریسک دقیق‌تری می‌طلبد.';
 
     const buildCandidateSubtype = (e: PatternHypothesisEvaluation): string => {
@@ -9971,7 +10733,7 @@ export class RulesEngine {
     if (priorityStatus.isRightPosition) {
       strengths.push({
         id: 'str_priority_right_position',
-        titleFa: 'اولویت‌بندی استاندارد ۷ رده بهاری (ساده‌ترین شمارش)',
+        titleFa: 'اولویت‌بندی استاندارد ۷ رده الیوت پیشرفته (ساده‌ترین شمارش)',
         detailFa: `${priorityStatus.badgeLabelFa} — ${priorityStatus.ladderSummaryFa}`,
         category: 'PATTERN'
       });
@@ -9989,7 +10751,7 @@ export class RulesEngine {
       weaknesses.push({
         id: 'wk_excluded_running_flat',
         titleFa: 'فلت رانینگ حذف‌شده (Running Flat)',
-        detailFa: 'طبق آموزش بهاری، فلت رانینگ (B>100% A و C<61.8% B) برای معاملات توصیه نمی‌شود و بهتر است حذف یا بازشماری شود.',
+        detailFa: 'طبق آموزش الیوت پیشرفته، فلت رانینگ (B>100% A و C<61.8% B) برای معاملات توصیه نمی‌شود و بهتر است حذف یا بازشماری شود.',
         category: 'PATTERN',
         severity: 'HIGH'
       });
@@ -10171,7 +10933,7 @@ export class RulesEngine {
       confirmationStatus = 'CONFIRMED';
       statusLabelFa = 'تأییدشده — ساختار الیوتی معتبر';
       summaryVerdictFa =
-        'تمامی قوانین سخت‌گیرانه الیوت بهاری برقرار است و نقاط قوت ساختاری بر نقاط ضعف غلبه دارند.';
+        'تمامی قوانین سخت‌گیرانه الیوت پیشرفته برقرار است و نقاط قوت ساختاری بر نقاط ضعف غلبه دارند.';
       recommendedActionFa =
         unconfirmedVerts.length > 0
           ? 'ساختار معتبر است؛ تنها منتظر تثبیت نهایی موج در حال تشکیل بمانید و حد ابطال را رعایت کنید.'
@@ -10477,7 +11239,7 @@ export function inspectWave3ShortestRule(input: {
   } else if (isWave3Longest) {
     status = 'LONGEST_VALID';
     score = 100;
-    summaryFa = `ایده‌آل بهاری: موج ۳ (${Math.round(c3).toLocaleString()}) بلندترین موج محرک است (نسبت W3/W1 = ${w3ToW1.toFixed(2)}x، نسبت W3/W5 = ${w3ToW5.toFixed(2)}x).`;
+    summaryFa = `ایده‌آل الیوت: موج ۳ (${Math.round(c3).toLocaleString()}) بلندترین موج محرک است (نسبت W3/W1 = ${w3ToW1.toFixed(2)}x، نسبت W3/W5 = ${w3ToW5.toFixed(2)}x).`;
     remediationsFa = ['قانون ۲ بدون هیچ انحرافی برقرار است؛ تمرکز را روی نسبت فیبوناچی موج ۴ و هدف TMV موج ۵ بگذارید.'];
   } else {
     status = 'MIDDLE_VALID';

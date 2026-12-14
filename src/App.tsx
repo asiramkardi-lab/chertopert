@@ -725,7 +725,9 @@ function AppWorkspaceShell() {
             direction,
             waveLabel,
             parentStartPrice: vStart.price,
-            parentEndPrice: vEnd.price
+            parentEndPrice: vEnd.price,
+            parentNodeId: parentSc.id,
+            strictRoleIsolation: true
           });
         };
 
@@ -744,11 +746,19 @@ function AppWorkspaceShell() {
           endTs: endTimestamp
         }).then(remoteCandles => {
           if (!remoteCandles || remoteCandles.length < 2) return;
+          const nextList = buildAlignedSubList(remoteCandles);
           setStudioSubScenariosByKey(prev => {
             const curr = prev[key];
             if (!curr || curr.some(s => s.source !== 'AI')) return prev;
-            return { ...prev, [key]: buildAlignedSubList(remoteCandles) };
+            return { ...prev, [key]: nextList };
           });
+          if (nextList[0]) {
+            setStudioActiveSubIdByKey(prev => {
+              const currId = prev[key];
+              if (currId && nextList.some(s => s.id === currId)) return prev;
+              return { ...prev, [key]: nextList[0].id };
+            });
+          }
         });
       }
 
@@ -859,7 +869,9 @@ function AppWorkspaceShell() {
             direction: currentStudioDrill.direction,
             waveLabel: currentStudioDrill.waveLabel,
             parentStartPrice: currentStudioDrill.startPrice,
-            parentEndPrice: currentStudioDrill.endPrice
+            parentEndPrice: currentStudioDrill.endPrice,
+            parentNodeId: currentStudioDrill.parentScenarioId,
+            strictRoleIsolation: true
           });
         };
 
@@ -878,11 +890,19 @@ function AppWorkspaceShell() {
           endTs: currentStudioDrill.endTimestamp
         }).then(remoteCandles => {
           if (!remoteCandles || remoteCandles.length < 2) return;
+          const nextList = buildSwitchedSubList(remoteCandles);
           setStudioSubScenariosByKey(prev => {
             const curr = prev[nextKey];
             if (!curr || curr.some(s => s.source !== 'AI')) return prev;
-            return { ...prev, [nextKey]: buildSwitchedSubList(remoteCandles) };
+            return { ...prev, [nextKey]: nextList };
           });
+          if (nextList[0]) {
+            setStudioActiveSubIdByKey(prev => {
+              const currId = prev[nextKey];
+              if (currId && nextList.some(s => s.id === currId)) return prev;
+              return { ...prev, [nextKey]: nextList[0].id };
+            });
+          }
         });
       }
 
@@ -1597,7 +1617,9 @@ function AppWorkspaceShell() {
         direction: currentStudioDrill.direction,
         waveLabel: currentStudioDrill.waveLabel,
         parentStartPrice: currentStudioDrill.startPrice,
-        parentEndPrice: currentStudioDrill.endPrice
+        parentEndPrice: currentStudioDrill.endPrice,
+        parentNodeId: currentStudioDrill.parentScenarioId,
+        strictRoleIsolation: true
       });
 
       const merged = mergeRegeneratedCategoryScenarios({
@@ -1980,7 +2002,7 @@ function AppWorkspaceShell() {
 
   return (
     <div
-      className="fei-app-shell min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-['Vazirmatn',sans-serif] selection:bg-indigo-500 selection:text-white transition-colors duration-200"
+      className="fei-app-shell min-h-dvh md:h-dvh w-full bg-slate-50 dark:bg-[#070b14] text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden md:overflow-hidden font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-200"
       dir="rtl"
     >
       {/* Top 3-Zone Header Bar (Two-row full-grid nav on small mobile <640px; sleek single-row on mobile/tablet landscape & desktop) */}
@@ -1993,7 +2015,7 @@ function AppWorkspaceShell() {
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
             <BrainCircuit className="w-4 h-4 text-white" />
           </div>
-          <span className="text-xs sm:text-[13px] md:text-sm font-black text-slate-900 dark:text-white tracking-wide">
+          <span dir="ltr" className="font-display text-xs sm:text-[13px] md:text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
             <span className="hidden min-[340px]:inline">FEI Studio</span>
             <span className="min-[340px]:hidden">FEI</span>
           </span>
@@ -2736,7 +2758,7 @@ function AppWorkspaceShell() {
                     مستندات، راهنمای کاربری و مراجع آموزشی
                   </h2>
                   <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                    تمامی راهنماها، مرجع ابزارهای MCP، جلسات آموزشی بهاری و مشخصات فنی SDD در یک بخش یکپارچه
+                    تمامی راهنماها، مرجع ابزارهای MCP، جلسات آموزشی الیوت پیشرفته و مشخصات فنی SDD در یک بخش یکپارچه
                   </p>
                 </div>
               </div>
@@ -2775,7 +2797,7 @@ function AppWorkspaceShell() {
                     }`}
                   >
                     <FileCode2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <span className="truncate">آموزش بهاری و SDD</span>
+                    <span className="truncate">آموزش الیوت پیشرفته و SDD</span>
                   </button>
                 </div>
 

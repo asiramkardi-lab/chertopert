@@ -108,7 +108,7 @@ export function registerProjectionAndGeometryTools(server: McpServer): void {
     {
       title: 'Fibonacci Tool Selection Validator, Importance Catalog & Time Zones',
       description:
-        'Validates Fibonacci tool usage per Bahari rules (blocks Retracement on Wave 5), scores price-level confluence, computes 2-point extension / TMV-PRZ overlap, lists official Fib tools catalog, and calculates Fibonacci Time Zones.',
+        'Validates Fibonacci tool usage per Advanced Elliott rules (blocks Retracement on Wave 5), scores price-level confluence, computes 2-point extension / TMV-PRZ overlap, lists official Fib tools catalog, and calculates Fibonacci Time Zones.',
       inputSchema: {
         operation: z
           .enum(['CATALOG_AND_TOOL_CHECK', 'CONFLUENCE_CHECK', 'TMV_PRZ_OVERLAP', 'TIME_ZONES'])

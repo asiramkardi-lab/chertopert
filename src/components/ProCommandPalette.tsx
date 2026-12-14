@@ -105,8 +105,8 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
       },
       {
         id: 'nav-docs',
-        label: 'مستندات، راهنمای کاربری و آموزش بهاری / SDD',
-        description: 'راهنمای ویزارد و ممیزی، مرجع ابزارها، جلسات آموزشی بهاری و کدهای مرجع',
+        label: 'مستندات، راهنمای کاربری و آموزش الیوت پیشرفته / SDD',
+        description: 'راهنمای ویزارد و ممیزی، مرجع ابزارها، جلسات آموزشی الیوت پیشرفته و کدهای مرجع',
         category: 'NAVIGATION',
         shortcut: 'Alt+4',
         icon: <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,

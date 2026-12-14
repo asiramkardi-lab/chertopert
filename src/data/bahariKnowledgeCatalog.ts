@@ -115,7 +115,7 @@ export const SESSION_DOCS: SessionDocEntry[] = [
     sessionId: '3-8',
     branchId: '002..007',
     titleFa: 'جلسات ۳ تا ۸: درجات، ارتقاء، قوانین سه‌گانه، کف مطلق و TMV/PRZ',
-    keyTopicsFa: ['۴ درجه بهاری V/W/Bold/Simple', 'سقف ۴ درجه بورس ایران', 'قوانین R1..R3 و تلرانس ۰.۱٪', 'کف مطلق و معتبر', 'TMV Prime/Ideal/Alternate و تلاقی PRZ'],
+    keyTopicsFa: ['۴ درجه فرکتالی V/W/Bold/Simple', 'سقف ۴ درجه بورس ایران', 'قوانین R1..R3 و تلرانس ۰.۱٪', 'کف مطلق و معتبر', 'TMV Prime/Ideal/Alternate و تلاقی PRZ'],
     engineFunctions: ['FractalEngine.assignDegrees', 'FractalEngine.promoteScenarioDegrees', 'ExtensionEngine.calculateTMVTargets', 'TargetProjectionEngine.computeTmvTiersAndOverlap'],
     summaryMarkdown: 'مدل ۴ درجه (توقف درجه ۴ در بورس ایران)، ارتقاء خودکار درجه، تفکیک امواج شتابدار و فرکتالی، کشیدگی موج ۳ و ترمینال، ممنوعیت رتریسمنت روی موج ۵، و سنجش هم‌پوشانی FULL/PARTIAL/NONE بین TMV و PRZ.'
   },

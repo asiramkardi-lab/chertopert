@@ -198,8 +198,8 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                       x={lx}
                       y={ly + 3}
                       fill={isDark ? '#64748b' : '#475569'}
-                      fontSize="7.5"
-                      fontFamily="monospace"
+                      fontSize="8.5"
+                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
                       textAnchor="middle"
                     >
                       {deg}°
@@ -259,7 +259,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                 fill={isDark ? '#ffffff' : '#0f172a'}
                 fontSize="11"
                 fontWeight="bold"
-                fontFamily="monospace"
+                fontFamily="JetBrains Mono, Vazirmatn, monospace"
               >
                 {activeDeg.toFixed(1)}°
               </text>
@@ -341,8 +341,8 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                         style={{ height: `${heightPct}%` }}
                       />
                     </div>
-                    <div className="font-mono text-[9.5px] font-bold text-slate-900 dark:text-white truncate">{leg.label}</div>
-                    <div className="font-mono text-[9px] text-slate-500 dark:text-slate-400 tabular-nums">{leg.absAngleDeg}°</div>
+                    <div className="font-mono text-[10.5px] font-bold text-slate-900 dark:text-white truncate">{leg.label}</div>
+                    <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">{leg.absAngleDeg}°</div>
                   </button>
                 );
               })}
@@ -383,7 +383,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
               style={{ width: `${Math.min(100, Math.max(4, report.penetration.currentRetraceOrBreakPct))}%` }}
             />
           </div>
-          <div className="flex items-center justify-between text-[9px] font-mono tabular-nums text-slate-500 px-0.5">
+          <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 px-0.5">
             <span>0%</span>
             <span>38.2%</span>
             <span className="text-emerald-700 dark:text-emerald-400 font-bold">50–61.8%</span>

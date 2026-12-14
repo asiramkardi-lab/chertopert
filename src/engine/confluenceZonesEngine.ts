@@ -314,12 +314,12 @@ export class ConfluenceZonesEngine {
         const entersW1 = isBull ? centerPrice < p1Price : centerPrice > p1Price;
         if (entersW1 && centerPrice < currentPrice) {
           bahariAligned = false;
-          bahariNoteFa = `توجه قانون ۳ بهاری: تلاقی در حریم موج ۱ قرار دارد (فقط در ترمینال/قطر مجاز است).`;
+          bahariNoteFa = `توجه قانون ۳ الیوت پیشرفته: تلاقی در حریم موج ۱ قرار دارد (فقط در ترمینال/قطر مجاز است).`;
         }
       }
 
       if (bahariAligned && hasWave5OrCEndRule) {
-        bahariNoteFa = `پایان موج ${lastV.label}: طبق اصول بهاری، پس از اتمام موج ${lastV.label} اصلاح هم‌درجه نداریم و این تلاقی هدف حرکت چرخه بعدی است.`;
+        bahariNoteFa = `پایان موج ${lastV.label}: طبق اصول الیوت پیشرفته، پس از اتمام موج ${lastV.label} اصلاح هم‌درجه نداریم و این تلاقی هدف حرکت چرخه بعدی است.`;
       }
 
       // Compute luminous confidence score

@@ -565,7 +565,7 @@ export function registerFractalAndWorkspaceTools(server: McpServer): void {
     {
       title: 'Global Light/Dark App Theme, Chart Theme Presets, Dock Layout Presets, Overlay Flags & SDD Catalog',
       description:
-        'Exposes global Light/Dark app color mode config (`fei_app_color_mode_v1`), ChartStudio graphical themes (`CHART_THEME_PRESETS`), 6 Dock layout presets (Split Horizontal, Dock Top, Maximized, etc.), overlay flags normalization, and Bahari SDD Knowledge Catalog lookup.',
+        'Exposes global Light/Dark app color mode config (`fei_app_color_mode_v1`), ChartStudio graphical themes (`CHART_THEME_PRESETS`), 6 Dock layout presets (Split Horizontal, Dock Top, Maximized, etc.), overlay flags normalization, and Advanced Elliott SDD Knowledge Catalog lookup.',
       inputSchema: {
         section: z
           .enum(['ALL', 'APP_AND_CHART_THEMES', 'DOCK_PRESETS', 'OVERLAY_FLAGS', 'SDD_KNOWLEDGE'])

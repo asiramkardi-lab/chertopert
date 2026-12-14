@@ -186,7 +186,7 @@ export class SmartRuleAlertEngine {
       deviations.push({
         id: 'bahari-min3',
         edgeRef: '2.1–2.4',
-        ruleNameFa: 'حرکت‌شناسی بهاری: حداقل ۳ کندل خالص جهتی',
+        ruleNameFa: 'حرکت‌شناسی الیوت پیشرفته: حداقل ۳ کندل خالص جهتی',
         category: 'TIME',
         deviationPct: devPct,
         actualValueLabel: `${minSpan === Infinity ? 0 : minSpan} کندل (${worstLeg || '-'})`,
@@ -225,7 +225,7 @@ export class SmartRuleAlertEngine {
         deviations.push({
           id: 'bahari-r1',
           edgeRef: brokeW1Start ? '3.1.1 / 3.1.3' : isBorderline999 ? '3.1.2' : isW1ExtHint ? '4.1' : '3.1',
-          ruleNameFa: 'قانون ۱ بهاری: اصلاح موج ۲ < ۱۰۰٪ موج ۱',
+          ruleNameFa: 'قانون ۱ الیوت پیشرفته: اصلاح موج ۲ < ۱۰۰٪ موج ۱',
           category: 'CARDINAL',
           deviationPct: w2Eval.deviationPct,
           actualValueLabel: `${w2Eval.pct.toFixed(1)}%`,
@@ -293,7 +293,7 @@ export class SmartRuleAlertEngine {
             ? `موج B از ۱۰۰٪ موج A عبور کرده است؛ فلت نامنظم محتمل‌تر است.`
             : cInvalid
             ? `موج C کمتر از ۱۰۰٪ موج B است (۹.۳ — زیگزاگ ناقص یا فلت).`
-            : `نسبت‌های زیگزاگ بهاری معتبر هستند.`,
+            : `نسبت‌های زیگزاگ استاندارد معتبر هستند.`,
           suggestedPattern: bInvalid ? 'FLAT_EXPANDED' : cInvalid ? 'FLAT_REGULAR' : undefined
         });
       } else if (
@@ -322,7 +322,7 @@ export class SmartRuleAlertEngine {
           standardThresholdLabel: 'B >= 61.8% A',
           status: bTooShallow ? 'VIOLATED' : isRunningDeprecated ? 'BORDERLINE' : 'PASSED',
           explanationFa: isRunningDeprecated
-            ? 'در سبک بهاری فلت جاری (Running) حذف شده و به‌عنوان فلت ناقص C با اعتبار کمتر بررسی می‌شود (۱۰.۱۰).'
+            ? 'در سبک الیوت پیشرفته فلت جاری (Running) حذف شده و به‌عنوان فلت ناقص C با اعتبار کمتر بررسی می‌شود (۱۰.۱۰).'
             : bTooShallow
             ? `اصلاح موج B (${(bOverA * 100).toFixed(1)}٪) کمتر از ۶۱.۸٪ موج A است؛ بررسی به‌عنوان زیگزاگ توصیه می‌شود.`
             : `ساختار فلت با عمق B=${(bOverA * 100).toFixed(1)}٪ معتبر است.`,
@@ -341,7 +341,7 @@ export class SmartRuleAlertEngine {
       deviations.push({
         id: 'bahari-r2',
         edgeRef: w3Eval.isWave3Shortest ? '3.2.2–3.2.6' : '3.2.1 / 3.2.4',
-        ruleNameFa: 'قانون ۲ بهاری: موج ۳ کوتاه‌ترین موج بین ۱، ۳ و ۵ نباشد',
+        ruleNameFa: 'قانون ۲ الیوت پیشرفته: موج ۳ کوتاه‌ترین موج بین ۱، ۳ و ۵ نباشد',
         category: 'CARDINAL',
         deviationPct: w3Eval.deviationPct,
         actualValueLabel: `W3=${Math.round(len3).toLocaleString()}`,
@@ -416,7 +416,7 @@ export class SmartRuleAlertEngine {
         deviations.push({
           id: 'bahari-r3',
           edgeRef: violated ? '3.3.2–3.3.5' : exactTouch ? '3.3.1' : '3.3',
-          ruleNameFa: 'قانون ۳ بهاری: عدم ورود موج ۴ به محدوده قیمتی موج ۱',
+          ruleNameFa: 'قانون ۳ الیوت پیشرفته: عدم ورود موج ۴ به محدوده قیمتی موج ۱',
           category: 'CARDINAL',
           deviationPct: w4Eval.deviationPct,
           actualValueLabel: w4Eval.penetrationPct > 0 ? `${w4Eval.penetrationPct}% نفوذ` : 'بدون نفوذ',
@@ -518,7 +518,7 @@ export class SmartRuleAlertEngine {
         actualValueLabel: `درجه ${degLevel}`,
         standardThresholdLabel: 'حداکثر ۴ درجه',
         status: 'VIOLATED',
-        explanationFa: 'طبق اصول بومی بهاری شمارش فراتر از ۴ درجه مجاز نیست (۲۲.۶).'
+        explanationFa: 'طبق اصول بومی الیوت پیشرفته شمارش فراتر از ۴ درجه مجاز نیست (۲۲.۶).'
       });
     }
 
@@ -657,7 +657,7 @@ export class SmartRuleAlertEngine {
       val.suggestedAlternative || deviations.find(d => d.suggestedPattern)?.suggestedPattern;
 
     let alertSeverity: AlertSeverity = 'OK';
-    let headlineFa = 'ساختار با قواعد و شرایط مرزی بهاری منطبق است';
+    let headlineFa = 'ساختار با قواعد و شرایط مرزی الیوت پیشرفته منطبق است';
     let actionAdviceFa = 'شرایط قوانین سه‌گانه، طول امواج و فاصله از سطح ابطال در محدوده ایمن قرار دارد.';
 
     if (isStructurallyInvalid && isInvalidationBreached) {
@@ -668,7 +668,7 @@ export class SmartRuleAlertEngine {
         : 'موج‌شماری فعلی در قیمت لحظه‌ای باطل شده و نیازمند بازشماری از آخرین پیوت معتبر است.';
     } else if (isStructurallyInvalid) {
       alertSeverity = 'CRITICAL';
-      headlineFa = `نقض قواعد بهاری (${hardFails.length} خطای الزامی · ${overallDeviationPct}% انحراف)`;
+      headlineFa = `نقض قواعد الیوت پیشرفته (${hardFails.length} خطای الزامی · ${overallDeviationPct}% انحراف)`;
       actionAdviceFa = val.alternativeReason || hardFails[0]?.messageFa || 'اصلاح رئوس یا تغییر الگو ضروری است.';
     } else if (isInvalidationBreached) {
       alertSeverity = 'CRITICAL';

@@ -662,7 +662,7 @@ export const WaveConfirmationReportModal: React.FC<WaveConfirmationReportModalPr
 
         {/* Footer */}
         <div className="px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0b1324] flex flex-wrap items-center justify-between gap-2 shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
-          <span>تولیدشده با موتور قوانین قطعی الیوت بهاری</span>
+          <span>تولیدشده با موتور قوانین قطعی الیوت پیشرفته</span>
           <button
             type="button"
             onClick={onClose}

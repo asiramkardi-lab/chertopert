@@ -8,7 +8,9 @@
  * and a pixel-accurate coordinate bridge for interactive Elliott Wave & PRZ/TMV overlays.
  */
 
-import React, { useEffect, useImperativeHandle, useMemo, useRef, forwardRef } from 'react';
+import React, { useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, forwardRef } from 'react';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import {
   createChart,
   ColorType,
@@ -45,6 +47,7 @@ import { ChartStudioTheme, DEFAULT_CHART_THEME, hexToRgba, isLightHexColor } fro
 
 export interface TradingViewCanvasBridge {
   isReady: () => boolean;
+  isReadyForDataset: (datasetKey: string) => boolean;
   getX: (candleIndex: number) => number | null;
   getY: (price: number) => number | null;
   getIndexAndPrice: (x: number, y: number) => { candleIndex: number; price: number } | null;
@@ -136,22 +139,19 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
     const indicatorSeriesRefs = useRef<ISeriesApi<SeriesType>[]>([]);
     const isReadyRef = useRef<boolean>(false);
     const candlesLenRef = useRef<number>(candles.length);
-    const lastPriceCheckRef = useRef<number | null>(null);
-    const samplePriceRef = useRef<number>(candles[candles.length - 1]?.close ?? 100);
+    const refLowPriceRef = useRef<number>(candles[0]?.low ?? 90);
+    const refHighPriceRef = useRef<number>(candles[0]?.high ?? 110);
+    const scaleModeRef = useRef<PriceScaleMode>(scaleMode);
+    const lastViewportSigRef = useRef<string>('');
     const rafSyncRef = useRef<number>(0);
+    const burstFramesLeftRef = useRef<number>(0);
     const settleTimerRef = useRef<number>(0);
     const prevDatasetKeyRef = useRef<string>('');
+    const committedDatasetKeyRef = useRef<string>('');
+    const settledDatasetKeyRef = useRef<string>('');
     const pricePrecisionRef = useRef<number>(2);
 
-    candlesLenRef.current = candles.length;
-    samplePriceRef.current = candles[candles.length - 1]?.close ?? 100;
-
-    const scheduleViewportSync = () => {
-      cancelAnimationFrame(rafSyncRef.current);
-      rafSyncRef.current = requestAnimationFrame(() => {
-        onViewportChange();
-      });
-    };
+    scaleModeRef.current = scaleMode;
 
     const onViewportChangeRef = useRef(onViewportChange);
     onViewportChangeRef.current = onViewportChange;
@@ -160,11 +160,96 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
     const onAvailabilityRef = useRef(onEngineAvailabilityChange);
     onAvailabilityRef.current = onEngineAvailabilityChange;
 
+    const hasSettledCoordinateProjection = (): boolean => {
+      const chart = chartRef.current;
+      const series = mainSeriesRef.current;
+      if (!isReadyRef.current || !chart || !series) return false;
+      const pane = chart.paneSize(0);
+      if (!pane || pane.width <= 0 || pane.height <= 0) return false;
+      const lr = chart.timeScale().getVisibleLogicalRange();
+      if (!lr || !Number.isFinite(Number(lr.from)) || !Number.isFinite(Number(lr.to))) return false;
+      const yLo = series.priceToCoordinate(refLowPriceRef.current);
+      const yHi = series.priceToCoordinate(refHighPriceRef.current);
+      if (yLo === null || yHi === null) return false;
+      const nLo = Number(yLo);
+      const nHi = Number(yHi);
+      return Number.isFinite(nLo) && Number.isFinite(nHi) && Math.abs(nLo - nHi) > 0.5;
+    };
+
+    const computeViewportSignature = () => {
+      const chart = chartRef.current;
+      const series = mainSeriesRef.current;
+      if (!chart || !series) return '';
+      const lr = chart.timeScale().getVisibleLogicalRange();
+      const pane = chart.paneSize(0);
+      const rsw = chart.priceScale('right', 0).width();
+      const yLow = series.priceToCoordinate(refLowPriceRef.current);
+      const yHigh = series.priceToCoordinate(refHighPriceRef.current);
+      const f = (n: number | null | undefined) =>
+        n !== null && n !== undefined && Number.isFinite(n) ? (Math.round(n * 20) / 20).toFixed(2) : 'n';
+      return `${settledDatasetKeyRef.current}|${f(lr?.from)}|${f(lr?.to)}|${Math.round(pane.width)}|${Math.round(pane.height)}|${Math.round(rsw)}|${f(yLow)}|${f(yHigh)}`;
+    };
+
+    const runSyncBurstFrame = () => {
+      let justSettled = false;
+      if (
+        committedDatasetKeyRef.current &&
+        settledDatasetKeyRef.current !== committedDatasetKeyRef.current &&
+        hasSettledCoordinateProjection()
+      ) {
+        settledDatasetKeyRef.current = committedDatasetKeyRef.current;
+        justSettled = true;
+      }
+      const sig = computeViewportSignature();
+      if (justSettled || (sig && sig !== lastViewportSigRef.current)) {
+        if (sig) lastViewportSigRef.current = sig;
+        onViewportChangeRef.current();
+        // Keep watching while inertial zoom or auto-price-scale is still settling
+        burstFramesLeftRef.current = Math.max(burstFramesLeftRef.current, 10);
+      }
+      if (burstFramesLeftRef.current > 0) {
+        burstFramesLeftRef.current -= 1;
+        rafSyncRef.current = requestAnimationFrame(runSyncBurstFrame);
+      } else {
+        rafSyncRef.current = 0;
+      }
+    };
+
+    const scheduleViewportSync = (immediate = false, settleFrames = 14) => {
+      if (immediate) {
+        const sig = computeViewportSignature();
+        if (sig) lastViewportSigRef.current = sig;
+        onViewportChangeRef.current();
+      }
+      burstFramesLeftRef.current = Math.max(burstFramesLeftRef.current, settleFrames);
+      if (!rafSyncRef.current) {
+        rafSyncRef.current = requestAnimationFrame(runSyncBurstFrame);
+      }
+    };
+
     const displayCandles = useMemo(
       () => (chartStyle === 'HEIKIN_ASHI' ? toHeikinAshi(candles) : candles),
       [candles, chartStyle]
     );
     const utcTimes = useMemo(() => normalizeUniqueUtcTimestamps(displayCandles), [displayCandles]);
+
+    // Compute two distinct reference prices for the incoming dataset (applied atomically inside layout effect)
+    const datasetBounds = useMemo(() => {
+      if (displayCandles.length === 0) return { lo: 90, hi: 110 };
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = 0; i < displayCandles.length; i++) {
+        if (displayCandles[i].low < lo) lo = displayCandles[i].low;
+        if (displayCandles[i].high > hi) hi = displayCandles[i].high;
+      }
+      if (Number.isFinite(lo) && Number.isFinite(hi)) {
+        return {
+          lo,
+          hi: hi > lo ? hi : lo + Math.max(1e-4, Math.abs(lo) * 0.01)
+        };
+      }
+      return { lo: 90, hi: 110 };
+    }, [displayCandles]);
 
     // Mount TradingView Lightweight Charts instance once
     useEffect(() => {
@@ -200,8 +285,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           layout: {
             background: { type: ColorType.Solid, color: activeTheme.priceAction.backgroundColor },
             textColor: initIsLightBg ? '#475569' : '#94a3b8',
-            fontFamily: "'JetBrains Mono', 'Vazirmatn', sans-serif",
-            fontSize: isMobileInit ? 9.5 : isTabletInit ? 10.5 : 11,
+            fontFamily: "'JetBrains Mono', 'Plus Jakarta Sans', 'Vazirmatn', sans-serif",
+            fontSize: isMobileInit ? 10.5 : isTabletInit ? 11 : 11.5,
             panes: {
               separatorColor: initIsLightBg ? '#cbd5e1' : '#1e293b',
               separatorHoverColor: '#38bdf8',
@@ -284,7 +369,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       onAvailabilityRef.current?.(true);
 
       const handleLogicalRange = () => {
-        onViewportChangeRef.current();
+        // Immediate X sync + multi-frame RAF watch so auto-scaled Y coordinates & right price scale width settle in lockstep
+        scheduleViewportSync(true, 16);
       };
       chart.timeScale().subscribeVisibleLogicalRangeChange(handleLogicalRange);
 
@@ -316,21 +402,17 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         if (w > 0 && h > 0) {
           const isMobile = w < 480;
           const isTablet = w >= 480 && w < 880;
+          const wasHidden = prevObservedWidth === 0 || prevObservedHeight === 0;
+          const savedRange = !wasHidden ? chart.timeScale().getVisibleLogicalRange() : null;
+          // Only update responsive typography & min price-scale width — NEVER overwrite user zoom (barSpacing)
           chart.applyOptions({
-            layout: { fontSize: isMobile ? 9.5 : isTablet ? 10.5 : 11 },
-            rightPriceScale: { minimumWidth: isMobile ? 46 : isTablet ? 52 : 58 },
-            timeScale: {
-              rightOffset: isMobile ? 2 : isTablet ? 5 : 8,
-              barSpacing: isMobile ? 6 : isTablet ? 8 : 9
-            }
+            layout: { fontSize: isMobile ? 10.5 : isTablet ? 11 : 11.5 },
+            rightPriceScale: { minimumWidth: isMobile ? 46 : isTablet ? 52 : 58 }
           });
-          if (
-            prevObservedWidth === 0 ||
-            prevObservedHeight === 0 ||
-            Math.abs(w - prevObservedWidth) > 36 ||
-            Math.abs(h - prevObservedHeight) > 36
-          ) {
+          if (wasHidden) {
             chart.timeScale().fitContent();
+          } else if (savedRange) {
+            chart.timeScale().setVisibleLogicalRange(savedRange);
           }
           prevObservedWidth = w;
           prevObservedHeight = h;
@@ -338,36 +420,49 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           prevObservedWidth = 0;
           prevObservedHeight = 0;
         }
-        requestAnimationFrame(() => {
-          onViewportChangeRef.current();
-        });
+        scheduleViewportSync(false, 16);
       });
       ro.observe(el);
 
-      // Watch right price-scale dragging / wheel vertical scaling so SVG overlays never drift
-      const checkVerticalScaleDrift = () => {
-        if (!mainSeriesRef.current) return;
-        const coord = mainSeriesRef.current.priceToCoordinate(samplePriceRef.current);
-        const num = coord === null ? null : Number(coord);
-        if (num !== lastPriceCheckRef.current) {
-          lastPriceCheckRef.current = num;
-          onViewportChangeRef.current();
+      // Watch right price-scale dragging, double-click auto-scale resets, wheel zoom, and touch pinch so SVG overlays stay sub-pixel locked
+      let pointerDownActive = false;
+      const onPointerDown = () => {
+        pointerDownActive = true;
+        scheduleViewportSync(false, 18);
+      };
+      const onPointerMove = () => {
+        if (pointerDownActive) {
+          scheduleViewportSync(false, 14);
         }
       };
-
-      const onPointerOrWheel = () => {
-        requestAnimationFrame(checkVerticalScaleDrift);
+      const onPointerUp = () => {
+        pointerDownActive = false;
+        scheduleViewportSync(false, 18);
       };
-      el.addEventListener('pointermove', onPointerOrWheel);
-      el.addEventListener('pointerup', onPointerOrWheel);
-      el.addEventListener('wheel', onPointerOrWheel, { passive: true });
+      const onWheelOrTouch = () => {
+        scheduleViewportSync(false, 22);
+      };
+      el.addEventListener('pointerdown', onPointerDown);
+      el.addEventListener('pointermove', onPointerMove);
+      el.addEventListener('pointerup', onPointerUp);
+      el.addEventListener('pointercancel', onPointerUp);
+      el.addEventListener('dblclick', onWheelOrTouch);
+      el.addEventListener('wheel', onWheelOrTouch, { passive: true });
+      el.addEventListener('touchmove', onWheelOrTouch, { passive: true });
+      el.addEventListener('touchend', onWheelOrTouch, { passive: true });
 
       return () => {
         cancelAnimationFrame(rafSyncRef.current);
+        rafSyncRef.current = 0;
         window.clearTimeout(settleTimerRef.current);
-        el.removeEventListener('pointermove', onPointerOrWheel);
-        el.removeEventListener('pointerup', onPointerOrWheel);
-        el.removeEventListener('wheel', onPointerOrWheel);
+        el.removeEventListener('pointerdown', onPointerDown);
+        el.removeEventListener('pointermove', onPointerMove);
+        el.removeEventListener('pointerup', onPointerUp);
+        el.removeEventListener('pointercancel', onPointerUp);
+        el.removeEventListener('dblclick', onWheelOrTouch);
+        el.removeEventListener('wheel', onWheelOrTouch);
+        el.removeEventListener('touchmove', onWheelOrTouch);
+        el.removeEventListener('touchend', onWheelOrTouch);
         ro.disconnect();
         chart.timeScale().unsubscribeVisibleLogicalRangeChange(handleLogicalRange);
         chart.unsubscribeCrosshairMove(handleCrosshair);
@@ -470,8 +565,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       activeTheme.priceAction.gridOpacity
     ]);
 
-    // Sync main price series & all technical indicators + sub-panes
-    useEffect(() => {
+    // Sync main price series & all technical indicators + sub-panes BEFORE browser paint so sub-wave drill-down never flashes stale coordinates
+    useIsomorphicLayoutEffect(() => {
       const chart = chartRef.current;
       if (!chart) return;
 
@@ -481,6 +576,10 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       const isDatasetChanged = prevDatasetKeyRef.current !== datasetKey;
       const savedRange = !isDatasetChanged ? chart.timeScale().getVisibleLogicalRange() : null;
       prevDatasetKeyRef.current = datasetKey;
+      if (isDatasetChanged) {
+        settledDatasetKeyRef.current = '';
+        lastViewportSigRef.current = '';
+      }
 
       // Clean old series safely
       if (mainSeriesRef.current) {
@@ -500,8 +599,14 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       }
       indicatorSeriesRefs.current = [];
 
+      candlesLenRef.current = candles.length;
+      refLowPriceRef.current = datasetBounds.lo;
+      refHighPriceRef.current = datasetBounds.hi;
+
       if (displayCandles.length === 0) {
-        scheduleViewportSync();
+        committedDatasetKeyRef.current = datasetKey;
+        settledDatasetKeyRef.current = datasetKey;
+        scheduleViewportSync(true, 6);
         return;
       }
 
@@ -830,21 +935,36 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         panes[2].setStretchFactor(0.19);
       }
 
+      committedDatasetKeyRef.current = datasetKey;
+
       if (!isDatasetChanged && savedRange) {
         chart.timeScale().setVisibleLogicalRange(savedRange);
       } else {
+        // Ensure auto-scale is active whenever switching into a new timeframe or sub-wave
+        chart.priceScale('right').applyOptions({ autoScale: true });
         chart.timeScale().fitContent();
       }
-      requestAnimationFrame(() => {
-        onViewportChangeRef.current();
-      });
+
+      if (!isDatasetChanged && hasSettledCoordinateProjection()) {
+        settledDatasetKeyRef.current = datasetKey;
+        scheduleViewportSync(true, 18);
+      } else {
+        // On dataset/sub-wave switch, wait for Lightweight Charts' RAF canvas paint & auto-scale layout
+        // so SVG never appears over stale parent candlesticks or pre-autoScale coordinates
+        scheduleViewportSync(false, 24);
+      }
+
       window.clearTimeout(settleTimerRef.current);
       settleTimerRef.current = window.setTimeout(() => {
-        onViewportChangeRef.current();
-      }, 65);
+        if (committedDatasetKeyRef.current === datasetKey && settledDatasetKeyRef.current !== datasetKey) {
+          settledDatasetKeyRef.current = datasetKey;
+        }
+        scheduleViewportSync(true, 10);
+      }, 90);
     }, [
       candles,
       displayCandles,
+      datasetBounds,
       utcTimes,
       assetSymbol,
       timeframe,
@@ -870,17 +990,59 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       ref,
       () => ({
         isReady: () => Boolean(isReadyRef.current && chartRef.current && mainSeriesRef.current),
+        isReadyForDataset: (datasetKey: string) =>
+          Boolean(
+            isReadyRef.current &&
+              chartRef.current &&
+              mainSeriesRef.current &&
+              settledDatasetKeyRef.current === datasetKey
+          ),
         getX: (candleIndex: number) => {
           const chart = chartRef.current;
           if (!chart) return null;
           const coord = chart.timeScale().logicalToCoordinate(candleIndex as Logical);
-          return coord === null ? null : Number(coord);
+          if (coord !== null && Number.isFinite(Number(coord))) {
+            return Number(coord);
+          }
+          // Analytical fallback locked to Lightweight Charts' live zoomed visible logical range
+          const lr = chart.timeScale().getVisibleLogicalRange();
+          const paneW = chart.paneSize(0).width;
+          if (lr && paneW > 0) {
+            const span = Number(lr.to) - Number(lr.from);
+            if (Number.isFinite(span) && span > 1e-6) {
+              return ((candleIndex - Number(lr.from)) / span) * paneW;
+            }
+          }
+          return null;
         },
         getY: (price: number) => {
           const series = mainSeriesRef.current;
-          if (!series) return null;
+          if (!series || !Number.isFinite(price)) return null;
           const coord = series.priceToCoordinate(price);
-          return coord === null ? null : Number(coord);
+          if (coord !== null && Number.isFinite(Number(coord))) {
+            return Number(coord);
+          }
+          // Analytical fallback locked to Lightweight Charts' live vertical scale (never drifts to unzoomed fallback)
+          const pLo = refLowPriceRef.current;
+          const pHi = refHighPriceRef.current;
+          const yLo = series.priceToCoordinate(pLo);
+          const yHi = series.priceToCoordinate(pHi);
+          if (yLo !== null && yHi !== null && Number.isFinite(Number(yLo)) && Number.isFinite(Number(yHi))) {
+            if (scaleModeRef.current === 'LOG' && pLo > 0 && pHi > pLo && price > 0) {
+              const denom = Math.log(pHi) - Math.log(pLo);
+              if (Math.abs(denom) > 1e-9) {
+                const frac = (Math.log(price) - Math.log(pLo)) / denom;
+                return Number(yLo) + frac * (Number(yHi) - Number(yLo));
+              }
+            } else {
+              const denom = pHi - pLo;
+              if (Math.abs(denom) > 1e-9) {
+                const frac = (price - pLo) / denom;
+                return Number(yLo) + frac * (Number(yHi) - Number(yLo));
+              }
+            }
+          }
+          return null;
         },
         getIndexAndPrice: (x: number, y: number) => {
           const chart = chartRef.current;
@@ -914,7 +1076,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           if (!chart) return;
           chart.priceScale('right').applyOptions({ autoScale: true });
           chart.timeScale().fitContent();
-          scheduleViewportSync();
+          scheduleViewportSync(true, 18);
         },
         zoomIn: () => {
           const chart = chartRef.current;
@@ -928,7 +1090,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             from: center - nextSpan / 2,
             to: center + nextSpan / 2
           });
-          scheduleViewportSync();
+          scheduleViewportSync(true, 18);
         },
         zoomOut: () => {
           const chart = chartRef.current;
@@ -943,7 +1105,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
             from: center - nextSpan / 2,
             to: center + nextSpan / 2
           });
-          scheduleViewportSync();
+          scheduleViewportSync(true, 18);
         },
         getVisibleLogicalRange: () => {
           const chart = chartRef.current;
@@ -956,13 +1118,13 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           if (!chart || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) return;
           chart.priceScale('right').applyOptions({ autoScale: true });
           chart.timeScale().setVisibleLogicalRange({ from, to });
-          scheduleViewportSync();
+          scheduleViewportSync(true, 18);
         },
         resetAutoScale: () => {
           const chart = chartRef.current;
           if (!chart) return;
           chart.priceScale('right').applyOptions({ autoScale: true });
-          scheduleViewportSync();
+          scheduleViewportSync(true, 18);
         },
         takeScreenshot: () => {
           const chart = chartRef.current;

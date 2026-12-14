@@ -646,7 +646,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
             direction,
             waveLabel: legLabel,
             parentStartPrice: vStart.price,
-            parentEndPrice: vEnd.price
+            parentEndPrice: vEnd.price,
+            parentNodeId,
+            strictRoleIsolation: true
           });
         };
 
@@ -2147,7 +2149,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         direction: currentDrill.direction,
         waveLabel: currentDrill.waveLabel,
         parentStartPrice: currentDrill.startPrice,
-        parentEndPrice: currentDrill.endPrice
+        parentEndPrice: currentDrill.endPrice,
+        parentNodeId: currentDrill.nodeId,
+        strictRoleIsolation: true
       });
       const existing = subScenariosByKey[currentDrillKey] || [];
       const merged = mergeRegeneratedCategoryScenarios({

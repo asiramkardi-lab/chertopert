@@ -182,7 +182,7 @@ export const PatternPriorityIndicator: React.FC<PatternPriorityIndicatorProps> =
 
           <p className="text-[10.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
             {priorityStatus.warningMessageFa ||
-              'جایگاه فعلی سناریو مطابق با ترتیب ساده‌شماری بهاری است و الگوی ساده‌تر معتبرتری آن را نقض نمی‌کند.'}
+              'جایگاه فعلی سناریو مطابق با ترتیب ساده‌شماری الیوت پیشرفته است و الگوی ساده‌تر معتبرتری آن را نقض نمی‌کند.'}
           </p>
         </div>
       )}

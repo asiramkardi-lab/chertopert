@@ -36,7 +36,7 @@ export const SddAndCodeViewer: React.FC<SddAndCodeViewerProps> = ({ embedded = f
   };
 
   const catalogMarkdown = `# ۰۱ — فهرست استخراج‌شدهٔ تمام مفاهیم (Concept Catalog)
-منبع: مستند آموزشی بهاری + سه نسخهٔ PRD و تکمیلی
+منبع: مستند آموزشی الیوت پیشرفته + سه نسخهٔ PRD و تکمیلی
 برچسب‌ها: [DOC] مستند آموزشی | [PRD] نیازمندی محصول | [ADD] افزوده‌های مهندسی
 
 ## الف) مفاهیم نظری موج‌شماری (C01 تا C31)
@@ -150,7 +150,7 @@ export const SddAndCodeViewer: React.FC<SddAndCodeViewerProps> = ({ embedded = f
   const sessions3to8Markdown = `# مفاهیم استخراج‌شده جلسات ۳ تا ۸ و شاخه‌های SDD (002..007)
 
 ## ۱. جلسه ۳ و ۵: درجات، ارتقاء درجه و امواج شتابدار در برابر فرکتالی (002 / 004)
-- [۳-۱..۳-۴] نگاشت ۴ درجه بهاری: درجه ۱ (Super Cycle = V)، درجه ۲ (Cycle = W)، درجه ۳ (Primary = اعداد بولد)، درجه ۴ (Intermediate = اعداد ساده).
+- [۳-۱..۳-۴] نگاشت ۴ درجه فرکتالی: درجه ۱ (Super Cycle = V)، درجه ۲ (Cycle = W)، درجه ۳ (Primary = اعداد بولد)، درجه ۴ (Intermediate = اعداد ساده).
 - [۳-۵ & ۵-۱۱] تفکیک امواج شتابدار (IMPULSIVE_MOMENTUM با فرض ساختار ۵/۳) از فرکتالی (FRACTAL_EXTENDED با پیوت‌های استراحتی).
 - [۳-۶] ارتقاء درجه خودکار (Degree Promotion): با عبور قیمت از سقف/کف سیکل تکمیل‌شده، لیبل‌ها یک پله ارتقاء می‌یابند (ساده ← بولد ← W ← V).
 - [۳-۸ & ۵-۱۲] سقف درجات تایم‌فریم و مرز توقف بورس ایران:
@@ -806,7 +806,7 @@ import numpy as np
 app = FastAPI(
     title="Fractal Elliott Intelligence (FEI) Copilot API",
     version="1.0.0-PROD",
-    description="Deterministic Elliott Wave Engine complying with Bahari rules and Spec-Kit SDD"
+    description="Deterministic Elliott Wave Engine complying with Advanced Elliott rules and Spec-Kit SDD"
 )
 
 app.add_middleware(
@@ -1257,8 +1257,8 @@ const runAnalysis = async () => {
       data-testid="sdd-and-code-viewer"
       className={
         embedded
-          ? "flex flex-col gap-3 sm:gap-4 font-['Vazirmatn',sans-serif]"
-          : "bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl flex flex-col gap-3 sm:gap-4 font-['Vazirmatn',sans-serif]"
+          ? "flex flex-col gap-3 sm:gap-4 font-sans"
+          : "bg-white dark:bg-[#0b1120] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl dark:shadow-2xl flex flex-col gap-3 sm:gap-4 font-sans"
       }
     >
       {/* Tab Switcher & Copy Bar */}

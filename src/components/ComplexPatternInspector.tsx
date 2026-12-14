@@ -585,8 +585,8 @@ export const ComplexPatternInspector: React.FC<ComplexPatternInspectorProps> = (
                     sigMode === item.sig ? 'ring-1 ring-indigo-500 dark:ring-indigo-400 ' : ''
                   }${tierClass}`}
                 >
-                  <div className="font-mono font-bold text-[10px]">{item.label}</div>
-                  <div className="text-[9px] opacity-85 font-mono">{tier}</div>
+                  <div className="font-mono font-bold text-[11px]">{item.label}</div>
+                  <div className="text-[10.5px] opacity-85 font-mono">{tier}</div>
                 </button>
               );
             })}

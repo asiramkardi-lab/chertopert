@@ -673,7 +673,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-cyan-800 dark:text-cyan-200">
                             <GitBranch className="w-3.5 h-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
-                            <span>مسیر پیش‌بینی بهاری (۱۹ جلسه)</span>
+                            <span>مسیر پیش‌بینی الیوت پیشرفته (۱۹ جلسه)</span>
                           </div>
                           <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold text-emerald-700 dark:text-emerald-300">
                             <ShieldCheck className="w-3 h-3 shrink-0" />
@@ -700,14 +700,14 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                                 <span className="font-mono font-bold text-cyan-800 dark:text-cyan-200">
                                   موج {pt.label}
                                 </span>
-                                <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400">
+                                <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
                                   ({pt.internalSubwaves}موجی)
                                 </span>
                               </div>
-                              <div className="font-mono font-bold text-slate-900 dark:text-white tabular-nums text-[10px]">
+                              <div className="font-mono font-bold text-slate-900 dark:text-white tabular-nums text-[11px]">
                                 {pt.price.toLocaleString()}
                               </div>
-                              <div className="text-[9px] text-slate-600 dark:text-slate-400 truncate">
+                              <div className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                                 {pt.ratioLabel}
                               </div>
                             </div>
@@ -715,7 +715,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                         </div>
 
                         {report.expectedPathPlan.warningsFa.length > 0 && (
-                          <div className="text-[9.5px] text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded px-2 py-1 leading-relaxed">
+                          <div className="text-[10.5px] text-amber-800 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 rounded px-2 py-1 leading-relaxed">
                             {report.expectedPathPlan.warningsFa[0]}
                           </div>
                         )}
@@ -955,7 +955,7 @@ export const TargetProjectionPanel: React.FC<TargetProjectionPanelProps> = ({
                             }}
                             className="w-full h-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 accent-cyan-600 dark:accent-cyan-400 cursor-pointer disabled:opacity-40"
                           />
-                          <div className="flex items-center justify-between text-[9px] font-mono tabular-nums text-slate-500">
+                          <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                             <span>{roundVal(sliderMin).toLocaleString()}</span>
                             <span>{roundVal(sliderMax).toLocaleString()}</span>
                           </div>

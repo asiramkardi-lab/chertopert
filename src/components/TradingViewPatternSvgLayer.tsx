@@ -368,7 +368,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                 fill="#f8fafc"
                 fontSize="8.5"
                 fontWeight="700"
-                fontFamily="JetBrains Mono, monospace"
+                fontFamily="JetBrains Mono, Vazirmatn, monospace"
               >
                 {ann.ratioText}
               </text>
@@ -378,7 +378,12 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
 
         {/* Control Points & Label Badges */}
         {coords.map((c, idx) => {
-          const showBadge = Boolean(c.label);
+          const isPointInPlot =
+            c.x >= padding.left - 14 &&
+            c.x <= width - padding.right + 14 &&
+            c.y >= padding.top - 14 &&
+            c.y <= height - bottomReserved + 14;
+          const showBadge = Boolean(c.label) && isPointInPlot;
           const isTop =
             idx > 0 && idx < coords.length - 1
               ? c.y <= coords[idx - 1].y && c.y <= coords[idx + 1].y
@@ -408,14 +413,16 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                 onStartDragDrawingPoint(id, idx, e);
               }}
             >
-              <circle
-                cx={c.x}
-                cy={c.y}
-                r={isSelected ? 5.2 : 4}
-                fill={isSelected ? '#ffffff' : '#080d1a'}
-                stroke={color}
-                strokeWidth={isSelected ? '2.2' : '1.7'}
-              />
+              {isPointInPlot && (
+                <circle
+                  cx={c.x}
+                  cy={c.y}
+                  r={isSelected ? 5.2 : 4}
+                  fill={isSelected ? '#ffffff' : '#080d1a'}
+                  stroke={color}
+                  strokeWidth={isSelected ? '2.2' : '1.7'}
+                />
+              )}
               {showBadge && (
                 <g transform={`translate(${c.x}, ${clampedBadgeY})`} pointerEvents="none">
                   <rect
@@ -435,7 +442,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                     fill={isSelected ? '#020617' : '#f8fafc'}
                     fontSize={isCompactChart ? '8.5' : '9.5'}
                     fontWeight="800"
-                    fontFamily="JetBrains Mono, monospace"
+                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                   >
                     {c.label}
                   </text>
@@ -601,7 +608,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                   fill="#020617"
                   fontSize="9.5"
                   fontWeight="800"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="JetBrains Mono, Vazirmatn, monospace"
                 >
                   {labelStr}
                 </text>
@@ -647,7 +654,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                   fill="#e2e8f0"
                   fontSize="8.8"
                   fontWeight="700"
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily="JetBrains Mono, Vazirmatn, monospace"
                 >
                   {textParts}
                 </text>

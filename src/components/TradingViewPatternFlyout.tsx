@@ -364,8 +364,8 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
       <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 space-y-3">
         {patternItems.length > 0 && (
           <section className="space-y-1">
-            <div className="px-2 py-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider text-slate-500 dark:text-slate-400">
-              <span dir="ltr">PATTERNS</span>
+            <div className="px-2 py-0.5 flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              <span dir="ltr" className="font-display">Patterns</span>
               <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">{patternItems.length}</span>
             </div>
             <div className="space-y-0.5">{patternItems.map(renderToolRow)}</div>
@@ -374,8 +374,8 @@ export const TradingViewPatternFlyout: React.FC<TradingViewPatternFlyoutProps> =
 
         {elliottItems.length > 0 && (
           <section className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-slate-800/80">
-            <div className="px-2 py-0.5 flex items-center justify-between text-[10px] font-bold tracking-wider text-cyan-700 dark:text-cyan-300/90">
-              <span dir="ltr">ELLIOTT WAVES</span>
+            <div className="px-2 py-0.5 flex items-center justify-between text-[11px] font-semibold text-cyan-700 dark:text-cyan-300/90">
+              <span dir="ltr" className="font-display">Elliott Waves</span>
               <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">{elliottItems.length}</span>
             </div>
 

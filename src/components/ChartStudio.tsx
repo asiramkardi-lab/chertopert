@@ -687,20 +687,31 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
     );
   }, [activeScenario.id, interactionMode, timeframe, drawingTool]);
 
-  // Reset open states & zoom viewport when timeframe or symbol changes
+  const currentDatasetKey = `${assetSymbol}::${timeframe}::${candles.length}::${candles[0]?.timestamp ?? 0}::${
+    candles[candles.length - 1]?.timestamp ?? 0
+  }`;
+  const isTvSyncedToDataset =
+    !tvEngineAvailable ||
+    candles.length === 0 ||
+    Boolean(tvBridgeRef.current?.isReadyForDataset(currentDatasetKey));
+
+  // Reset open states & zoom viewport when timeframe, symbol, or drill-down dataset changes
   useEffect(() => {
     viewportTweenRef.current?.kill();
     lastFocusedNonceRef.current = '';
     setDiagnosticOpenById({});
     setValidatorOpenById({});
     setValidatorHighlightLeg(null);
+    setHoveredLeg(null);
+    setHoveredVertex(null);
     setViewRange(null);
+    setPriceZoom(1);
     setFibHorizonMaxIdx(null);
     setPendingDrawPoints([]);
     setEditingNoteDraft(null);
     setSelectedDrawingId(null);
     setShowPatternMenu(false);
-  }, [timeframe, assetSymbol]);
+  }, [timeframe, assetSymbol, currentDatasetKey]);
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -2885,17 +2896,21 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
       Number.isFinite(lastV.timestamp) && lastV.timestamp > 0
         ? getTimestampX(lastV.timestamp)
         : xAt(Math.max(0, Math.min(maxIdx, lastV.candleIndex)));
-    const startX = Math.max(padding.left + 6, Math.min(endX - 42, rawStartX));
+    const startX = rawStartX;
 
-    // Reserve proportional future canvas width based on leg count so multi-leg paths remain crisp & legible
+    // Scale forecast leg spacing proportionally in real zoomed candle-bar units so zoom in/out never distorts geometry
     const legCount = plan.points.length - 1;
-    const availRight = Math.max(36, endX - startX - 10);
-    const desiredRatio = legCount >= 4 ? 0.29 : legCount === 3 ? 0.25 : 0.22;
-    const effectiveSpanX = Math.min(availRight, Math.max(88, usableW * desiredRatio));
+    const liveBarSpacingPx =
+      candles.length >= 2
+        ? Math.max(1.5, Math.abs(xAt(candles.length - 1) - xAt(candles.length - 2)))
+        : usableW / Math.max(20, candles.length);
+    const defaultForecastBars = Math.max(8, Math.min(34, legCount * 5 + 4));
+    const barScaledSpanX = defaultForecastBars * liveBarSpacingPx;
+    const effectiveSpanX = Math.max(24, barScaledSpanX);
 
     const mappedPts = plan.points.map(pt => ({
-      x: Math.max(padding.left + 4, Math.min(endX - 6, startX + pt.relativeTime * effectiveSpanX)),
-      y: yAt(pt.price),
+      x: startX + pt.relativeTime * effectiveSpanX,
+      y: getY(pt.price),
       label: pt.label,
       price: pt.price,
       phaseKind: pt.phaseKind,
@@ -4034,7 +4049,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             height={height}
             viewBox={`0 0 ${width} ${height}`}
             preserveAspectRatio="xMidYMid meet"
-            style={{ width: `${width}px`, height: `${height}px` }}
+            style={{
+              width: `${width}px`,
+              height: `${height}px`,
+              opacity: isTvSyncedToDataset ? 1 : 0
+            }}
             className={`absolute top-0 left-0 block z-[2] ${svgPassThrough ? 'pointer-events-none' : 'pointer-events-auto'}`}
           >
           <defs>
@@ -4087,9 +4106,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             </linearGradient>
             <clipPath id="chartPlotClip">
               <rect
-                x={padding.left}
+                x={tvPlotGeom ? 0 : padding.left}
                 y={tvPlotGeom ? 0 : padding.top - 4}
-                width={Math.max(10, width - padding.left - padding.right)}
+                width={Math.max(10, tvPlotGeom ? tvPlotGeom.plotWidth : width - padding.left - padding.right)}
                 height={Math.max(20, (tvPlotGeom ? tvPlotGeom.plotHeight : height - padding.top - bottomReserved) + 4)}
               />
             </clipPath>
@@ -4218,7 +4237,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 fill="#fde68a"
                 fontSize={axisFontSize}
                 fontWeight="bold"
-                fontFamily="JetBrains Mono, monospace"
+                fontFamily="JetBrains Mono, Vazirmatn, monospace"
               >
                 {formatScalePrice(absoluteBottom.price, scaleMode, percentBaseline)}
               </text>
@@ -4245,7 +4264,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       y={line.y + 3.5}
                       fill={isLightChartBg ? '#475569' : '#64748b'}
                       fontSize={axisFontSize}
-                      fontFamily="JetBrains Mono, monospace"
+                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
                     >
                       {line.label}
                     </text>
@@ -4469,7 +4488,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     fill="#022c22"
                     fontSize={axisFontSize}
                     fontWeight="bold"
-                    fontFamily="JetBrains Mono, monospace"
+                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                   >
                     {formatScalePrice(lastPrice, scaleMode, percentBaseline)}
                   </text>
@@ -4659,7 +4678,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               fill="#fde68a"
                               fontSize={axisFontSize}
                               fontWeight="bold"
-                              fontFamily="JetBrains Mono, monospace"
+                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
                             >
                               {isCompactChart ? prz.midPrice.toLocaleString() : `PRZ ${prz.midPrice.toLocaleString()}`}
                             </text>
@@ -4864,7 +4883,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                         y={cardY + 15}
                                         fill={isLightChartBg ? '#334155' : '#cbd5e1'}
                                         fontSize="8.8"
-                                        fontFamily="JetBrains Mono, monospace"
+                                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                       >
                                         {tmv.lowPrice.toLocaleString()}–{tmv.highPrice.toLocaleString()}
                                       </text>
@@ -4876,7 +4895,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                             fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                                             fontSize="8.8"
                                             fontWeight="bold"
-                                            fontFamily="JetBrains Mono, monospace"
+                                            fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                           >
                                             {r.price.toLocaleString()}
                                           </text>
@@ -4944,7 +4963,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={isIdeal ? (isBullZone ? '#7dd3fc' : '#f3e8ff') : '#c7d2fe'}
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, monospace"
+                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                   >
                                     {isCompactChart ? '' : isIdeal ? 'TMV ' : 'TGT '}
                                     {lvl.price.toLocaleString()}
@@ -5125,7 +5144,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={isOverlap ? '#a7f3d0' : '#a5f3fc'}
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, monospace"
+                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                   >
                                     {isCompactChart ? st.tmv100Price.toLocaleString() : `100% ${st.tmv100Price.toLocaleString()}`}
                                   </text>
@@ -5169,7 +5188,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill="#e9d5ff"
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, monospace"
+                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                   >
                                     {isCompactChart ? st.tmv1618Price.toLocaleString() : `161.8 ${st.tmv1618Price.toLocaleString()}`}
                                   </text>
@@ -5360,7 +5379,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={style.badgeText}
                                     fontSize="9"
                                     fontWeight="700"
-                                    fontFamily="JetBrains Mono, monospace"
+                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                   >
                                     {layer.ratioLabel}
                                     {isHovered ? ` · ${signedPct}` : ` · ${layer.confidence}%`}
@@ -5386,7 +5405,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={style.badgeText}
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, monospace"
+                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                   >
                                     {isCompactChart ? layer.price.toLocaleString() : `${layer.ratio}·${layer.price.toLocaleString()}`}
                                   </text>
@@ -5497,7 +5516,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               fill={color}
                               fontSize={axisFontSize}
                               fontWeight="bold"
-                              fontFamily="JetBrains Mono, monospace"
+                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
                             >
                               {isCompactChart ? '' : isInv ? 'INV ' : target.type === 'TMV' ? 'TMV ' : 'TGT '}
                               {target.price.toLocaleString()}
@@ -5512,13 +5531,25 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           })()}
 
           {/* Multi-Scenario Color Overlays (non-active checked scenarios) */}
+          <g clipPath="url(#chartPlotClip)">
           {overlayScenarios
             .filter(sc => sc.id !== activeScenario.id && sc.vertices.length >= 2)
             .map(sc => {
+              const plotLeftBound = tvPlotGeom ? 0 : padding.left;
+              const plotRightBound = tvPlotGeom ? tvPlotGeom.plotWidth : width - padding.right;
+              const plotTopBound = tvPlotGeom ? 0 : padding.top;
+              const plotBottomBound = tvPlotGeom ? tvPlotGeom.plotHeight : height - bottomReserved;
               const pts = sc.vertices.map(v => `${getX(v.candleIndex)},${getY(v.price)}`).join(' ');
               const lastV = sc.vertices[sc.vertices.length - 1];
               const isDimmedByHover = Boolean(hoveredTraceData && hoveredTraceData.scenario.id !== sc.id);
               const isSelfHovered = hoveredTraceData?.scenario.id === sc.id;
+              const lastVX = lastV ? getX(lastV.candleIndex) : -9999;
+              const lastVY = lastV ? getY(lastV.price) : -9999;
+              const isLastVInPlot =
+                lastVX >= plotLeftBound - 10 &&
+                lastVX <= plotRightBound + 10 &&
+                lastVY >= plotTopBound - 10 &&
+                lastVY <= plotBottomBound + 10;
               return (
                 <g
                   key={`overlay-${sc.id}`}
@@ -5555,26 +5586,38 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       />
                     );
                   })}
-                  {sc.vertices.map((v, vIdx) => (
-                    <g key={`ov-${sc.id}-${vIdx}`}>
-                      <circle cx={getX(v.candleIndex)} cy={getY(v.price)} r={isCompactChart ? 2.8 : 3.5} fill={sc.color} stroke="#080d1a" strokeWidth="1" />
-                      <text
-                        x={getX(v.candleIndex)}
-                        y={getY(v.price) - (isCompactChart ? 6 : 8)}
-                        textAnchor="middle"
-                        fill={sc.color}
-                        fontSize={isCompactChart ? '8.5' : '10'}
-                        fontWeight="700"
-                        fontFamily="JetBrains Mono, monospace"
-                      >
-                        {v.label}
-                      </text>
-                    </g>
-                  ))}
-                  {lastV && !isCompactChart && (
+                  {sc.vertices.map((v, vIdx) => {
+                    const ovX = getX(v.candleIndex);
+                    const ovY = getY(v.price);
+                    if (
+                      ovX < plotLeftBound - 14 ||
+                      ovX > plotRightBound + 14 ||
+                      ovY < plotTopBound - 14 ||
+                      ovY > plotBottomBound + 14
+                    ) {
+                      return null;
+                    }
+                    return (
+                      <g key={`ov-${sc.id}-${vIdx}`}>
+                        <circle cx={ovX} cy={ovY} r={isCompactChart ? 2.8 : 3.5} fill={sc.color} stroke="#080d1a" strokeWidth="1" />
+                        <text
+                          x={ovX}
+                          y={ovY - (isCompactChart ? 6 : 8)}
+                          textAnchor="middle"
+                          fill={sc.color}
+                          fontSize={isCompactChart ? '8.5' : '10'}
+                          fontWeight="700"
+                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                        >
+                          {v.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                  {lastV && !isCompactChart && isLastVInPlot && (
                     <text
-                      x={Math.min(width - padding.right - 6, getX(lastV.candleIndex) + 10)}
-                      y={getY(lastV.price) + 4}
+                      x={Math.min(plotRightBound - 6, lastVX + 10)}
+                      y={lastVY + 4}
                       fill={sc.color}
                       fontSize={isTabletChart ? '9' : '10'}
                       fontWeight="600"
@@ -5585,6 +5628,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 </g>
               );
             })}
+          </g>
 
           {/* Independent Analytical Layers for Non-Active Scenarios (PRZ, TMV, Fib, Targets, Expected Path, Pattern Guides) */}
           {secondaryScenarioOverlays.length > 0 && (
@@ -5709,7 +5753,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                   y={Math.max(plotTop + 10, ly - 3)}
                                   fill={scColor}
                                   fontSize="8.5"
-                                  fontFamily="JetBrains Mono, monospace"
+                                  fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                 >
                                   {scShort} · {layer.ratioLabel} ({layer.price.toLocaleString()})
                                 </text>
@@ -5768,7 +5812,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={scColor}
                                     fontSize="8"
                                     fontWeight="700"
-                                    fontFamily="JetBrains Mono, monospace"
+                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                                   >
                                     {scShort} · {zone.ratioLabel}
                                   </text>
@@ -5804,7 +5848,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                 textAnchor="end"
                                 fill={col}
                                 fontSize="8.5"
-                                fontFamily="JetBrains Mono, monospace"
+                                fontFamily="JetBrains Mono, Vazirmatn, monospace"
                               >
                                 {scShort} · {tgt.isInvalidation ? 'ابطال' : tgt.ratioLabel} {tgt.price.toLocaleString()}
                               </text>
@@ -6084,7 +6128,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       fill={isLightChartBg ? '#0f172a' : '#cbd5e1'}
                       fontSize="8.5"
                       fontWeight="700"
-                      fontFamily="JetBrains Mono, monospace"
+                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
                     >
                       مبنا {fibTimeZoneReport.anchorVertexLabel}
                     </text>
@@ -6170,7 +6214,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         fill={isLightChartBg ? (isGolden ? '#92400e' : '#0369a1') : (isGolden ? '#fde68a' : '#a5f3fc')}
                         fontSize={isCompactChart ? '8' : '9'}
                         fontWeight="800"
-                        fontFamily="JetBrains Mono, monospace"
+                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
                       >
                         {zone.ratioLabel}
                       </text>
@@ -6249,7 +6293,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               y={tipY + 16}
                               fill={isLightChartBg ? '#334155' : '#cbd5e1'}
                               fontSize="8.8"
-                              fontFamily="JetBrains Mono, monospace"
+                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
                             >
                               {zone.confidence}%
                             </text>
@@ -6259,7 +6303,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               textAnchor="end"
                               fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                               fontSize="8.5"
-                              fontFamily="JetBrains Mono, monospace"
+                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
                             >
                               {deltaText} · {zone.estimatedDateLabelFa}
                             </text>
@@ -6283,7 +6327,9 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           })()}
 
           {/* Corrective Wave Geometry Guides (Triangle Wedges, Flat 0/A Thresholds, Zigzag Parallel Channel) — OFF by default, toggled per scenario */}
-          {effectiveShowPatternGuides && (() => {
+          {effectiveShowPatternGuides && (
+            <g clipPath="url(#chartPlotClip)">
+            {(() => {
             const verts = activeScenario.vertices;
             const pType = activeScenario.patternType;
             if (verts.length < 3) return null;
@@ -6379,7 +6425,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       textAnchor="end"
                       fill={guideColor}
                       fontSize="9"
-                      fontFamily="JetBrains Mono, monospace"
+                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
                       opacity={0.85 * guideOpacity}
                     >
                       100% Ref · B={bRetPct}%
@@ -6436,8 +6482,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             }
             return null;
           })()}
+            </g>
+          )}
 
           {/* Active Scenario Wave Leg Segments (individually interactive for double-click drill-down) */}
+          <g clipPath="url(#chartPlotClip)">
           {activeScenario.vertices.length >= 2 &&
             activeScenario.vertices.slice(0, -1).map((vStart, legIdx) => {
               const vEnd = activeScenario.vertices[legIdx + 1];
@@ -6490,6 +6539,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     ) {
                       return;
                     }
+                    e.preventDefault();
                     e.stopPropagation();
                     triggerDrillDown(legIdx);
                   }}
@@ -6556,7 +6606,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         fill="#e9d5ff"
                         fontSize="8.5"
                         fontWeight="700"
-                        fontFamily="JetBrains Mono, monospace"
+                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
                       >
                         X-Wave
                       </text>
@@ -6595,10 +6645,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 </g>
               );
             })}
+          </g>
 
-          {/* Refined Bahari 19-Session Forecast Path (Phase-Aware Polyline + Wave Pivot Labels) */}
+          {/* Refined Forecast Path (Phase-Aware Polyline + Wave Pivot Labels) */}
           {expectedPathData && (
-            <g pointerEvents="none" data-testid="chart-expected-path-layer" className="fei-wave-enter">
+            <g clipPath="url(#chartPlotClip)" pointerEvents="none" data-testid="chart-expected-path-layer" className="fei-wave-enter">
               <title>{`${expectedPathData.cadenceLabelFa} — ${expectedPathData.summaryFa}`}</title>
               {/* Subtle Translucent Guide Halo */}
               <path
@@ -6681,7 +6732,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={labelFill}
                           fontSize="8.5"
                           fontWeight="700"
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
                           opacity={Math.max(0.85, expectedPathData.coreOpacity)}
                         >
                           {pt.label}
@@ -6718,19 +6769,31 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 stroke="#ffffff"
                 strokeWidth="1.2"
               />
-              {/* Compact Confidence & Bahari Path Badge (adapts cleanly to chart theme) */}
+              {/* Compact Confidence & Forecast Path Badge (shown when projected tip is visible in plot) */}
               {(() => {
+                const plotLeftBound = tvPlotGeom ? 0 : padding.left;
+                const plotRightBound = tvPlotGeom ? tvPlotGeom.plotWidth : width - padding.right;
+                const plotTopBound = tvPlotGeom ? 0 : padding.top;
+                const plotBottomBound = tvPlotGeom ? tvPlotGeom.plotHeight : height - bottomReserved;
+                if (
+                  expectedPathData.tip.x < plotLeftBound - 20 ||
+                  expectedPathData.tip.x > plotRightBound + 20 ||
+                  expectedPathData.tip.y < plotTopBound - 20 ||
+                  expectedPathData.tip.y > plotBottomBound + 20
+                ) {
+                  return null;
+                }
                 const badgeTextStr = isCompactChart
                   ? `${expectedPathData.seqBadgeShort || 'مسیر'} · ${expectedPathData.confidencePct}%`
-                  : `مسیر بهاری (${expectedPathData.seqBadgeShort}) · ${expectedPathData.confidencePct}%`;
+                  : `مسیر الیوت (${expectedPathData.seqBadgeShort}) · ${expectedPathData.confidencePct}%`;
                 const badgeW = isCompactChart ? 92 : Math.max(134, Math.min(180, badgeTextStr.length * 6.4 + 16));
                 const badgeH = isCompactChart ? 16 : 18;
                 const bx = Math.max(
-                  padding.left + 6,
-                  Math.min(width - padding.right - badgeW - 6, expectedPathData.tip.x - badgeW)
+                  plotLeftBound + 6,
+                  Math.min(plotRightBound - badgeW - 6, expectedPathData.tip.x - badgeW)
                 );
                 const by =
-                  expectedPathData.tip.y - 26 >= padding.top + 4
+                  expectedPathData.tip.y - 26 >= plotTopBound + 4
                     ? expectedPathData.tip.y - 23
                     : expectedPathData.tip.y + 10;
                 const badgeBg = isLightChartBg ? 'rgba(255,255,255,0.92)' : 'rgba(9,17,34,0.88)';
@@ -6753,7 +6816,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       y={by + (isCompactChart ? 11 : 12)}
                       textAnchor="middle"
                       fill={badgeText}
-                      fontSize={isCompactChart ? '8' : '9'}
+                      fontSize={isCompactChart ? '8.5' : '9.5'}
                       fontWeight="700"
                     >
                       {badgeTextStr}
@@ -6778,24 +6841,26 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   idx
                 }));
 
-                // If a very-low-TF subwave compresses horizontally onto almost the same X (inside 1 higher-TF bar),
-                // smoothly spread its internal X positions across its local parent candle span so the wave geometry stays legible.
+                // Only spread intra-bar subwaves when all vertices genuinely fall inside a single parent candle (never shift multi-bar waves when zoomed out)
                 const firstX = rawPts[0].x;
                 const lastX = rawPts[rawPts.length - 1].x;
                 const rawSpanPx = Math.abs(lastX - firstX);
+                const minBarIdx = Math.min(...rawValidVerts.map(v => v.candleIndex));
+                const maxBarIdx = Math.max(...rawValidVerts.map(v => v.candleIndex));
+                const isTrulyIntraBar = maxBarIdx - minBarIdx < 1;
                 const approxBarWidthPx =
                   candles.length > 1
-                    ? Math.max(4, Math.abs(getX(Math.min(candles.length - 1, 1)) - getX(0)))
+                    ? Math.max(3, Math.abs(getX(candles.length - 1) - getX(candles.length - 2)))
                     : 8;
-                const minReadableSpanPx = Math.min(approxBarWidthPx * 0.85, Math.max(6, (rawPts.length - 1) * 2.5));
+                const intraBarSpanPx = Math.min(approxBarWidthPx * 0.72, Math.max(4, (rawPts.length - 1) * 2));
                 const pts =
-                  rawSpanPx < minReadableSpanPx && rawPts.length > 2
+                  isTrulyIntraBar && rawSpanPx < 2 && rawPts.length > 2
                     ? rawPts.map((p, idx) => {
                         const frac = idx / Math.max(1, rawPts.length - 1);
-                        const spreadStart = firstX - minReadableSpanPx * 0.25;
+                        const midX = (firstX + lastX) / 2;
                         return {
                           ...p,
-                          x: spreadStart + frac * minReadableSpanPx
+                          x: midX - intraBarSpanPx / 2 + frac * intraBarSpanPx
                         };
                       })
                     : rawPts;
@@ -6920,9 +6985,18 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       const isLocalPeak =
                         (prevP && p.y <= prevP.y && (!nextP || p.y <= nextP.y)) ||
                         (nextP && !prevP && p.y < nextP.y);
+                      const plotLeftBound = tvPlotGeom ? 0 : padding.left;
+                      const plotRightBound = tvPlotGeom ? tvPlotGeom.plotWidth : width - padding.right;
+                      const plotTopBound = tvPlotGeom ? 0 : padding.top;
+                      const plotBottomBound = tvPlotGeom ? tvPlotGeom.plotHeight : height - bottomReserved;
+                      const isSubPointInPlot =
+                        p.x >= plotLeftBound - 10 &&
+                        p.x <= plotRightBound + 10 &&
+                        p.y >= plotTopBound - 10 &&
+                        p.y <= plotBottomBound + 10;
                       const labelOffsetY = isLocalPeak ? -12 : 13;
-                      let ly = Math.max(padding.top + 10, Math.min(height - bottomReserved - 10, p.y + labelOffsetY));
-                      const lx = Math.max(padding.left + 12, Math.min(width - padding.right - 12, p.x));
+                      let ly = Math.max(plotTopBound + 10, Math.min(plotBottomBound - 10, p.y + labelOffsetY));
+                      const lx = Math.max(plotLeftBound + 12, Math.min(plotRightBound - 12, p.x));
 
                       // Collision-safe badge placement for compressed low-TF subwaves
                       const hasBadgeCollision = placedSubBadges.some(
@@ -6930,8 +7004,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       );
                       if (hasBadgeCollision) {
                         const altY = Math.max(
-                          padding.top + 10,
-                          Math.min(height - bottomReserved - 10, ly + (isLocalPeak ? -13 : 13))
+                          plotTopBound + 10,
+                          Math.min(plotBottomBound - 10, ly + (isLocalPeak ? -13 : 13))
                         );
                         ly = altY;
                       }
@@ -6940,8 +7014,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       );
                       const isEndpoint = vIdx === 0 || vIdx === pts.length - 1;
                       const showBadge =
-                        isVertexFocused ||
-                        (!hideCrowdedDeepBadges && (!stillCollides || isEndpoint));
+                        isSubPointInPlot &&
+                        (isVertexFocused || (!hideCrowdedDeepBadges && (!stillCollides || isEndpoint)));
                       if (showBadge) {
                         placedSubBadges.push({ x: lx, y: ly });
                       }
@@ -6989,7 +7063,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                 fill={badgeText}
                                 fontSize="7.8"
                                 fontWeight="800"
-                                fontFamily="JetBrains Mono, monospace"
+                                fontFamily="JetBrains Mono, Vazirmatn, monospace"
                               >
                                 {p.label}
                               </text>
@@ -7264,7 +7338,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     fill="#f8fafc"
                     fontSize="9.5"
                     fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
+                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                   >
                     {fullHudTxt}
                   </text>
@@ -7274,18 +7348,32 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
           })()}
 
           {/* Active Scenario Vertices + TrendStrengthIndicator Color-Coded Signal Icons */}
+          <g clipPath="url(#chartPlotClip)">
           {activeScenario.vertices.map((vertex, idx) => {
+            const plotLeftBound = tvPlotGeom ? 0 : padding.left;
+            const plotRightBound = tvPlotGeom ? tvPlotGeom.plotWidth : width - padding.right;
+            const plotTopBound = tvPlotGeom ? 0 : padding.top;
+            const plotBottomBound = tvPlotGeom ? tvPlotGeom.plotHeight : height - bottomReserved;
             const vx = getX(vertex.candleIndex);
             const vy = getY(vertex.price);
             const isHovered = hoveredVertex === idx;
             const isDragging = draggingVertexIndex === idx;
             const isSelected = selectedVertexIndex === idx;
+            // Never clamp off-screen vertices onto chart edges when zoomed in (keeps zoomed layout spotless)
+            const isVertexVisible =
+              isDragging ||
+              vx >= plotLeftBound - 18 &&
+              vx <= plotRightBound + 18 &&
+              vy >= plotTopBound - 18 &&
+              vy <= plotBottomBound + 18;
+            if (!isVertexVisible) return null;
+
             const vStrength = trendStrengthReport.vertices[idx];
             const badgeW = vertexBadgeW;
             const badgeH = vertexBadgeH;
-            const badgeX = Math.max(padding.left + badgeW / 2 + 2, Math.min(width - padding.right - badgeW / 2 - 2, vx));
-            const badgeY = Math.max(padding.top + 12, Math.min(height - bottomReserved - 12, vy - (isCompactChart ? 16 : isTabletChart ? 20 : 24)));
-            const placeSignalOnLeft = vx + 40 > width - padding.right;
+            const badgeX = Math.max(plotLeftBound + badgeW / 2 + 2, Math.min(plotRightBound - badgeW / 2 - 2, vx));
+            const badgeY = Math.max(plotTopBound + 12, Math.min(plotBottomBound - 12, vy - (isCompactChart ? 16 : isTabletChart ? 20 : 24)));
+            const placeSignalOnLeft = badgeX + 40 > plotRightBound;
             const signalOffsetX = placeSignalOnLeft ? -(badgeW / 2 + 13) : badgeW / 2 + 13;
 
             const signalColors = (level: TrendSignalLevel) => {
@@ -7313,6 +7401,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   if (interactionMode === 'EDIT') e.stopPropagation();
                 }}
                 onDoubleClick={e => {
+                  e.preventDefault();
                   e.stopPropagation();
                   if (onDoubleClickWaveLeg && idx > 0) {
                     triggerDrillDown(idx - 1);
@@ -7368,7 +7457,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={isSelected ? '#020617' : chartTheme.elliottWaves.vertexTextColor}
                           fontSize={vertexFontSize}
                           fontWeight="800"
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
                         >
                           {vertex.label}
                         </text>
@@ -7379,7 +7468,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
                 {/* Color-Coded Trend Strength Signal Icon (Shown by default on desktop/tablet, or on active focus in compact view) */}
                 {showTrendStrength && vStrength && sStyle && (!isCompactChart || isHovered || isSelected) && (
-                  <g transform={`translate(${vx + signalOffsetX}, ${badgeY})`}>
+                  <g transform={`translate(${badgeX + signalOffsetX}, ${badgeY})`}>
                     <title>
                       {`${vStrength.signalLabelFa} (${vStrength.strengthScore}٪) · RSI ${vStrength.rsi} · مومنتوم وزنی حجم ${vStrength.volumeWeightedMomentum}٪ · ${vStrength.divergenceLabelFa}`}
                     </title>
@@ -7492,7 +7581,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill="#f8fafc"
                           fontSize={isCompactChart ? '8.2' : '9.5'}
                           fontWeight="bold"
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
                         >
                           {vertex.price.toLocaleString()} ({vertex.label}) · RSI {vStrength.rsi}
                         </text>
@@ -7517,7 +7606,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                           fontSize={isCompactChart ? '8.5' : '9.5'}
                           fontWeight="bold"
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
                         >
                           {vertex.price.toLocaleString()} ({vertex.label})
                         </text>
@@ -7529,11 +7618,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
               </g>
             );
           })}
+          </g>
 
           {/* Smooth Sidebar-Hover Elliott Wave Path Trace & Glow Layer */}
           {hoveredTraceData && (
             <g
               key={`hover-trace-${hoveredTraceData.scenario.id}`}
+              clipPath="url(#chartPlotClip)"
               pointerEvents="none"
               style={{ ['--wave-path-len' as string]: hoveredTraceData.totalLength }}
             >
@@ -7633,7 +7724,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill="#ffffff"
                           fontSize={vertexFontSize}
                           fontWeight="800"
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
                         >
                           {pt.label}
                         </text>
@@ -7647,13 +7738,25 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
 
           {/* Starting Candle & Horizontal Absolute Bottom Draggable Anchor Handle */}
           {absoluteBottom && (() => {
+            const plotLeftBound = tvPlotGeom ? 0 : padding.left;
+            const plotRightBound = tvPlotGeom ? tvPlotGeom.plotWidth : width - padding.right;
+            const plotTopBound = tvPlotGeom ? 0 : padding.top;
+            const plotBottomBound = tvPlotGeom ? tvPlotGeom.plotHeight : height - bottomReserved;
             const absX = getX(absoluteBottom.candleIndex);
             const absY = getY(absoluteBottom.price);
+            const isAbsInPlot =
+              draggingBottom ||
+              (absX >= plotLeftBound - 18 &&
+                absX <= plotRightBound + 18 &&
+                absY >= plotTopBound - 18 &&
+                absY <= plotBottomBound + 18);
+            if (!isAbsInPlot) return null;
             const pillW = isCompactChart ? 116 : 156;
-            const pillX = Math.max(padding.left + pillW / 2 + 4, Math.min(width - padding.right - pillW / 2 - 4, absX));
-            const pillY = absY + 24 > height - bottomReserved - 12 ? Math.max(padding.top + 12, absY - 22) : absY + 22;
+            const pillX = Math.max(plotLeftBound + pillW / 2 + 4, Math.min(plotRightBound - pillW / 2 - 4, absX));
+            const pillY = absY + 24 > plotBottomBound - 12 ? Math.max(plotTopBound + 12, absY - 22) : absY + 22;
             return (
               <g
+                clipPath="url(#chartPlotClip)"
                 onMouseDown={handleBottomMouseDown}
                 onTouchStart={handleBottomTouchStart}
                 style={{ pointerEvents: 'auto' }}
@@ -7676,7 +7779,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 />
                 <g transform={`translate(${pillX}, ${pillY})`}>
                   <rect x={-pillW / 2} y="-10" width={pillW} height="19" rx="5" fill="#451a03" stroke="#f59e0b" strokeWidth="1.1" />
-                  <text x="0" y="3" textAnchor="middle" fill="#fde68a" fontSize={isCompactChart ? '8.2' : '9.5'} fontWeight="700" fontFamily="JetBrains Mono, monospace">
+                  <text x="0" y="3" textAnchor="middle" fill="#fde68a" fontSize={isCompactChart ? '9' : '10'} fontWeight="700" fontFamily="JetBrains Mono, Vazirmatn, monospace">
                     {isCompactChart
                       ? `شروع #${absoluteBottom.candleIndex + 1} · ${absoluteBottom.price.toLocaleString()}`
                       : `کندل شروع #${absoluteBottom.candleIndex + 1} · کف ${absoluteBottom.price.toLocaleString()}`}
@@ -7703,7 +7806,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <g key={d.id}>
                       <line x1={padding.left} y1={y1} x2={width - padding.right} y2={y1} stroke={d.color} strokeWidth="1.4" strokeDasharray="5 3" />
                       <rect x={padding.left + 6} y={y1 - 10} width="72" height="16" rx="4" fill={isLightChartBg ? '#ffffff' : '#080d1a'} stroke={d.color} strokeWidth="0.9" />
-                      <text x={padding.left + 12} y={y1 + 1.5} fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
+                      <text x={padding.left + 12} y={y1 + 1.5} fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
                         {formatScalePrice(p1.price, scaleMode, percentBaseline)}
                       </text>
                     </g>
@@ -7844,7 +7947,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         return (
                           <g key={r}>
                             <line x1={leftX} y1={fy} x2={rightX} y2={fy} stroke={d.color} strokeWidth={r === 0.5 || r === 0.618 ? '1.3' : '0.9'} opacity="0.85" />
-                            <text x={rightX + 4} y={fy + 3} fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
+                            <text x={rightX + 4} y={fy + 3} fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
                               {(r * 100).toFixed(1)}% ({formatScalePrice(fp, scaleMode, percentBaseline)})
                             </text>
                           </g>
@@ -7869,7 +7972,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         return (
                           <g key={r}>
                             <line x1={leftX} y1={fy} x2={rightX} y2={fy} stroke={d.color} strokeWidth={r === 1 || r === 1.618 ? '1.4' : '0.9'} opacity="0.88" />
-                            <text x={rightX - 4} y={fy - 3} textAnchor="end" fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
+                            <text x={rightX - 4} y={fy - 3} textAnchor="end" fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
                               {r.toFixed(3)} ({formatScalePrice(fp, scaleMode, percentBaseline)})
                             </text>
                           </g>
@@ -7900,7 +8003,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       <rect x={boxLeft} y={slTop} width={boxW} height={slH} fill="#f43f5e" fillOpacity="0.18" stroke="#f43f5e" strokeWidth="1" />
                       <line x1={boxLeft} y1={entryY} x2={boxLeft + boxW} y2={entryY} stroke={isLightChartBg ? '#334155' : '#e2e8f0'} strokeWidth="1.2" />
                       <rect x={boxLeft + 4} y={entryY - 9} width="128" height="17" rx="4" fill={isLightChartBg ? '#ffffff' : '#020617'} stroke={isLong ? '#10b981' : '#f43f5e'} strokeWidth="0.9" />
-                      <text x={boxLeft + 10} y={entryY + 2.5} fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="8.5" fontFamily="JetBrains Mono, monospace">
+                      <text x={boxLeft + 10} y={entryY + 2.5} fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
                         {isLong ? 'LONG' : 'SHORT'} R:R 1:2 · {formatScalePrice(tpPrice, scaleMode, percentBaseline)}
                       </text>
                     </g>
@@ -7919,7 +8022,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <g key={d.id} pointerEvents="none">
                       <rect x={rx} y={ry} width={rw} height={rh} fill={col} fillOpacity="0.14" stroke={col} strokeWidth="1.2" />
                       <rect x={rx + rw / 2 - 66} y={ry + rh + 4} width="132" height="19" rx="4" fill={isLightChartBg ? '#ffffff' : '#020617'} stroke={col} strokeWidth="1" />
-                      <text x={rx + rw / 2} y={ry + rh + 16.5} textAnchor="middle" fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="9" fontFamily="JetBrains Mono, monospace">
+                      <text x={rx + rw / 2} y={ry + rh + 16.5} textAnchor="middle" fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="9" fontFamily="JetBrains Mono, Vazirmatn, monospace">
                         {`${diff >= 0 ? '+' : ''}${pct}% · ${bars} کندل`}
                       </text>
                     </g>
@@ -8042,7 +8145,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <line x1={padding.left} y1={yRsi(70)} x2={width - padding.right} y2={yRsi(70)} stroke={isLightChartBg ? '#94a3b8' : '#475569'} strokeDasharray="3 3" strokeWidth="0.8" />
                     <line x1={padding.left} y1={yRsi(30)} x2={width - padding.right} y2={yRsi(30)} stroke={isLightChartBg ? '#94a3b8' : '#475569'} strokeDasharray="3 3" strokeWidth="0.8" />
                     {pts.length >= 2 && <polyline points={pts.join(' ')} fill="none" stroke="#a78bfa" strokeWidth="1.4" />}
-                    <text x={padding.left + 6} y={rsiTop + 10} fill={isLightChartBg ? '#7c3aed' : '#a78bfa'} fontSize="9" fontFamily="JetBrains Mono, monospace">
+                    <text x={padding.left + 6} y={rsiTop + 10} fill={isLightChartBg ? '#7c3aed' : '#a78bfa'} fontSize="9" fontFamily="JetBrains Mono, Vazirmatn, monospace">
                       RSI(14){latestRsi !== null && latestRsi !== undefined ? `: ${latestRsi.toFixed(1)}` : ''}
                     </text>
                   </g>
@@ -8074,7 +8177,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           textAnchor="middle"
                           fill={isLightChartBg ? '#475569' : '#64748b'}
                           fontSize={isCompactChart ? '8' : '9'}
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
                         >
                           {formatCandleAxisTime(c.timestamp, timeframe, true)}
                         </text>
@@ -8122,7 +8225,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         fill={isLightChartBg ? '#0f172a' : '#f8fafc'}
                         fontSize={axisFontSize}
                         fontWeight="bold"
-                        fontFamily="JetBrains Mono, monospace"
+                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
                       >
                         {formatScalePrice(rawCursorPrice, scaleMode, percentBaseline)}
                       </text>
@@ -8135,7 +8238,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                             textAnchor="middle"
                             fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                             fontSize="8.5"
-                            fontFamily="JetBrains Mono, monospace"
+                            fontFamily="JetBrains Mono, Vazirmatn, monospace"
                           >
                             {formatCandleAxisTime(chCandle.timestamp, timeframe, true)}
                           </text>
@@ -8264,7 +8367,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 {/* Compact Floating Header Strip when Band is Thin (< 36px) */}
                 {!labelInside && (
                   <div
-                    className="flex absolute right-1 sm:right-2 max-w-[calc(100%-0.5rem)] items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md backdrop-blur-md text-[9px] sm:text-[9.5px] whitespace-nowrap shadow-lg"
+                    className="flex absolute right-1 sm:right-2 max-w-[calc(100%-0.5rem)] items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md backdrop-blur-md text-[10px] sm:text-[10.5px] whitespace-nowrap shadow-lg"
                     style={{
                       ...(showAbove ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
                       background: 'rgba(8, 13, 26, 0.88)',
@@ -8301,13 +8404,13 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       </span>
                       <span className="font-mono tabular-nums text-cyan-300 shrink-0">{signedDist}</span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] font-mono tabular-nums text-slate-300 flex-wrap">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[10.5px] font-mono tabular-nums text-slate-300 flex-wrap">
                       <span>Mid {prz.midPrice.toLocaleString()}</span>
                       <span>
                         {loPrice.toLocaleString()} – {hiPrice.toLocaleString()}
                       </span>
                     </div>
-                    <div className="mt-1 pt-1 border-t border-amber-500/20 flex items-center justify-between gap-2 text-[9px] text-amber-300/90">
+                    <div className="mt-1 pt-1 border-t border-amber-500/20 flex items-center justify-between gap-2 text-[10px] text-amber-300/90">
                       <span className="truncate min-w-0">{prz.contributingRatios.slice(0, 2).join(' · ')}</span>
                       <span className="font-mono tabular-nums text-slate-400 whitespace-nowrap shrink-0">
                         {candleSpan} کندل ({timeframe})
@@ -8939,7 +9042,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[11px] font-bold text-rose-800 dark:text-rose-200">
-                  هشدار قانون دوم الیوت بهاری — موج ۳ کوتاه‌ترین موج
+                  هشدار قانون دوم الیوت پیشرفته — موج ۳ کوتاه‌ترین موج
                 </span>
                 <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-800 dark:text-rose-200 font-semibold">
                   -{wave3EditAlert.shortfallPct.toFixed(1)}%

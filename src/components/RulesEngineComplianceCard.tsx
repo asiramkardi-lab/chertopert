@@ -585,10 +585,10 @@ export const RulesEngineComplianceCard: React.FC<RulesEngineComplianceCardProps>
               فاصله تا انتهای چارت: {summary.marketTerminalFlag.distanceFromEndCandles} کندل
             </span>
           </div>
-          <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
             {summary.marketTerminalFlag.warningReasonFa}
           </p>
-          <p className="text-[9.5px] text-cyan-700 dark:text-cyan-300/90 leading-relaxed">
+          <p className="text-[10.5px] text-cyan-700 dark:text-cyan-300/90 leading-relaxed">
             {summary.marketTerminalFlag.countingPriorityNoteFa}
           </p>
         </div>

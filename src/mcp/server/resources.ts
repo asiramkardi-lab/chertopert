@@ -67,7 +67,7 @@ export function registerMcpResources(server: McpServer): void {
     'sdd-concepts',
     'fei://docs/concepts',
     {
-      title: 'Bahari SDD Concepts (C01–C14)',
+      title: 'Advanced Elliott SDD Concepts (C01–C14)',
       description: 'Core conceptual rules of Fractal Elliott Intelligence.',
       mimeType: 'application/json'
     },
@@ -78,7 +78,7 @@ export function registerMcpResources(server: McpServer): void {
     'sdd-product-specs',
     'fei://docs/product-specs',
     {
-      title: 'Bahari Product Specifications (P01–P12)',
+      title: 'Advanced Elliott Product Specifications (P01–P12)',
       description: 'Product specifications governing engines, boundaries & projections.',
       mimeType: 'application/json'
     },
@@ -109,7 +109,7 @@ export function registerMcpResources(server: McpServer): void {
       })
     }),
     {
-      title: 'Bahari Course Session Specification',
+      title: 'Advanced Elliott Course Session Specification',
       description: 'Lookup session documentation by sessionId (e.g. 01, 09, 12, 18-19).',
       mimeType: 'application/json'
     },

@@ -420,7 +420,7 @@ export class BahariExpectedPathEngine {
     const warningsFa: string[] = [];
     let rawLegs: RawLegSpec[] = [];
     let nextDirection: WaveDirection = dir;
-    let cadenceLabelFa = 'ساختار فرکتال بهاری';
+    let cadenceLabelFa = 'ساختار فرکتال الیوت پیشرفته';
     let summaryFa = '';
     const invalidationPrice = v0.price;
 

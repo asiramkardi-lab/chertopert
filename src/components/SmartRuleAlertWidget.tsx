@@ -89,7 +89,7 @@ export const SmartRuleAlertWidget: React.FC<SmartRuleAlertWidgetProps> = ({
           type="button"
           onClick={() => setExpanded(prev => !prev)}
           className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white dark:bg-slate-950/70 hover:bg-slate-100 dark:hover:bg-slate-900 border border-slate-200 dark:border-slate-700/80 text-[10.5px] text-slate-700 dark:text-slate-200 whitespace-nowrap shrink-0 transition-colors"
-          title="مشاهده جزئیات درصد انحراف از قواعد بهاری"
+          title="مشاهده جزئیات درصد انحراف از قواعد الیوت پیشرفته"
         >
           <span>جزئیات انحراف</span>
           {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -161,7 +161,7 @@ export const SmartRuleAlertWidget: React.FC<SmartRuleAlertWidgetProps> = ({
           <div className="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1">
               <Activity className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-              <span>ممیزی لحظه‌ای قواعد بهاری و شرایط مرزی</span>
+              <span>ممیزی لحظه‌ای قواعد الیوت پیشرفته و شرایط مرزی</span>
             </span>
             <span className="font-mono tabular-nums">
               {report.triggeredEdgeCaseCount} انحراف / {report.deviations.length} قاعده

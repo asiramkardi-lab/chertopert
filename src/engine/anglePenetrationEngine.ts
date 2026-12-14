@@ -96,7 +96,7 @@ function classifyAngleRegime(absAngle: number): { regime: AngleRegime; labelFa: 
     return { regime: 'STEEP_IMPULSIVE', labelFa: 'حمله پرشتاب (≥ ۶۰°)' };
   }
   if (absAngle >= 42) {
-    return { regime: 'IDEAL_BAHARI', labelFa: 'زاویه متوازن بهاری (۴۲°–۵۹°)' };
+    return { regime: 'IDEAL_BAHARI', labelFa: 'زاویه متوازن الیوت (۴۲°–۵۹°)' };
   }
   if (absAngle >= 24) {
     return { regime: 'MODERATE_CORRECTION', labelFa: 'مومنتوم ملایم (۲۴°–۴۱°)' };
@@ -193,7 +193,7 @@ export class AnglePenetrationEngine {
             ? `برخورد پرشتاب (${activeLegAngle.absAngleDeg}°) — انرژی حرکتی بالا و شانس بالای لمس اهداف کوتاه‌مدت و اکستنشن.`
             : `زاویه اصلاح تند (${activeLegAngle.absAngleDeg}°) — فشار عرضه/تقاضای ناگهانی؛ مراقب شکست سطوح نفوذ باشید.`;
       } else if (activeLegAngle.absAngleDeg >= 42) {
-        impactVerdictFa = `زاویه ایده‌آل بهاری (${activeLegAngle.absAngleDeg}°) — بهترین تعادل زمان و قیمت برای دستیابی به اهداف پروجکشن.`;
+        impactVerdictFa = `زاویه ایده‌آل الیوت (${activeLegAngle.absAngleDeg}°) — بهترین تعادل زمان و قیمت برای دستیابی به اهداف پروجکشن.`;
       } else if (activeLegAngle.isDivergentWeakness) {
         impactVerdictFa = `کاهش شیب برخورد (${momentumDeltaDeg}°) نسبت به موج هم‌نقش قبلی — نشانه تخلیه مومنتوم و احتمال برگشت در PRZ.`;
       } else {
@@ -243,8 +243,8 @@ export class AnglePenetrationEngine {
     const fibThresholds = [
       { ratio: 0.236, label: '۲۳.۶٪', title: 'نفوذ سطحی (۲۳.۶٪)', sig: 'حمایت/مقاومت ضعیف — نشانه شتاب‌گیری روند' },
       { ratio: 0.382, label: '۳۸.۲٪', title: 'مرز موج ۴ (۳۸.۲٪)', sig: 'آستانه استاندارد استراحت روند قوی و کشیدگی موج ۳' },
-      { ratio: 0.5, label: '۵۰.۰٪', title: 'حداقل نفوذ ورود (۵۰٪)', sig: 'کف شرط ورود بهاری و تعادل قیمتی' },
-      { ratio: 0.618, label: '۶۱.۸٪', title: 'تراز طلایی بهاری (۶۱.۸٪)', sig: 'قوی‌ترین تراز چرخش PRZ و شناسایی ساختار' },
+      { ratio: 0.5, label: '۵۰.۰٪', title: 'حداقل نفوذ ورود (۵۰٪)', sig: 'کف شرط ورود استاندارد و تعادل قیمتی' },
+      { ratio: 0.618, label: '۶۱.۸٪', title: 'تراز طلایی الیوت (۶۱.۸٪)', sig: 'قوی‌ترین تراز چرخش PRZ و شناسایی ساختار' },
       { ratio: 0.786, label: '۷۸.۶٪', title: 'نفوذ عمیق شتابدار (۷۸.۶٪)', sig: 'واکنش تند بازگشتی — آخرین سنگر پیش از ابطال' },
       { ratio: 1.0, label: '۱۰۰٪', title: 'مرز ابطال مبدأ (۱۰۰٪)', sig: 'پوشش کامل موج مرجع (نقض R1 یا شروع آنتی‌سیکل)' }
     ];
@@ -285,7 +285,7 @@ export class AnglePenetrationEngine {
         ? 'نقض نفوذ R1: موج ۲ مبدأ موج ۱ را شکسته است.'
         : goldenZoneActive
         ? 'قیمت در محدوده نفوذ طلایی (۵۰٪–۶۱.۸٪) قرار دارد؛ چرخش با کیفیت بالا.'
-        : 'سطوح نفوذ ساختاری در محدوده امن قوانین بهاری قرار دارند.';
+        : 'سطوح نفوذ ساختاری در محدوده امن قوانین الیوت پیشرفته قرار دارند.';
 
     // Pull unified projection report and calibrate Short-Term & Medium-Term Targets
     const projection = TargetProjectionEngine.projectScenario(scenario, candles, parentRole, parentWaveLabel);

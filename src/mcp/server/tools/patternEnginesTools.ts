@@ -251,7 +251,7 @@ export function registerPatternEnginesTools(server: McpServer): void {
   server.registerTool(
     'pattern_entry_strategy_analyze',
     {
-      title: 'Analyze Bahari Entry Strategy, W2 vs Wave A & Two-Step Sizing (Session 11)',
+      title: 'Analyze Advanced Elliott Entry Strategy, W2 vs Wave A & Two-Step Sizing (Session 11)',
       description:
         'Runs Session 11 `analyzeEntryStrategy` (50% min rule, 61.8%/78.6% PRZ, 50% fallback, 42-49.9% structured exception, R/R, single vs two-step buying) OR granular `evaluateWave2VsWaveAScenario` & `evaluatePullbackEntry`.',
       inputSchema: {
@@ -312,7 +312,7 @@ export function registerPatternEnginesTools(server: McpServer): void {
     {
       title: 'Analyze Flat Patterns (8 Subtypes), Evolution & W4 Knot-Untangler (Sessions 12–13)',
       description:
-        'Evaluates all 8 Bahari Flat subtypes (Regular, B/C/Double-Deficient, Irregular, Irregular-Deficient, Irregular-Extended, Deprecated Running) + Market-End policy + Knot-Untangler & simple counting priority.',
+        'Evaluates all 8 Advanced Elliott Flat subtypes (Regular, B/C/Double-Deficient, Irregular, Irregular-Deficient, Irregular-Extended, Deprecated Running) + Market-End policy + Knot-Untangler & simple counting priority.',
       inputSchema: {
         mode: z.enum(['SCENARIO', 'GRANULAR_SUITE']).default('SCENARIO'),
         scenario: WaveScenarioSchema.optional(),

@@ -142,12 +142,12 @@ export const RuleViolationToast: React.FC<RuleViolationToastProps> = ({
             </div>
             <span className="text-[11px] font-bold text-rose-700 dark:text-rose-200">{ruleCategoryLabel}</span>
             {primaryRule.conceptId && (
-              <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/90 border border-rose-300 dark:border-rose-500/35 text-[9.5px] font-mono font-bold text-rose-800 dark:text-rose-300">
+              <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/90 border border-rose-300 dark:border-rose-500/35 text-[10.5px] font-mono font-bold text-rose-800 dark:text-rose-300">
                 {primaryRule.conceptId}
               </span>
             )}
             {extraCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 text-[9.5px] font-mono font-bold text-amber-800 dark:text-amber-300">
+              <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 text-[10.5px] font-mono font-bold text-amber-800 dark:text-amber-300">
                 +{extraCount} خطای دیگر
               </span>
             )}
@@ -190,7 +190,7 @@ export const RuleViolationToast: React.FC<RuleViolationToastProps> = ({
               {toast.hasValidSnapshot ? 'بازگردانی به آخرین حالت معتبر' : 'بازگردانی به حالت قبلی'}
             </span>
             {toast.snapshotSummaryFa && (
-              <span className="text-[9.5px] font-mono tabular-nums opacity-80 hidden sm:inline">
+              <span className="text-[10.5px] font-mono tabular-nums opacity-80 hidden sm:inline">
                 ({toast.snapshotSummaryFa})
               </span>
             )}

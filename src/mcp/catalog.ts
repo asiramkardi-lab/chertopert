@@ -474,7 +474,7 @@ export const MCP_TOOLS_CATALOG: readonly McpToolCatalogItem[] = [
     title: 'Fibonacci Tool Selection Validator, Importance Catalog & Time Zones',
     domain: 'PROJECTIONS_GEOMETRY',
     granularity: 'GRANULAR',
-    description: 'Enforces Bahari tool usage rules, level confluence scoring, TMV/PRZ overlap & Fib Time Zones.',
+    description: 'Enforces Advanced Elliott tool usage rules, level confluence scoring, TMV/PRZ overlap & Fib Time Zones.',
     engineSource: 'src/engine/targetProjectionEngine.ts',
     sampleInput: { operation: 'CATALOG_AND_TOOL_CHECK', toolType: 'RETRACEMENT', waveRole: '2' }
   },
@@ -1010,7 +1010,7 @@ export const MCP_TOOLS_CATALOG: readonly McpToolCatalogItem[] = [
     title: 'Evaluate Complex Corrective Market-End Restriction',
     domain: 'PATTERN_ENGINES',
     granularity: 'GRANULAR',
-    description: 'Checks Bahari Session 16 market-end restriction rules for complex corrective patterns.',
+    description: 'Checks Advanced Elliott Session 16 market-end restriction rules for complex corrective patterns.',
     engineSource: 'src/engine/patternEngines.ts',
     sampleInput: { isMarketEnd: true, simplePatternPossible: false, hasStrongConfirmation: false }
   },
@@ -1019,7 +1019,7 @@ export const MCP_TOOLS_CATALOG: readonly McpToolCatalogItem[] = [
     title: 'Smart Wave 3 Not-Shortest Rule Inspector',
     domain: 'RULES_TOLERANCE',
     granularity: 'GRANULAR',
-    description: 'Inspects Bahari Cardinal Rule 2 (Wave 3 not shortest) with 0.1% tolerance, exact ratios, minimum required W3 target, shortfall %, and Persian remediations.',
+    description: 'Inspects Advanced Elliott Cardinal Rule 2 (Wave 3 not shortest) with 0.1% tolerance, exact ratios, minimum required W3 target, shortfall %, and Persian remediations.',
     engineSource: 'src/engine/rulesEngine.ts',
     sampleInput: { len1: 120, len3: 210, len5: 135, direction: 'BULLISH' }
   }
@@ -1039,7 +1039,7 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     uri: 'fei://docs/concepts',
     isTemplate: false,
     mimeType: 'application/json',
-    title: 'Bahari SDD Concepts Catalog (C01–C14)',
+    title: 'Advanced Elliott SDD Concepts Catalog (C01–C14)',
     description: 'Authoritative domain definitions: Fractal Nature, Degree Caps, Mutual Exclusivity, Absolute Bottom.'
   },
   {
@@ -1047,7 +1047,7 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     uri: 'fei://docs/product-specs',
     isTemplate: false,
     mimeType: 'application/json',
-    title: 'Bahari Product Specifications (P01–P12)',
+    title: 'Advanced Elliott Product Specifications (P01–P12)',
     description: 'Product rules enforcing Priority Hierarchy, Pattern Engines, PRZ/TMV, and Edge-Case Boundaries.'
   },
   {
@@ -1063,8 +1063,8 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     uri: 'fei://docs/sessions/{sessionId}',
     isTemplate: true,
     mimeType: 'application/json',
-    title: 'Bahari Course Session Specification (01–19)',
-    description: 'Parameterized resource returning detailed rules and formulas for any Bahari Session (e.g. sessionId=09).'
+    title: 'Advanced Elliott Course Session Specification (01–19)',
+    description: 'Parameterized resource returning detailed rules and formulas for any Advanced Elliott Session (e.g. sessionId=09).'
   },
   {
     name: 'catalog-assets',
@@ -1104,7 +1104,7 @@ export const MCP_RESOURCES_CATALOG: readonly McpResourceCatalogItem[] = [
     isTemplate: false,
     mimeType: 'application/json',
     title: 'Fibonacci Retracement, Extension & 3-Point TMV Matrix',
-    description: 'Official Bahari retracement/extension importance ratios and tool-usage restrictions.'
+    description: 'Official Advanced Elliott retracement/extension importance ratios and tool-usage restrictions.'
   },
   {
     name: 'catalog-draw-templates',

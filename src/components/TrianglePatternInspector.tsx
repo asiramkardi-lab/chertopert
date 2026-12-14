@@ -913,7 +913,7 @@ export const TrianglePatternInspector: React.FC<TrianglePatternInspectorProps> =
                     x={pt.x}
                     y={pt.y > 70 ? pt.y + 10 : pt.y - 6}
                     textAnchor="middle"
-                    className="fill-slate-900 dark:fill-white text-[9px] font-mono font-bold"
+                    className="fill-slate-900 dark:fill-white text-[10px] font-mono font-bold"
                   >
                     {pt.lbl}
                   </text>

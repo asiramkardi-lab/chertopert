@@ -441,10 +441,10 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-[10.5px] font-bold truncate">{item.fa}</span>
-                  <span className="text-[9px] font-mono text-slate-500 dark:text-slate-300 shrink-0">{item.en}</span>
+                  <span className="text-[11px] font-bold truncate">{item.fa}</span>
+                  <span className="text-[10px] font-mono text-slate-500 dark:text-slate-300 shrink-0">{item.en}</span>
                 </div>
-                <div className="font-mono tabular-nums text-[9.5px] text-amber-700 dark:text-amber-300 mt-0.5">
+                <div className="font-mono tabular-nums text-[10.5px] text-amber-700 dark:text-amber-300 mt-0.5">
                   {item.bRule} · {item.cRule}
                 </div>
               </button>
@@ -639,7 +639,7 @@ export const FlatPatternInspector: React.FC<FlatSidebarVisualizerProps> = ({
                     x={pt.x}
                     y={pt.lbl === 'A' ? pt.y + 11 : pt.y - 6}
                     textAnchor="middle"
-                    className="fill-slate-900 dark:fill-white text-[9px] font-mono font-bold"
+                    className="fill-slate-900 dark:fill-white text-[10px] font-mono font-bold"
                   >
                     {pt.lbl}
                   </text>

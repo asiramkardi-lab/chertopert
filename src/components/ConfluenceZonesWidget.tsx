@@ -226,7 +226,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                     fill={isSelected ? (isDark ? '#ffffff' : '#0f172a') : isDark ? zone.glowHex : zone.colorHex}
                     fontSize="9.2"
                     fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
+                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                   >
                     {zone.centerPrice.toLocaleString()} ({zone.confluenceStrengthPct}%)
                   </text>
@@ -255,7 +255,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                     fill={isDark ? '#fb7185' : '#e11d48'}
                     fontSize="8.8"
                     fontWeight="700"
-                    fontFamily="JetBrains Mono, monospace"
+                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                   >
                     INV {report.invalidationPrice.toLocaleString()}
                   </text>
@@ -277,7 +277,7 @@ export const ConfluenceZonesWidget: React.FC<ConfluenceZonesWidgetProps> = ({
                     fill="#f8fafc"
                     fontSize="8.8"
                     fontWeight="bold"
-                    fontFamily="JetBrains Mono, monospace"
+                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
                   >
                     {report.currentPrice.toLocaleString()}
                   </text>

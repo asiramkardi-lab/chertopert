@@ -353,7 +353,7 @@ export const AuditHistoryComparePanel: React.FC<AuditHistoryComparePanelProps> =
                     <td className="py-2 px-2 text-center font-mono tabular-nums min-w-[80px]">
                       <div className="font-bold text-slate-800 dark:text-slate-200">
                         {progressPct}٪{' '}
-                        <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">
+                        <span className="text-[10.5px] font-normal text-slate-500 dark:text-slate-400">
                           ({snap.passedRulesCount}/{snap.totalRulesCount})
                         </span>
                       </div>

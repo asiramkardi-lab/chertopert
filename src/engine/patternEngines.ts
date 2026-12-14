@@ -931,7 +931,7 @@ export class PatternEngines {
         isValid: true,
         isIdeal: false,
         assumedWaves: 5,
-        reasonFa: 'موج اصلاحی پنج‌موجی (آنتی‌سیکل): غیرایده‌آل اما طبق قواعد بهاری معتبر است.'
+        reasonFa: 'موج اصلاحی پنج‌موجی (آنتی‌سیکل): غیرایده‌آل اما طبق قواعد الیوت پیشرفته معتبر است.'
       };
     }
     return {

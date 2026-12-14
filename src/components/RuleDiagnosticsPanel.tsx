@@ -323,7 +323,7 @@ export const RuleDiagnosticsPanel: React.FC<RuleDiagnosticsPanelProps> = ({
                   {isFullyValid
                     ? hasWarnings
                       ? `ساختار معتبر · ${softFails.length} هشدار هندسی`
-                      : 'ساختار کاملاً معتبر (قوانین بهاری)'
+                      : 'ساختار کاملاً معتبر (قوانین الیوت پیشرفته)'
                     : `${hardFails.length} خطای بنیادین در ساختار`}
                 </h3>
               </div>

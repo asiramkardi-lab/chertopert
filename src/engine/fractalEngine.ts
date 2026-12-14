@@ -935,7 +935,7 @@ export class FractalEngine {
         sufficiency = 'POOR';
         noiseLevel = 'HIGH';
         reason =
-          'طبق مستند بهاری، در بورس ایران شمارش زیر درجه ۴ (تایم‌های زیر ۴ ساعته) به دلیل محدودیت نقدشوندگی و داده مجاز نیست.';
+          'طبق مستند الیوت پیشرفته، در بورس ایران شمارش زیر درجه ۴ (تایم‌های زیر ۴ ساعته) به دلیل محدودیت نقدشوندگی و داده مجاز نیست.';
         if (!unreliableTFs.includes(tf)) unreliableTFs.push(tf);
       }
 

@@ -138,7 +138,7 @@ export const ExplainabilityPanel: React.FC<ExplainabilityPanelProps> = ({
           </div>
           <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
             {rule3Failed 
-              ? 'موج ۴ با سقف موج ۱ هم‌پوشانی دارد که در سیکل ایده‌آل نقض قانون ۳ است. طبق اصول بهاری، اگر موج ۵ کوتاه شود، این الگو ترمینال (Terminal) است.'
+              ? 'موج ۴ با سقف موج ۱ هم‌پوشانی دارد که در سیکل ایده‌آل نقض قانون ۳ است. طبق اصول الیوت پیشرفته، اگر موج ۵ کوتاه شود، این الگو ترمینال (Terminal) است.'
               : 'موج ۲ کف موج ۱ را شکسته است؛ ساختار با آنتی‌سیکل (Anti-Cycle) سازگارتر است.'}
           </p>
           <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -201,7 +201,7 @@ export const ExplainabilityPanel: React.FC<ExplainabilityPanelProps> = ({
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-semibold leading-tight">{rule.nameFa}</span>
                   {rule.conceptId && (
-                    <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-indigo-500/15 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold border border-indigo-300 dark:border-indigo-500/30">
+                    <span className="px-1.5 py-0.5 rounded text-[10.5px] font-mono bg-indigo-500/15 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-semibold border border-indigo-300 dark:border-indigo-500/30">
                       [{rule.conceptId}]
                     </span>
                   )}

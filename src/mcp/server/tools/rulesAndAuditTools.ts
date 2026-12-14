@@ -53,7 +53,7 @@ export function registerRulesAndAuditTools(server: McpServer): void {
   server.registerTool(
     'tolerance_evaluate_cardinal_rules',
     {
-      title: 'Evaluate Bahari Cardinal Rules with 0.1% Float-Safe Tolerance Layer',
+      title: 'Evaluate Advanced Elliott Cardinal Rules with 0.1% Float-Safe Tolerance Layer',
       description:
         'Evaluates R1 (Wave 2 < 100% Wave 1 w/ 99.9% boundary), R2 (Wave 3 not shortest among 1/3/5), R3 (Wave 4 overlap vs Wave 1 w/ 0.1% boundary touch), Zigzag Wave B, Flat Wave B, and cleanFloat/safeRatio helpers.',
       inputSchema: {
@@ -115,7 +115,7 @@ export function registerRulesAndAuditTools(server: McpServer): void {
     {
       title: 'Guard & Audit Manual Vertex Edit (Drag/Drop or Price Update)',
       description:
-        'Audits proposed WaveVertex positions against Bahari Cardinal Rules R1, R2, R3 and Wave B limits BEFORE or AFTER user drags/edits chart vertices, returning actionable breach details.',
+        'Audits proposed WaveVertex positions against Advanced Elliott Cardinal Rules R1, R2, R3 and Wave B limits BEFORE or AFTER user drags/edits chart vertices, returning actionable breach details.',
       inputSchema: {
         patternType: PatternFamilySchema.default('IDEAL_CYCLE'),
         direction: WaveDirectionSchema.default('BULLISH'),
@@ -246,7 +246,7 @@ export function registerRulesAndAuditTools(server: McpServer): void {
     {
       title: 'Evaluate & Rank All Candidate Pattern Families Across Vertices',
       description:
-        'Evaluates a vertex sequence simultaneously across Ideal Cycle, Terminal, Anti-Terminal, Diagonals, Zigzags, Flats, Triangles, and Complex patterns following Bahari counting priority hierarchy.',
+        'Evaluates a vertex sequence simultaneously across Ideal Cycle, Terminal, Anti-Terminal, Diagonals, Zigzags, Flats, Triangles, and Complex patterns following Advanced Elliott counting priority hierarchy.',
       inputSchema: {
         vertices: VerticesArraySchema,
         direction: WaveDirectionSchema.default('BULLISH'),
@@ -419,7 +419,7 @@ export function registerRulesAndAuditTools(server: McpServer): void {
   server.registerTool(
     'rules_audit_smart_alerts',
     {
-      title: 'Run Smart Bahari Rule Deviation & Invalidation Proximity Audit',
+      title: 'Run Smart Advanced Elliott Rule Deviation & Invalidation Proximity Audit',
       description:
         'Scans a WaveScenario across all 25 edge-case categories (Cardinal Rules, 0.1% tolerances, degree consistency, Triangle slots, Terminal CB-Wave, Volume profile, Invalidation distance). Separate optional Audit layer.',
       inputSchema: {
@@ -608,7 +608,7 @@ export function registerRulesAndAuditTools(server: McpServer): void {
             direction: target.direction
           });
           return okToolResult(
-            `Generated Bahari confirmation report (${report.confirmationStatus}: ${report.strengths.length} strengths, ${report.weaknesses.length} risks).`,
+            `Generated Advanced Elliott confirmation report (${report.confirmationStatus}: ${report.strengths.length} strengths, ${report.weaknesses.length} risks).`,
             report
           );
         }
@@ -632,7 +632,7 @@ export function registerRulesAndAuditTools(server: McpServer): void {
   server.registerTool(
     'rules_inspect_wave3_shortest',
     {
-      title: 'Smart Wave 3 Not-Shortest Rule Inspector (Bahari Cardinal Rule 2)',
+      title: 'Smart Wave 3 Not-Shortest Rule Inspector (Advanced Elliott Cardinal Rule 2)',
       description:
         'Evaluates Wave 3 shortest-wave rule with 0.1% float-safe tolerance, exact W3/W1 & W3/W5 ratios, longest/middle/equal-boundary/violation status, minimum required W3 length/price target, shortfall %, and Persian remediation steps.',
       inputSchema: {

@@ -1096,7 +1096,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                                 <span
                                   data-testid="sidebar-scenario-market-phase-warning"
                                   title={FLAT_MARKET_PHASE_TOOLTIP}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 dark:bg-rose-500/20 border border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200 text-[9.5px] font-bold shrink-0 whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 dark:bg-rose-500/20 border border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200 text-[10.5px] font-semibold shrink-0 whitespace-nowrap"
                                 >
                                   <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                                   <span>فلت انتهای بازار</span>
@@ -1105,7 +1105,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                               {runningExcluded && (
                                 <span
                                   title="فلت فرار (Running) طبق جلسه ۱۳ حذف شده و پیشنهاد می‌شود پاک شود."
-                                  className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
+                                  className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[10.5px] font-semibold shrink-0 whitespace-nowrap"
                                 >
                                   فلت فرار حذف‌شده
                                 </span>
@@ -1117,7 +1117,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                                     triCheck?.invalidTriangleReasonFa ||
                                     'مثلث نامعتبر: الگوی مثلث در موج ۱، ۳ یا ۵ مجاز نیست یا ساختار درونی ۳-۳-۳-۳-۳ ندارد.'
                                   }
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[9px] font-bold shrink-0 whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-500/40 text-rose-700 dark:text-rose-300 text-[10.5px] font-semibold shrink-0 whitespace-nowrap"
                                 >
                                   <AlertTriangle className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
                                   <span>مثلث نامعتبر</span>
@@ -1139,7 +1139,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
                                     ? 'حذف سناریوی فلت فرار حذف‌شده برای تمیز ماندن درخت'
                                     : 'حذف سناریوی مثلث نامعتبر (موج ۱/۳/۵ یا غیر ۳-۳-۳-۳-۳)'
                                 }
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 dark:bg-rose-500/20 dark:hover:bg-rose-500/35 border border-rose-400 dark:border-rose-500/45 text-rose-700 dark:text-rose-200 text-[9.5px] font-bold transition-colors whitespace-nowrap shrink-0"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/25 dark:bg-rose-500/20 dark:hover:bg-rose-500/35 border border-rose-400 dark:border-rose-500/45 text-rose-700 dark:text-rose-200 text-[10.5px] font-semibold transition-colors whitespace-nowrap shrink-0"
                               >
                                 <Trash2 className="w-3 h-3 shrink-0" />
                                 <span>حذف</span>
@@ -1215,7 +1215,7 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
       <div className="bg-slate-100 dark:bg-[#0c1322] border-t border-slate-200 dark:border-slate-800/80 px-4 py-2 flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
         <span className="flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-          قوانین بنیادین الیوت بهاری
+          قوانین بنیادین الیوت پیشرفته
         </span>
         <span className="font-mono text-slate-500 dark:text-slate-400">موتور قطعی الیوت</span>
       </div>

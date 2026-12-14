@@ -942,7 +942,7 @@ export function registerExtendedElliottTools(server: McpServer): void {
     {
       title: 'Evaluate Complex Corrective Market-End Restriction',
       description:
-        'Checks Bahari Session 16 rules for whether a complex combination is permitted at the live edge of the market or in past structure.',
+        'Checks Advanced Elliott Session 16 rules for whether a complex combination is permitted at the live edge of the market or in past structure.',
       inputSchema: {
         isMarketEnd: z.boolean().default(true),
         simplePatternPossible: z.boolean().default(false),

@@ -477,7 +477,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                 <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{node.scenarioName}</span>
                 {scValidatedValid !== null && (
                   <span
-                    className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border ${
+                    className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold border ${
                       scValidatedValid
                         ? 'bg-emerald-100 dark:bg-emerald-500/15 border-emerald-400 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
                         : 'bg-rose-100 dark:bg-rose-500/15 border-rose-400 dark:border-rose-500/40 text-rose-800 dark:text-rose-300'
@@ -490,7 +490,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   <span
                     data-testid="wizard-tree-flat-badge"
                     title={nodeFlatCheck.flag.reasonFa}
-                    className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold border font-mono tabular-nums whitespace-nowrap ${
+                    className={`px-1.5 py-0.5 rounded text-[10.5px] font-semibold border font-mono tabular-nums whitespace-nowrap ${
                       nodeFlatCheck.isRunningExcluded
                         ? 'bg-rose-100 dark:bg-rose-500/15 border-rose-400 dark:border-rose-500/45 text-rose-800 dark:text-rose-200'
                         : 'bg-amber-100 dark:bg-amber-500/15 border-amber-400 dark:border-amber-500/45 text-amber-800 dark:text-amber-200'
@@ -504,7 +504,7 @@ export const WizardStep3DrillDown: React.FC<WizardStep3DrillDownProps> = ({
                   <span
                     data-testid="wizard-tree-terminal-warning"
                     title={nodeTerminalCheck.flag.warningReasonFa}
-                    className="px-1.5 py-0.2 rounded text-[9.5px] font-bold border bg-rose-100 dark:bg-rose-500/20 border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200 whitespace-nowrap"
+                    className="px-1.5 py-0.5 rounded text-[10.5px] font-semibold border bg-rose-100 dark:bg-rose-500/20 border-rose-400 dark:border-rose-500/50 text-rose-800 dark:text-rose-200 whitespace-nowrap"
                   >
                     هشدار انتهای بازار
                   </span>

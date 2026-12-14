@@ -44,7 +44,7 @@ export function registerIndicatorsAndPivotsTools(server: McpServer): void {
     {
       title: 'Step-0 OHLCV Pre-Flight Data Validation',
       description:
-        'Runs Bahari Step-0 pre-flight checks on OHLCV series: min 10 candles, forward-fill missing/NaN (<=10%), High < Low anomalies, duplicate/out-of-order timestamps, zero range/volume, and >50% Doji alerts.',
+        'Runs Advanced Elliott Step-0 pre-flight checks on OHLCV series: min 10 candles, forward-fill missing/NaN (<=10%), High < Low anomalies, duplicate/out-of-order timestamps, zero range/volume, and >50% Doji alerts.',
       inputSchema: {
         candles: CandlesArraySchema.optional(),
         assetId: z.string().max(64).default('BTCUSDT'),
@@ -87,9 +87,9 @@ export function registerIndicatorsAndPivotsTools(server: McpServer): void {
   server.registerTool(
     'pivot_calculate_atr_and_swings',
     {
-      title: 'Calculate ATR & Adaptive Bahari Swings',
+      title: 'Calculate ATR & Adaptive Advanced Elliott Swings',
       description:
-        'Computes Wilder ATR series, adaptive timeframe pivot window, confirmed swing highs/lows with Bahari 3-candle rule and trend-pressure shadow exceptions, plus top-down optimal pivots.',
+        'Computes Wilder ATR series, adaptive timeframe pivot window, confirmed swing highs/lows with Advanced Elliott 3-candle rule and trend-pressure shadow exceptions, plus top-down optimal pivots.',
       inputSchema: {
         candles: CandlesArraySchema.optional(),
         assetId: z.string().max(64).default('BTCUSDT'),

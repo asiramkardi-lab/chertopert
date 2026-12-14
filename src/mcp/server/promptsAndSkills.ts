@@ -79,7 +79,7 @@ Do NOT insert Audit ("ممیزی") inside the 1->2->3 progression; invoke \`e2e_
       promptText(
         `Execute Step 2 for "${assetId}" on highest timeframe "${highestTimeframe}":
 1. Call \`e2e_wizard_step2_macro_discovery\` anchored on Step 1's Absolute Bottom.
-2. Inspect ranked macro scenarios ordered by Bahari Priority Tier (1 Ideal -> 7 Complex).
+2. Inspect ranked macro scenarios ordered by Advanced Elliott Priority Tier (1 Ideal -> 7 Complex).
 3. Check \`projection_project_scenario\` for macro TMV/PRZ zones before proceeding directly to Step 3 (Lower-TF Fractal Tree).`
       )
   );
@@ -215,7 +215,7 @@ Do NOT insert Audit ("ممیزی") inside the 1->2->3 progression; invoke \`e2e_
     'skill_tse_iran_stock_specialist',
     {
       title: 'Tehran Stock Exchange (بورس ایران) Dividend & 4-Degree Specialist',
-      description: 'Applies Bahari TSE Iran rules: adjusted prices, >=4H floor, 4-degree cap & Terminal.',
+      description: 'Applies Advanced Elliott TSE Iran rules: adjusted prices, >=4H floor, 4-degree cap & Terminal.',
       argsSchema: {
         assetId: z.string().default('FOLD1')
       }

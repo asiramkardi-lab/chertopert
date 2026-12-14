@@ -224,7 +224,7 @@ export class TargetProjectionEngine {
         srImportance: 'very_strong',
         srImportanceFa: 'نسبت طلایی — حمایت/مقاومت بسیار قوی',
         idImportanceFa: 'ایده‌آل‌ترین نقطه چرخش موج ۲ و ورود',
-        descriptionFa: 'باارزش‌ترین محدوده ستاپ‌گیری الیوت بهاری پس از تأیید کندلی/الگویی.'
+        descriptionFa: 'باارزش‌ترین محدوده ستاپ‌گیری الیوت پیشرفته پس از تأیید کندلی/الگویی.'
       },
       {
         ratio: 0.786,
@@ -1897,7 +1897,7 @@ export class TargetProjectionEngine {
 
         targets.push(
           mkTarget('T_W3_100', 'برابری موج ۳ و ۱ (TMV Ideal)', '1.000 Eq W1', w3_100, 'مرز پایه جلوگیری از کوتاه‌شدگی موج ۳', 'طول ۱.۰۰ برابر موج ۱ از کف ۲', 'موج ۳ (پایه)', 'WAVE_EQUALITY', 86),
-          mkTarget('T_W3_1618', 'هدف طلایی ۱.۶۱۸ موج ۳ (TMV Alt)', '1.618 Ext W1', w3_1618, 'تارگت استاندارد موج ۳ در سیکل بهاری (C10)', 'اکستنشن ۱.۶۱۸ موج ۱ از کف موج ۲', 'موج ۳ (ایده‌آل)', 'FIB_EXTENSION', isTerminal || isDiagonal ? 79 : 94),
+          mkTarget('T_W3_1618', 'هدف طلایی ۱.۶۱۸ موج ۳ (TMV Alt)', '1.618 Ext W1', w3_1618, 'تارگت استاندارد موج ۳ در سیکل الیوت پیشرفته (C10)', 'اکستنشن ۱.۶۱۸ موج ۱ از کف موج ۲', 'موج ۳ (ایده‌آل)', 'FIB_EXTENSION', isTerminal || isDiagonal ? 79 : 94),
           mkTarget('T_W3_2618', 'تارگت ممتد ۲.۶۱۸ موج ۳', '2.618 Ext W1', w3_2618, 'سناریوی موج ۳ ممتد (N6 / کشیدگی شدید)', 'اکستنشن ۲.۶۱۸ موج ۱ از کف موج ۲', 'موج ۳ (ممتد)', 'FIB_EXTENSION', isTerminal ? 48 : 72)
         );
         przZones.push(buildW2Prz(true));
