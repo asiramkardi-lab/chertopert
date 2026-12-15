@@ -95,16 +95,36 @@ import {
   SlidersHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
-  ShieldCheck
+  ShieldCheck,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
+  Bot,
+  Settings2,
+  Wand2
 } from 'lucide-react';
+import type {
+  AiChatConclusionDto,
+  AiWizardSyncEvent,
+  MultiTimeframeForecastDto
+} from '../types/aiForecast';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
 
 interface WizardWorkspaceProps {
   asset: MarketAssetConfig;
   resetSignal?: number;
+  externalSyncNonce?: number;
   savedDraftByAsset?: Record<string, WizardAssetDraftPayload>;
   onDraftChange?: (payload: WizardAssetDraftPayload) => void;
+  aiSyncJournal?: AiWizardSyncEvent[];
+  latestAiForecast?: MultiTimeframeForecastDto | null;
+  latestAiChatConclusion?: AiChatConclusionDto | null;
+  activeAiProviderLabel?: string;
+  onOpenAiAdvisor?: () => void;
+  onOpenAiSettings?: () => void;
+  onRunAiWizardAutopilot?: () => void;
+  onSendWizardStateToChat?: (prompt: string) => void;
 }
 
 function findAutoAbsoluteBottom(candles: Candle[]): WaveVertex {
@@ -132,9 +152,19 @@ function findAutoAbsoluteBottom(candles: Candle[]): WaveVertex {
 export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   asset,
   resetSignal = 0,
+  externalSyncNonce = 0,
   savedDraftByAsset,
-  onDraftChange
+  onDraftChange,
+  aiSyncJournal = [],
+  latestAiForecast = null,
+  latestAiChatConclusion = null,
+  activeAiProviderLabel,
+  onOpenAiAdvisor,
+  onOpenAiSettings,
+  onRunAiWizardAutopilot,
+  onSendWizardStateToChat
 }) => {
+  const [isAiSyncLogExpanded, setIsAiSyncLogExpanded] = useState(false);
   const initialDraft = savedDraftByAsset?.[asset.id] || null;
 
   // Full real multi-TF candles for current asset
@@ -167,7 +197,9 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const [isInspectingLowerWindow, setIsInspectingLowerWindow] = useState<boolean>(
     () => initialDraft?.isInspectingLowerWindow || false
   );
-  const [wizardMobileView, setWizardMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('PANEL');
+  const [wizardMobileView, setWizardMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>(() =>
+    initialDraft && initialDraft.step >= 2 ? 'SPLIT' : 'PANEL'
+  );
   const wizardDock = useDockablePanelState('fei-wizard-dock-v1', 'LEFT');
 
   const highestTfCandles = useMemo(() => {
@@ -232,7 +264,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const fractalTreeNodesRef = React.useRef(fractalTreeNodes);
   fractalTreeNodesRef.current = fractalTreeNodes;
 
-  const prevResetDepsRef = React.useRef({ assetId: asset.id, resetSignal });
+  const prevResetDepsRef = React.useRef({ assetId: asset.id, resetSignal, externalSyncNonce });
   const savedDraftByAssetRef = React.useRef(savedDraftByAsset);
   savedDraftByAssetRef.current = savedDraftByAsset;
   const userCustomBottomRef = React.useRef<boolean>(Boolean(initialDraft?.absoluteBottom));
@@ -258,14 +290,18 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     }
   }, [isLiveMarketData, asset.id, step, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
 
-  // Hydrate or reset wizard ONLY when asset changes or resetSignal explicitly increments
+  // Hydrate or reset wizard when asset changes, resetSignal increments, OR AI Advisor pushes a live sync update
   useEffect(() => {
     const prev = prevResetDepsRef.current;
-    if (prev.assetId === asset.id && prev.resetSignal === resetSignal) {
+    if (
+      prev.assetId === asset.id &&
+      prev.resetSignal === resetSignal &&
+      prev.externalSyncNonce === externalSyncNonce
+    ) {
       return;
     }
     const isExplicitReset = prev.resetSignal !== resetSignal;
-    prevResetDepsRef.current = { assetId: asset.id, resetSignal };
+    prevResetDepsRef.current = { assetId: asset.id, resetSignal, externalSyncNonce };
     if (isExplicitReset) {
       syncedLiveAssetRef.current = '';
     }
@@ -332,7 +368,7 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     setHoveredTreeHighlight(null);
     setSelectedTreeHighlight(null);
     setOverlayFlagsByScenarioId({});
-  }, [asset.id, resetSignal, isLiveMarketData, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
+  }, [asset.id, resetSignal, externalSyncNonce, isLiveMarketData, boundaryReport.highestValidTF, boundaryReport.lowestValidTF, dataByTf]);
 
   const onDraftChangeRef = React.useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
@@ -896,16 +932,25 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   const activeChartCandles: Candle[] = useMemo(() => {
     if (step === 1) {
       if (isInspectingLowerWindow && lowerTfForStep1) {
-        return step1LowerWindowCandles;
+        return step1LowerWindowCandles.length >= 2
+          ? step1LowerWindowCandles
+          : dataByTf[lowerTfForStep1] || highestTfCandles;
       }
       return dataByTf[previewTF] || highestTfCandles;
     }
     if (step === 2) {
       return highestTfCandles;
     }
-    // Step 3
+    // Step 3: never allow a 0-bar or 1-bar window to blank out the chart
     if (currentDrill) {
-      return step3LiveDrillCandles;
+      if (step3LiveDrillCandles.length >= 4) {
+        return step3LiveDrillCandles;
+      }
+      const tfFallback = dataByTf[currentDrill.targetTimeframe];
+      if (tfFallback && tfFallback.length >= 4) {
+        return tfFallback;
+      }
+      return highestTfCandles;
     }
     return highestTfCandles;
   }, [
@@ -919,6 +964,40 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
     currentDrill,
     step3LiveDrillCandles
   ]);
+
+  // Keep Step 3 drilled sub-wave vertices aligned with activeChartCandles if live remote window bars arrive
+  // or if an external AI sync hydrated sub-scenarios whose indices fall outside the active window.
+  useEffect(() => {
+    if (step !== 3 || !currentDrill || !currentDrillKey || activeChartCandles.length < 6) return;
+    const list = subScenariosByKeyRef.current[currentDrillKey];
+    if (!list || list.length === 0) return;
+    const maxIdx = activeChartCandles.length - 1;
+    const hasOutOfBounds = list.some(sc =>
+      sc.vertices.some(v => v.candleIndex < 0 || v.candleIndex > maxIdx)
+    );
+    if (!hasOutOfBounds) return;
+
+    const { startIdx, endIdx } = resolveWindowCandleBounds(
+      activeChartCandles,
+      currentDrill.startTimestamp,
+      currentDrill.endTimestamp
+    );
+    const aligned = alignAndRevalidateSubwaveScenarios({
+      rawScenarios: list,
+      startIdx,
+      endIdx,
+      candles: activeChartCandles,
+      role: currentDrill.role,
+      direction: currentDrill.direction,
+      waveLabel: currentDrill.waveLabel,
+      parentStartPrice: currentDrill.startPrice,
+      parentEndPrice: currentDrill.endPrice,
+      parentNodeId: currentDrill.nodeId,
+      strictRoleIsolation: true
+    });
+    subScenariosByKeyRef.current = { ...subScenariosByKeyRef.current, [currentDrillKey]: aligned };
+    setSubScenariosByKey(prev => ({ ...prev, [currentDrillKey]: aligned }));
+  }, [step, currentDrill, currentDrillKey, activeChartCandles]);
 
   // Active Scenario for ChartStudio
   const activeScenarioForChart: WaveScenario = useMemo(() => {
@@ -2458,6 +2537,26 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
               </button>
             </>
           )}
+          {onOpenAiSettings && (
+            <>
+              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
+              <button
+                type="button"
+                data-testid="wizard-ai-settings-btn"
+                onClick={onOpenAiSettings}
+                title="تنظیمات پیشرفته هوش مصنوعی (Google Gemini / OpenAI-Compatible Base URL، API Key و تست اتصال زنده)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/50 dark:hover:bg-violet-900/60 border border-violet-300/80 dark:border-violet-500/40 text-[10.5px] font-sans font-bold text-violet-800 dark:text-violet-200 transition-colors whitespace-nowrap"
+              >
+                <Settings2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                <span>تنظیمات AI</span>
+                {activeAiProviderLabel && (
+                  <span dir="ltr" className="hidden xl:inline font-mono text-[10px] opacity-80 max-w-[120px] truncate">
+                    ({activeAiProviderLabel})
+                  </span>
+                )}
+              </button>
+            </>
+          )}
           <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
           <button
             type="button"
@@ -2480,6 +2579,175 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Persistent Bi-Directional AI & Chatbot Synchronization Bar */}
+      {(() => {
+        const assetEvents = aiSyncJournal.filter(e => e.assetId === asset.id);
+        const latestEvent = assetEvents[0];
+        const totalPruned = assetEvents.reduce((acc, ev) => acc + (ev.prunedScenarios?.length || 0), 0);
+        const hasSyncedActivity =
+          assetEvents.length > 0 || Boolean(latestAiForecast) || Boolean(latestAiChatConclusion);
+
+        const buildWizardAuditPrompt = () => {
+          const validMacroCount = macroScenarios.filter(s => s.validityScore >= 60).length;
+          const activeSc = macroScenarios.find(s => s.id === activeMacroId) || macroScenarios[0];
+          return `وضعیت فعلی تب ویزارد ${asset.symbol} را بررسی کن و نتایج تحلیلی را مستقیماً در ویزارد اعمال کن: گام فعلی ${step}، بازه تایم‌فریم ${confirmedHighestTF} تا ${confirmedLowestTF}، کف مطلق ${absoluteBottom.price.toLocaleString('en-US')}، تعداد سناریوهای کلان ${macroScenarios.length} (معتبر: ${validMacroCount}${activeSc ? `، فعال: ${activeSc.name}` : ''}). سناریوهای نامناسب را با قوانین سه‌گانه و حداقل ۱.۶۱۸ موج سوم پالایش کن و زیرموج‌های تایم پایین و جمع‌بندی نهایی را ارائه بده.`;
+        };
+
+        return (
+          <div
+            data-testid="wizard-ai-sync-banner"
+            className="shrink-0 rounded-xl bg-white dark:bg-[#0b1120] border border-violet-500/30 px-3 py-2 text-xs space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                <span className="font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
+                  همگام‌سازی دوطرفه با چت‌بات الیوت
+                </span>
+                {latestAiForecast ? (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="font-bold text-violet-700 dark:text-violet-300 whitespace-nowrap">
+                      اجماع ۶ تایم‌فریمی: {latestAiForecast.consensus.overallSignalFa} (
+                      <span className="font-mono tabular-nums">{latestAiForecast.consensus.alignmentPct}%</span>)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[360px]">
+                    نتایج تحلیلی چت‌بات به‌صورت لحظه‌ای در تایم‌فریم‌ها، کف مطلق، سناریوها و زیرموج‌ها اعمال می‌شود
+                  </span>
+                )}
+                {latestEvent && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">·</span>
+                    <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold truncate max-w-[300px]">
+                      {latestEvent.titleFa}
+                    </span>
+                  </>
+                )}
+                {totalPruned > 0 && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                      {totalPruned} سناریوی نامناسب پالایش شد
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                {onRunAiWizardAutopilot && (
+                  <button
+                    type="button"
+                    data-testid="wizard-run-ai-autopilot-btn"
+                    onClick={onRunAiWizardAutopilot}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors whitespace-nowrap"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    <span>اجرای خودکار AI</span>
+                  </button>
+                )}
+                {onSendWizardStateToChat && (
+                  <button
+                    type="button"
+                    data-testid="wizard-send-to-chat-btn"
+                    onClick={() => onSendWizardStateToChat(buildWizardAuditPrompt())}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors whitespace-nowrap"
+                  >
+                    <Bot className="w-3 h-3" />
+                    <span>تحلیل در چت‌بات</span>
+                  </button>
+                )}
+                {onOpenAiSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenAiSettings}
+                    className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/60 border border-violet-300 dark:border-violet-500/40 text-[11px] font-bold text-violet-700 dark:text-violet-300 transition-colors whitespace-nowrap"
+                  >
+                    <Settings2 className="w-3 h-3" />
+                    <span>تنظیمات AI</span>
+                  </button>
+                )}
+                {hasSyncedActivity && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAiSyncLogExpanded(v => !v)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                  >
+                    <span>گزارش AI ({assetEvents.length})</span>
+                    {isAiSyncLogExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  </button>
+                )}
+                {onOpenAiAdvisor && (
+                  <button
+                    type="button"
+                    onClick={onOpenAiAdvisor}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-violet-100 dark:bg-slate-900 dark:hover:bg-violet-950/60 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-violet-700 dark:text-violet-300 transition-colors whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>تب AI</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {isAiSyncLogExpanded && hasSyncedActivity && (
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                {latestAiChatConclusion && (
+                  <div className="rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 p-2.5 text-[11px] space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-extrabold text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
+                        <Bot className="w-3.5 h-3.5 shrink-0" />
+                        <span>آخرین جمع‌بندی تحلیلی چت‌بات تخصصی الیوت</span>
+                      </span>
+                      <span dir="ltr" className="font-mono text-[10px] text-indigo-700/80 dark:text-indigo-300/80">
+                        {latestAiChatConclusion.providerLabel} · {latestAiChatConclusion.model}
+                      </span>
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                      {latestAiChatConclusion.answerPreviewFa}
+                      {latestAiChatConclusion.fullAnswerFa.length > latestAiChatConclusion.answerPreviewFa.length ? '…' : ''}
+                    </p>
+                  </div>
+                )}
+
+                {assetEvents.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
+                    {assetEvents.slice(0, 9).map(ev => (
+                      <div
+                        key={ev.id}
+                        className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-2 text-[11px] space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 dark:text-white truncate">{ev.titleFa}</span>
+                          <button
+                            type="button"
+                            onClick={() => setStep(ev.stepTarget)}
+                            className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                          >
+                            گام {ev.stepTarget}
+                          </button>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">{ev.detailFa}</p>
+                        {ev.prunedScenarios && ev.prunedScenarios.length > 0 && (
+                          <div className="pt-0.5 text-[10px] text-rose-700 dark:text-rose-300 space-y-0.5">
+                            {ev.prunedScenarios.map(ps => (
+                              <div key={ps.id} className="truncate" title={ps.reasonFa}>
+                                • حذف «{ps.name}»: {ps.reasonFa}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Main Split Workspace + Separate Audit Box directly underneath Milestone Ribbon (div[1]) */}
       <div

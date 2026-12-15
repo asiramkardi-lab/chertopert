@@ -14,6 +14,7 @@ import {
   WaveDirection,
   WaveRole,
   Candle,
+  MarketType,
   DrillDownContext,
   ScenarioCategory,
   ScenarioChartOverlayFlags,
@@ -93,6 +94,22 @@ import { McpWorkspaceViewer } from './components/McpWorkspaceViewer';
 import { McpDocsReference } from './components/McpDocsReference';
 import { ProCommandPalette } from './components/ProCommandPalette';
 import { PositionSizeModal } from './components/PositionSizeModal';
+import { AiForecasterAndChatWorkspace } from './components/AiForecasterAndChatWorkspace';
+import { AiProviderSettingsModal } from './components/AiProviderSettingsModal';
+import { applyAiWizardCommand } from './engine/aiWizardSyncEngine';
+import {
+  loadAiProviderSettings,
+  resolveActiveProviderPayload,
+  saveAiProviderSettings
+} from './utils/aiProviderSettingsStorage';
+import type {
+  AiCapabilitiesDto,
+  AiChatConclusionDto,
+  AiProviderSettingsState,
+  AiWizardSyncCommand,
+  AiWizardSyncEvent,
+  MultiTimeframeForecastDto
+} from './types/aiForecast';
 import {
   BrainCircuit,
   Compass,
@@ -118,10 +135,12 @@ import {
   Calculator,
   AlertTriangle,
   Minimize2,
-  Maximize2
+  Maximize2,
+  Sparkles,
+  Settings2
 } from 'lucide-react';
 
-type AppMode = 'WIZARD' | 'STUDIO' | 'MCP_API' | 'DOCS';
+type AppMode = 'WIZARD' | 'AI_ADVISOR' | 'STUDIO' | 'MCP_API' | 'DOCS';
 type DocsSubSection = 'GUIDE' | 'EDUCATION_SDD';
 
 const TF_ORDER = ['1M', '1W', '1D', '4H', '1H', '15M'];
@@ -204,8 +223,50 @@ function AppWorkspaceShell() {
   const [studioSidebarTab, setStudioSidebarTab] = useState<SidebarTab>('DASHBOARD');
   const studioDock = useDockablePanelState('fei-studio-dock-v1', 'LEFT');
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [symbolExplorerOpenNonce, setSymbolExplorerOpenNonce] = useState(0);
+  const openGlobalSymbolExplorer = useCallback(() => setSymbolExplorerOpenNonce(n => n + 1), []);
   const [isPositionCalcOpen, setIsPositionCalcOpen] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [wizardExternalSyncNonce, setWizardExternalSyncNonce] = useState<number>(0);
+  const [aiWizardSyncJournal, setAiWizardSyncJournal] = useState<AiWizardSyncEvent[]>([]);
+  const [latestAiForecastByAsset, setLatestAiForecastByAsset] = useState<
+    Record<string, MultiTimeframeForecastDto>
+  >({});
+  const [latestAiChatConclusionByAsset, setLatestAiChatConclusionByAsset] = useState<
+    Record<string, AiChatConclusionDto>
+  >({});
+  const [queuedAiChatPrompt, setQueuedAiChatPrompt] = useState<{ nonce: number; prompt: string } | null>(null);
+  const [aiProviderSettings, setAiProviderSettings] = useState<AiProviderSettingsState>(() =>
+    loadAiProviderSettings()
+  );
+  const [isAiSettingsModalOpen, setIsAiSettingsModalOpen] = useState(false);
+  const [aiCapabilities, setAiCapabilities] = useState<AiCapabilitiesDto | null>(null);
+
+  const activeAiProviderResolved = useMemo(
+    () => resolveActiveProviderPayload(aiProviderSettings),
+    [aiProviderSettings]
+  );
+
+  const handleSaveAiProviderSettings = useCallback((next: AiProviderSettingsState) => {
+    setAiProviderSettings(next);
+    saveAiProviderSettings(next);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/ai/capabilities')
+      .then(r => (r.ok ? r.json() : null))
+      .then((data: AiCapabilitiesDto | null) => {
+        if (cancelled || !data || !data.ok) return;
+        setAiCapabilities(data);
+      })
+      .catch(() => {
+        // Fallback defaults remain active
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleChangeStudioInteractionMode = useCallback((mode: ChartInteractionMode) => {
     setStudioInteractionMode(mode);
@@ -245,6 +306,24 @@ function AppWorkspaceShell() {
   const candles = useMemo(() => {
     return multiTfData[selectedTimeframe] || multiTfData['1D'] || [];
   }, [multiTfData, selectedTimeframe]);
+
+  const globalPriceMeta = useMemo(() => {
+    const refSeries =
+      (multiTfData['1D'] && multiTfData['1D'].length >= 2 ? multiTfData['1D'] : null) ||
+      (candles.length >= 1 ? candles : null);
+    if (!refSeries || refSeries.length === 0) {
+      return { latestPrice: null as number | null, priceChangePct: null as number | null };
+    }
+    const last = refSeries[refSeries.length - 1];
+    const prev = refSeries.length >= 2 ? refSeries[refSeries.length - 2] : null;
+    const latestPrice = Number.isFinite(last.close) && last.close > 0 ? last.close : null;
+    const baseRef = prev && prev.close > 0 ? prev.close : last.open > 0 ? last.open : null;
+    const priceChangePct =
+      latestPrice !== null && baseRef !== null && baseRef > 0
+        ? ((latestPrice - baseRef) / baseRef) * 100
+        : null;
+    return { latestPrice, priceChangePct };
+  }, [multiTfData, candles]);
 
   const boundaryReport = useMemo(() => {
     return FractalEngine.evaluateTimeframeBoundaries(
@@ -1966,11 +2045,14 @@ function AppWorkspaceShell() {
           setAppMode('WIZARD');
         } else if (k === '2') {
           e.preventDefault();
-          setAppMode('STUDIO');
+          setAppMode('AI_ADVISOR');
         } else if (k === '3') {
           e.preventDefault();
-          setAppMode('MCP_API');
+          setAppMode('STUDIO');
         } else if (k === '4') {
+          e.preventDefault();
+          setAppMode('MCP_API');
+        } else if (k === '5') {
           e.preventDefault();
           setAppMode('DOCS');
         } else if (k === 'a') {
@@ -1988,6 +2070,229 @@ function AppWorkspaceShell() {
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, [handleToggleAuditPanel, toggleColorMode]);
+
+  const handleApplyAiWizardCommand = useCallback(
+    (
+      command: AiWizardSyncCommand,
+      opts?: { forecast?: MultiTimeframeForecastDto | null; source?: AiWizardSyncEvent['source'] }
+    ) => {
+      const existingDraft = wizardDraftByAsset[currentAsset.id] || null;
+      const effectiveForecast = opts?.forecast ?? latestAiForecastByAsset[currentAsset.id] ?? null;
+      const res = applyAiWizardCommand(
+        command,
+        currentAsset,
+        multiTfData,
+        existingDraft,
+        effectiveForecast,
+        opts?.source || 'AI_AUTOPILOT'
+      );
+      setWizardDraftByAsset(prev => ({ ...prev, [currentAsset.id]: res.draft }));
+      setWizardExternalSyncNonce(n => n + 1);
+      if (res.events.length > 0) {
+        setAiWizardSyncJournal(prev => [...res.events, ...prev].slice(0, 60));
+      }
+      return { prunedCount: res.prunedCount, events: res.events };
+    },
+    [currentAsset, latestAiForecastByAsset, multiTfData, wizardDraftByAsset]
+  );
+
+  const handleSelectAssetFromAi = useCallback(
+    (incoming: { assetId: string; symbol: string; name: string; marketType: MarketType }) => {
+      const existing = allAvailableAssets.find(a => a.id === incoming.assetId);
+      if (!existing) {
+        const isTse = incoming.marketType === 'TSE_IRAN';
+        const dynamicAsset: MarketAssetConfig = {
+          id: incoming.assetId,
+          symbol: incoming.symbol,
+          name: incoming.name,
+          marketType: incoming.marketType,
+          timeframes: isTse ? ['1M', '1W', '1D', '4H'] : ['1M', '1W', '1D', '4H', '1H', '15M'],
+          maxAllowedDegree: isTse ? 4 : 6,
+          descriptionFa: `نماد همگام‌شده از پیش‌بین هوش مصنوعی (${incoming.symbol})`
+        };
+        registerCustomMarketAsset(dynamicAsset);
+        setCustomAssets(prev => [dynamicAsset, ...prev.filter(a => a.id !== dynamicAsset.id)].slice(0, 12));
+      }
+      setSelectedAssetId(incoming.assetId);
+      if (incoming.marketType === 'TSE_IRAN' && (selectedTimeframe === '1H' || selectedTimeframe === '15M')) {
+        setSelectedTimeframe('1D');
+      }
+    },
+    [allAvailableAssets, selectedTimeframe]
+  );
+
+  const handleOpenWizardAtStepFromAi = useCallback(
+    (targetStep?: 1 | 2 | 3) => {
+      if (targetStep) {
+        const existing = wizardDraftByAsset[currentAsset.id];
+        const needsAutopilotForTarget =
+          targetStep >= 2 &&
+          (!existing ||
+            existing.macroScenarios.length === 0 ||
+            (targetStep === 3 && existing.fractalTreeNodes.length === 0));
+
+        if (needsAutopilotForTarget) {
+          const effectiveForecast = latestAiForecastByAsset[currentAsset.id] ?? null;
+          const res = applyAiWizardCommand(
+            {
+              action: 'FULL_AUTOPILOT',
+              reasonFa: `آماده‌سازی خودکار ساختار و نمودار برای گام ${targetStep} ویزارد`
+            },
+            currentAsset,
+            multiTfData,
+            existing || null,
+            effectiveForecast,
+            'AI_AUTOPILOT'
+          );
+          const resolvedStep: 1 | 2 | 3 =
+            targetStep === 3 && res.draft.fractalTreeNodes.length === 0
+              ? res.draft.macroScenarios.length > 0
+                ? 2
+                : 1
+              : targetStep === 2 && res.draft.macroScenarios.length === 0
+              ? 1
+              : targetStep;
+          setWizardDraftByAsset(prev => ({
+            ...prev,
+            [currentAsset.id]: {
+              ...res.draft,
+              step: resolvedStep,
+              drillStack: [],
+              lastAccessedAt: Date.now()
+            }
+          }));
+          setWizardExternalSyncNonce(n => n + 1);
+          if (res.events.length > 0) {
+            setAiWizardSyncJournal(prev => [...res.events, ...prev].slice(0, 60));
+          }
+        } else if (existing && existing.step !== targetStep) {
+          setWizardDraftByAsset(prev => ({
+            ...prev,
+            [currentAsset.id]: { ...existing, step: targetStep, lastAccessedAt: Date.now() }
+          }));
+          setWizardExternalSyncNonce(n => n + 1);
+        }
+      }
+      setAppMode('WIZARD');
+    },
+    [currentAsset, latestAiForecastByAsset, multiTfData, wizardDraftByAsset]
+  );
+
+  const handleOpenInStudioFromAi = useCallback(
+    (assetId: string, timeframe: string, marketType?: MarketType, symbol?: string, name?: string) => {
+      const resolvedAsset =
+        allAvailableAssets.find(a => a.id === assetId) ||
+        (marketType && symbol
+          ? {
+              id: assetId,
+              symbol,
+              name: name || symbol,
+              marketType,
+              timeframes: marketType === 'TSE_IRAN' ? ['1M', '1W', '1D', '4H'] : ['1M', '1W', '1D', '4H', '1H', '15M'],
+              maxAllowedDegree: marketType === 'TSE_IRAN' ? 4 : 6,
+              descriptionFa: `نماد همگام‌شده از پیش‌بین هوش مصنوعی (${symbol})`
+            }
+          : currentAsset);
+
+      if (marketType && symbol) {
+        handleSelectAssetFromAi({ assetId, symbol, name: name || symbol, marketType });
+      } else {
+        setSelectedAssetId(assetId);
+      }
+
+      const existingDraft = wizardDraftByAsset[assetId] || null;
+      const effectiveForecast = latestAiForecastByAsset[assetId] ?? null;
+
+      // Ensure Wizard has populated macro scenarios & fractal tree before opening
+      let targetDraft = existingDraft;
+      let syncEvents: AiWizardSyncEvent[] = [];
+      const needsHydration =
+        !targetDraft ||
+        targetDraft.macroScenarios.length === 0 ||
+        targetDraft.fractalTreeNodes.length === 0;
+
+      if (needsHydration) {
+        const tfData = assetId === currentAsset.id ? multiTfData : {};
+        const res = applyAiWizardCommand(
+          {
+            action: 'FULL_AUTOPILOT',
+            reasonFa: `نمایش مستقیم ساختار امواج تایم‌فریم ${timeframe} در تب ویزارد`
+          },
+          resolvedAsset,
+          tfData,
+          targetDraft,
+          effectiveForecast,
+          'AI_FORECAST'
+        );
+        targetDraft = res.draft;
+        syncEvents = res.events;
+      }
+
+      if (targetDraft) {
+        // Find if the fractal tree already contains a drilled branch matching the clicked timeframe
+        const findBranchForTf = (nodes: typeof targetDraft.fractalTreeNodes): (typeof targetDraft.fractalTreeNodes)[number] | null => {
+          for (const node of nodes) {
+            if (node.timeframe === timeframe && node.drillStackPath && node.drillStackPath.length > 0) {
+              return node;
+            }
+            if (node.children && node.children.length > 0) {
+              const found = findBranchForTf(node.children);
+              if (found) return found;
+            }
+          }
+          return null;
+        };
+
+        const matchedSubBranch = findBranchForTf(targetDraft.fractalTreeNodes || []);
+        const nextStep: 1 | 2 | 3 =
+          targetDraft.fractalTreeNodes.length > 0
+            ? 3
+            : targetDraft.macroScenarios.length > 0
+            ? 2
+            : 1;
+
+        const nextActiveSubIdByKey = { ...(targetDraft.activeSubIdByKey || {}) };
+        if (matchedSubBranch?.drillKey && matchedSubBranch.scenarioId) {
+          nextActiveSubIdByKey[matchedSubBranch.drillKey] = matchedSubBranch.scenarioId;
+        }
+
+        setWizardDraftByAsset(prev => ({
+          ...prev,
+          [assetId]: {
+            ...targetDraft!,
+            step: nextStep,
+            previewTF: timeframe,
+            drillStack: matchedSubBranch?.drillStackPath ? [...matchedSubBranch.drillStackPath] : [],
+            activeSubIdByKey: nextActiveSubIdByKey,
+            lastAccessedAt: Date.now()
+          }
+        }));
+        setWizardExternalSyncNonce(n => n + 1);
+        if (syncEvents.length > 0) {
+          setAiWizardSyncJournal(prev => [...syncEvents, ...prev].slice(0, 60));
+        }
+      }
+
+      setSelectedTimeframe(timeframe);
+      setAppMode('WIZARD');
+    },
+    [allAvailableAssets, currentAsset, handleSelectAssetFromAi, latestAiForecastByAsset, multiTfData, wizardDraftByAsset]
+  );
+
+  const handleSendWizardStateToChat = useCallback((prompt: string) => {
+    setQueuedAiChatPrompt({ nonce: Date.now(), prompt });
+    setAppMode('AI_ADVISOR');
+  }, []);
+
+  const handleRunAiWizardAutopilotFromWizard = useCallback(() => {
+    handleApplyAiWizardCommand(
+      {
+        action: 'FULL_AUTOPILOT',
+        reasonFa: 'اجرای خودکار ویزارد از گام ۱ تا ۳ با پالایش سناریوهای نامناسب'
+      },
+      { source: 'AI_AUTOPILOT' }
+    );
+  }, [handleApplyAiWizardCommand]);
 
   const calcSeedPrices = useMemo(() => {
     const latestClose = effectiveCandles[effectiveCandles.length - 1]?.close;
@@ -2029,7 +2334,7 @@ function AppWorkspaceShell() {
           className={`fei-app-nav order-3 sm:order-none w-full sm:w-auto sm:flex-initial bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/90 dark:border-slate-800 whitespace-nowrap overflow-x-auto scrollbar-none min-w-0 ${
             isNavCompact
               ? 'flex items-center justify-between sm:justify-start gap-0.5 rounded-lg p-0.5'
-              : 'grid grid-cols-[1fr_1fr_1fr_1fr_auto] sm:flex sm:items-center gap-0.5 md:gap-1 rounded-xl p-0.5 sm:p-1'
+              : 'grid grid-cols-[1fr_1fr_1fr_1fr_1fr_auto] sm:flex sm:items-center gap-0.5 md:gap-1 rounded-xl p-0.5 sm:p-1'
           }`}
         >
           <button
@@ -2067,10 +2372,52 @@ function AppWorkspaceShell() {
 
           <button
             type="button"
+            data-testid="nav-tab-ai-advisor"
+            aria-label="پیش‌بین چندتایم‌فریمی و چت‌بات تخصصی هوش مصنوعی"
+            aria-current={appMode === 'AI_ADVISOR' ? 'page' : undefined}
+            title="پیش‌بین چندتایم‌فریمی و چت‌بات تخصصی AI (Alt+2)"
+            onClick={() => setAppMode('AI_ADVISOR')}
+            className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+              isNavCompact
+                ? appMode === 'AI_ADVISOR'
+                  ? 'min-h-[30px] sm:min-h-[26px] gap-1 px-2.5 py-1 text-[11px] bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                  : 'min-h-[30px] min-w-[32px] sm:min-h-[26px] sm:min-w-[28px] gap-0 px-2 py-1 text-[11px] text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+                : appMode === 'AI_ADVISOR'
+                ? 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-200/90 dark:ring-slate-700/90'
+                : 'min-h-[36px] sm:min-h-[30px] gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
+            }`}
+          >
+            <Sparkles
+              className={`fei-nav-btn-icon w-3.5 h-3.5 shrink-0 ${
+                appMode === 'AI_ADVISOR' ? 'text-violet-600 dark:text-violet-400' : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            <span
+              className="fei-nav-label-wrap"
+              data-collapsed={isNavCompact && appMode !== 'AI_ADVISOR' ? 'true' : 'false'}
+            >
+              <span className="truncate">
+                {isNavCompact ? (
+                  'هوش مصنوعی'
+                ) : (
+                  <>
+                    <span className="hidden md:inline">پیش‌بین و چت AI</span>
+                    <span className="md:hidden">هوش مصنوعی</span>
+                  </>
+                )}
+              </span>
+            </span>
+            {appMode === 'AI_ADVISOR' && (
+              <span aria-hidden="true" className="fei-nav-active-bar bg-violet-500 dark:bg-violet-400" />
+            )}
+          </button>
+
+          <button
+            type="button"
             data-testid="nav-tab-studio"
             aria-label="میزکار آزاد و چارت استودیو"
             aria-current={appMode === 'STUDIO' ? 'page' : undefined}
-            title="میزکار آزاد و چارت استودیو (Alt+2)"
+            title="میزکار آزاد و چارت استودیو (Alt+3)"
             onClick={() => setAppMode('STUDIO')}
             className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               isNavCompact
@@ -2119,7 +2466,7 @@ function AppWorkspaceShell() {
             data-testid="nav-tab-mcp-api"
             aria-label="کاوشگر MCP و Swagger API"
             aria-current={appMode === 'MCP_API' ? 'page' : undefined}
-            title="کاوشگر MCP و Swagger API (Alt+3)"
+            title="کاوشگر MCP و Swagger API (Alt+4)"
             onClick={() => setAppMode('MCP_API')}
             className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               isNavCompact
@@ -2162,7 +2509,7 @@ function AppWorkspaceShell() {
             data-testid="nav-tab-docs"
             aria-label="مستندات، راهنما و مراجع آموزشی SDD"
             aria-current={appMode === 'DOCS' ? 'page' : undefined}
-            title="مستندات، راهنما و مراجع آموزشی SDD (Alt+4)"
+            title="مستندات، راهنما و مراجع آموزشی SDD (Alt+5)"
             onClick={() => setAppMode('DOCS')}
             className={`fei-nav-btn flex items-center justify-center rounded-lg font-semibold whitespace-nowrap sm:shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               isNavCompact
@@ -2231,6 +2578,17 @@ function AppWorkspaceShell() {
           </button>
           <button
             type="button"
+            data-testid="header-ai-settings-btn"
+            onClick={() => setIsAiSettingsModalOpen(true)}
+            aria-label="تنظیمات پیشرفته هوش مصنوعی و مدل‌های OpenAI-Compatible"
+            title={`تنظیمات هوش مصنوعی (${activeAiProviderResolved.displayProvider}: ${activeAiProviderResolved.displayModel})`}
+            className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/50 dark:hover:bg-violet-900/60 border border-violet-200 dark:border-violet-500/40 text-[11px] font-bold text-violet-700 dark:text-violet-200 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+          >
+            <Settings2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">مدل AI</span>
+          </button>
+          <button
+            type="button"
             data-testid="position-calc-trigger"
             onClick={() => setIsPositionCalcOpen(true)}
             aria-label="ماشین‌حساب مدیریت سرمایه و R:R"
@@ -2269,31 +2627,34 @@ function AppWorkspaceShell() {
         </div>
       </header>
 
-      {/* Market-First Context Bar & Symbol Explorer (only in chart/analysis modes) */}
-      {(appMode === 'WIZARD' || appMode === 'STUDIO') && (
-        <MarketSymbolSelector
-          currentAsset={currentAsset}
-          allAssets={allAvailableAssets}
-          customAssets={customAssets}
-          isMarketLoading={isMarketLoading}
-          liveSourceLabel={liveSourceLabel}
-          onRefreshMarketData={() => void refreshMarketData()}
-          onSelectAsset={asset => {
-            registerCustomMarketAsset(asset);
-            const isBuiltInCurated =
-              SUPPORTED_ASSETS.some(a => a.id === asset.id) ||
-              CURATED_MARKET_CATALOG.some(a => a.id === asset.id);
-            if (!isBuiltInCurated) {
-              setCustomAssets(prev => [asset, ...prev.filter(a => a.id !== asset.id)].slice(0, 12));
-            }
-            setSelectedAssetId(asset.id);
-            if (asset.marketType === 'TSE_IRAN' && (selectedTimeframe === '1H' || selectedTimeframe === '15M')) {
-              setSelectedTimeframe('1D');
-            }
-            setStudioDrillStack([]);
-          }}
-          rightSlot={
-            appMode === 'STUDIO' ? (
+      {/* Global Market-First Symbol Switcher & Mobile-First Bottom Sheet (Active Across Entire App) */}
+      <MarketSymbolSelector
+        currentAsset={currentAsset}
+        allAssets={allAvailableAssets}
+        customAssets={customAssets}
+        isMarketLoading={isMarketLoading}
+        liveSourceLabel={liveSourceLabel}
+        latestPrice={globalPriceMeta.latestPrice}
+        priceChangePct={globalPriceMeta.priceChangePct}
+        externalOpenNonce={symbolExplorerOpenNonce}
+        onRefreshMarketData={() => void refreshMarketData()}
+        onSelectAsset={asset => {
+          registerCustomMarketAsset(asset);
+          const isBuiltInCurated =
+            SUPPORTED_ASSETS.some(a => a.id === asset.id) ||
+            CURATED_MARKET_CATALOG.some(a => a.id === asset.id);
+          if (!isBuiltInCurated) {
+            setCustomAssets(prev => [asset, ...prev.filter(a => a.id !== asset.id)].slice(0, 12));
+          }
+          setSelectedAssetId(asset.id);
+          if (asset.marketType === 'TSE_IRAN' && (selectedTimeframe === '1H' || selectedTimeframe === '15M')) {
+            setSelectedTimeframe('1D');
+          }
+          setStudioDrillStack([]);
+        }}
+        rightSlot={
+          appMode === 'STUDIO' ? (
+            <div className="flex flex-wrap items-center gap-2 max-w-full">
               <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 font-mono text-xs overflow-x-auto scrollbar-none max-w-full">
                 {currentAsset.timeframes.map(tf => (
                   <button
@@ -2312,10 +2673,23 @@ function AppWorkspaceShell() {
                   </button>
                 ))}
               </div>
-            ) : undefined
-          }
-        />
-      )}
+              <button
+                type="button"
+                data-testid="studio-ai-settings-btn"
+                onClick={() => setIsAiSettingsModalOpen(true)}
+                title="تنظیمات پیشرفته هوش مصنوعی (Base URL، API Key مدل‌های OpenAI-Compatible و تست اتصال زنده)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/50 dark:hover:bg-violet-900/60 border border-violet-300/80 dark:border-violet-500/40 text-[11px] font-bold text-violet-800 dark:text-violet-200 whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Settings2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                <span>تنظیمات AI</span>
+                <span dir="ltr" className="hidden xl:inline font-mono text-[10px] opacity-80 max-w-[110px] truncate">
+                  {activeAiProviderResolved.displayModel}
+                </span>
+              </button>
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* Restored Local Draft Recovery Notice (shown only in analysis workspaces) */}
       {restoredDraftNotice && (appMode === 'WIZARD' || appMode === 'STUDIO') && (
@@ -2361,10 +2735,47 @@ function AppWorkspaceShell() {
           <WizardWorkspace
             asset={currentAsset}
             resetSignal={wizardResetCounter}
+            externalSyncNonce={wizardExternalSyncNonce}
             savedDraftByAsset={wizardDraftByAsset}
             onDraftChange={handleWizardDraftChange}
+            aiSyncJournal={aiWizardSyncJournal}
+            latestAiForecast={latestAiForecastByAsset[currentAsset.id] || null}
+            latestAiChatConclusion={latestAiChatConclusionByAsset[currentAsset.id] || null}
+            activeAiProviderLabel={`${activeAiProviderResolved.displayProvider} · ${activeAiProviderResolved.displayModel}`}
+            onOpenAiAdvisor={() => setAppMode('AI_ADVISOR')}
+            onOpenAiSettings={() => setIsAiSettingsModalOpen(true)}
+            onRunAiWizardAutopilot={handleRunAiWizardAutopilotFromWizard}
+            onSendWizardStateToChat={handleSendWizardStateToChat}
           />
         </main>
+      )}
+
+      {appMode === 'AI_ADVISOR' && (
+        <AiForecasterAndChatWorkspace
+          currentAsset={currentAsset}
+          allAssets={allAvailableAssets}
+          activeTimeframe={effectiveTimeframe}
+          activeScenario={effectiveActiveScenario}
+          currentPrice={effectiveCandles[effectiveCandles.length - 1]?.close}
+          wizardDraft={wizardDraftByAsset[currentAsset.id] || null}
+          wizardSyncJournal={aiWizardSyncJournal}
+          providerSettings={aiProviderSettings}
+          capabilities={aiCapabilities}
+          queuedChatPrompt={queuedAiChatPrompt}
+          onSaveProviderSettings={handleSaveAiProviderSettings}
+          onOpenProviderSettings={() => setIsAiSettingsModalOpen(true)}
+          onChatConclusionUpdated={conclusion =>
+            setLatestAiChatConclusionByAsset(prev => ({ ...prev, [conclusion.assetId]: conclusion }))
+          }
+          onApplyWizardCommand={handleApplyAiWizardCommand}
+          onForecastUpdated={fc =>
+            setLatestAiForecastByAsset(prev => ({ ...prev, [fc.assetId]: fc }))
+          }
+          onSelectGlobalAsset={handleSelectAssetFromAi}
+          onOpenGlobalSymbolExplorer={openGlobalSymbolExplorer}
+          onOpenWizardAtStep={handleOpenWizardAtStepFromAi}
+          onOpenInStudio={handleOpenInStudioFromAi}
+        />
       )}
 
       {appMode === 'STUDIO' && (() => {
@@ -2831,6 +3242,7 @@ function AppWorkspaceShell() {
         onToggleAudit={handleToggleAuditPanel}
         onToggleTheme={toggleColorMode}
         onOpenCalculator={() => setIsPositionCalcOpen(true)}
+        onOpenSymbolExplorer={openGlobalSymbolExplorer}
         onSelectTimeframe={tf => {
           setStudioDrillStack([]);
           setSelectedTimeframe(tf);
@@ -2853,6 +3265,20 @@ function AppWorkspaceShell() {
         initialEntryPrice={calcSeedPrices.entry}
         initialStopPrice={calcSeedPrices.stop}
         initialTargetPrice={calcSeedPrices.target}
+      />
+
+      {/* Global Advanced AI Provider Settings Modal (accessible from Wizard, Studio Workbench, Header & AI Tab) */}
+      <AiProviderSettingsModal
+        isOpen={isAiSettingsModalOpen}
+        onClose={() => setIsAiSettingsModalOpen(false)}
+        settings={aiProviderSettings}
+        geminiModels={
+          aiCapabilities?.models?.length
+            ? aiCapabilities.models
+            : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']
+        }
+        geminiConfigured={aiCapabilities?.geminiConfigured ?? true}
+        onSaveSettings={handleSaveAiProviderSettings}
       />
 
       {/* Safe In-App Confirmation Modal for Single-Asset Reset */}

@@ -19,15 +19,28 @@ export type AllowedGeminiModel = (typeof ALLOWED_GEMINI_MODELS)[number];
 let cachedClient: GoogleGenAI | null = null;
 let cachedKeySignature = '';
 
-export function isGeminiConfigured(): boolean {
+export function isGeminiConfigured(overrideApiKey?: string): boolean {
+  if (overrideApiKey && overrideApiKey.trim().length > 0) return true;
   return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0);
 }
 
-export function getGeminiClient(): GoogleGenAI {
+export function getGeminiClient(overrideApiKey?: string): GoogleGenAI {
+  const customKey = overrideApiKey?.trim();
+  if (customKey) {
+    return new GoogleGenAI({
+      apiKey: customKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build'
+        }
+      }
+    });
+  }
+
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new GeminiApiError(
-      'کلید اتصال Google Gemini روی سرور تنظیم نشده است. لطفاً در بخش Settings > Secrets کلید GEMINI_API_KEY را بررسی کنید.',
+      'کلید اتصال Google Gemini تنظیم نشده است. می‌توانید در پنجره تنظیمات هوش مصنوعی کلید API گوگل را وارد کنید یا کلید GEMINI_API_KEY را در سرور تنظیم نمایید.',
       503,
       'API_KEY_MISSING'
     );

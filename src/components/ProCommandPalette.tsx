@@ -19,7 +19,8 @@ import {
   Calculator,
   Clock,
   TrendingUp,
-  CornerDownLeft
+  CornerDownLeft,
+  Sparkles
 } from 'lucide-react';
 import type { MarketAssetConfig } from '../data/sampleMarketData';
 
@@ -37,13 +38,14 @@ interface ProCommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   isDark: boolean;
-  appMode: 'WIZARD' | 'STUDIO' | 'MCP_API' | 'DOCS';
+  appMode: 'WIZARD' | 'AI_ADVISOR' | 'STUDIO' | 'MCP_API' | 'DOCS';
   currentTimeframes: string[];
   quickAssets: MarketAssetConfig[];
-  onNavigateMode: (mode: 'WIZARD' | 'STUDIO' | 'MCP_API' | 'DOCS') => void;
+  onNavigateMode: (mode: 'WIZARD' | 'AI_ADVISOR' | 'STUDIO' | 'MCP_API' | 'DOCS') => void;
   onToggleAudit: () => void;
   onToggleTheme: () => void;
   onOpenCalculator: () => void;
+  onOpenSymbolExplorer?: () => void;
   onSelectTimeframe: (tf: string) => void;
   onSelectAsset: (asset: MarketAssetConfig) => void;
 }
@@ -67,6 +69,7 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
   onToggleAudit,
   onToggleTheme,
   onOpenCalculator,
+  onOpenSymbolExplorer,
   onSelectTimeframe,
   onSelectAsset
 }) => {
@@ -86,11 +89,20 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
         onExecute: () => onNavigateMode('WIZARD')
       },
       {
+        id: 'nav-ai-advisor',
+        label: 'پیش‌بین چندتایم‌فریمی و چت‌بات تخصصی AI',
+        description: 'ماتریس ۱۵ دقیقه تا ماهانه، همگام‌ساز زنده ویزارد، پروایدرهای Gemini و OpenAI-Compatible',
+        category: 'NAVIGATION',
+        shortcut: 'Alt+2',
+        icon: <Sparkles className="w-4 h-4 text-violet-500" />,
+        onExecute: () => onNavigateMode('AI_ADVISOR')
+      },
+      {
         id: 'nav-studio',
         label: 'میزکار آزاد (Chart Studio)',
         description: 'تحلیل پیشرفته، ترسیم دستی و مدیریت سناریوها',
         category: 'NAVIGATION',
-        shortcut: 'Alt+2',
+        shortcut: 'Alt+3',
         icon: <LayoutGrid className="w-4 h-4 text-cyan-500" />,
         onExecute: () => onNavigateMode('STUDIO')
       },
@@ -99,7 +111,7 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
         label: 'MCP و API / Swagger',
         description: 'کاوشگر زنده ۷۳ ابزار، ۱۸ منبع، ۱۸ اسکیل و تست REST API',
         category: 'NAVIGATION',
-        shortcut: 'Alt+3',
+        shortcut: 'Alt+4',
         icon: <PlugZap className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />,
         onExecute: () => onNavigateMode('MCP_API')
       },
@@ -108,7 +120,7 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
         label: 'مستندات، راهنمای کاربری و آموزش الیوت پیشرفته / SDD',
         description: 'راهنمای ویزارد و ممیزی، مرجع ابزارها، جلسات آموزشی الیوت پیشرفته و کدهای مرجع',
         category: 'NAVIGATION',
-        shortcut: 'Alt+4',
+        shortcut: 'Alt+5',
         icon: <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
         onExecute: () => onNavigateMode('DOCS')
       },
@@ -121,6 +133,19 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
         icon: <ShieldCheck className="w-4 h-4 text-emerald-500" />,
         onExecute: onToggleAudit
       },
+      ...(onOpenSymbolExplorer
+        ? [
+            {
+              id: 'trade-symbol-explorer',
+              label: 'انتخاب سراسری بازار و نماد (بورس ایران، فارکس، کریپتو، طلا)',
+              description: 'باز کردن کاوشگر چندبازاره با واچ‌لیست نشان‌شده‌ها و جستجوی زنده',
+              category: 'TRADING' as const,
+              shortcut: 'Alt+S',
+              icon: <TrendingUp className="w-4 h-4 text-indigo-500" />,
+              onExecute: onOpenSymbolExplorer
+            }
+          ]
+        : []),
       {
         id: 'trade-calc',
         label: 'ماشین‌حساب مدیریت سرمایه و ریسک به ریوارد (R:R)',
@@ -179,6 +204,7 @@ export const ProCommandPalette: React.FC<ProCommandPaletteProps> = ({
     onToggleAudit,
     onToggleTheme,
     onOpenCalculator,
+    onOpenSymbolExplorer,
     onSelectTimeframe,
     onSelectAsset
   ]);

@@ -8,6 +8,7 @@
  *  - In-App MCP Inspector Bridge (`/api/mcp/manifest`, `/api/mcp/execute`)
  */
 
+import 'dotenv/config';
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -36,7 +37,9 @@ import {
   ALLOWED_GEMINI_MODELS,
   GeminiApiError,
   formatGeminiError,
-  isGeminiConfigured
+  getGeminiClient,
+  isGeminiConfigured,
+  resolveSafeGeminiModel
 } from './src/server/geminiClient.ts';
 import {
   generateGeminiForecastSynthesis,
@@ -46,6 +49,11 @@ import {
   AGENT_SKILL_PRESETS,
   runElliottAgentGraph
 } from './src/server/elliottAgentGraph.ts';
+import {
+  listOpenAiCompatibleModels,
+  sanitizeProviderConfig,
+  testOpenAiCompatibleConnection
+} from './src/server/openaiCompatibleClient.ts';
 import type { MarketType } from './src/types/elliott.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -194,6 +202,7 @@ async function startServer() {
       defaultModel: DEFAULT_GEMINI_MODEL,
       models: ALLOWED_GEMINI_MODELS,
       geminiConfigured: isGeminiConfigured(),
+      supportsOpenAiCompatible: true,
       skills: AGENT_SKILL_PRESETS,
       mcpCounts: {
         tools: MCP_TOOLS_CATALOG.length,
@@ -203,29 +212,138 @@ async function startServer() {
       graphNodes: [
         { id: 'router_node', labelFa: 'مسیریاب کانتکست' },
         { id: 'skill_loader_node', labelFa: 'بارگذار اسکیل MCP' },
-        { id: 'react_reason_node', labelFa: 'استدلال ReAct (جمینی)' },
-        { id: 'mcp_tool_node', labelFa: 'اجرای ابزارهای MCP' },
+        { id: 'react_reason_node', labelFa: 'استدلال ReAct' },
+        { id: 'mcp_tool_node', labelFa: 'اجرای ابزارهای MCP و ویزارد' },
         { id: 'synthesizer_node', labelFa: 'جمع‌بندی و ارزیابی' }
       ]
     });
   });
+
+  app.post('/api/ai/openai/models', aiJson, async (req, res) => {
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+        baseUrl?: string;
+        apiKey?: string;
+        providerName?: string;
+      };
+      const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim().slice(0, 300) : '';
+      const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim().slice(0, 400) : undefined;
+      const providerName = typeof body.providerName === 'string' ? body.providerName.trim().slice(0, 64) : undefined;
+
+      const models = await listOpenAiCompatibleModels(baseUrl, apiKey, providerName);
+      res.json({ ok: true, models });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'خطا در دریافت لیست مدل‌های پروایدر';
+      res.status(400).json({ ok: false, error: msg });
+    }
+  });
+
+  app.post('/api/ai/openai/test', aiJson, async (req, res) => {
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+        baseUrl?: string;
+        apiKey?: string;
+        model?: string;
+        providerName?: string;
+      };
+      const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim().slice(0, 300) : '';
+      const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim().slice(0, 400) : undefined;
+      const model = typeof body.model === 'string' ? body.model.trim().slice(0, 120) : undefined;
+      const providerName =
+        typeof body.providerName === 'string' ? body.providerName.trim().slice(0, 64) : undefined;
+
+      if (!baseUrl) {
+        res.status(400).json({ ok: false, error: 'آدرس Base URL الزامی است.' });
+        return;
+      }
+
+      const result = await testOpenAiCompatibleConnection({
+        baseUrl,
+        apiKey,
+        model,
+        providerName
+      });
+      res.json(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تست اتصال زنده با پروایدر ناموفق بود.';
+      res.status(400).json({ ok: false, error: msg });
+    }
+  });
+
+  app.post('/api/ai/gemini/test', aiJson, async (req, res) => {
+    const t0 = Date.now();
+    try {
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
+        apiKey?: string;
+        model?: string;
+      };
+      const customApiKey = typeof body.apiKey === 'string' ? body.apiKey.trim().slice(0, 400) : undefined;
+      const model = resolveSafeGeminiModel(
+        typeof body.model === 'string' ? body.model.trim().slice(0, 120) : undefined
+      );
+
+      if (!isGeminiConfigured(customApiKey)) {
+        res.status(400).json({
+          ok: false,
+          error: 'کلید API گوگل وارد نشده و کلید پیش‌فرض سرور نیز تنظیم نشده است.'
+        });
+        return;
+      }
+
+      const ai = getGeminiClient(customApiKey);
+      const probe = await ai.models.generateContent({
+        model,
+        contents: 'فقط عدد 1 را برگردان.'
+      });
+      const latencyMs = Math.max(1, Date.now() - t0);
+      const replyPreview = (probe.text || '').trim().slice(0, 80);
+      res.json({
+        ok: true,
+        modelChecked: model,
+        latencyMs,
+        usingCustomKey: Boolean(customApiKey),
+        replyPreview,
+        summaryFa: `اتصال زنده به Google Gemini (${model}) با ${customApiKey ? 'کلید اختصاصی شما' : 'کلید پیش‌فرض سرور'} برقرار شد (${latencyMs}ms).`
+      });
+    } catch (err) {
+      const formatted = err instanceof GeminiApiError ? err : formatGeminiError(err);
+      res.status(formatted.statusCode).json({
+        ok: false,
+        code: formatted.code,
+        error: formatted.message
+      });
+    }
+  });
+
+  const ALLOWED_MARKET_TYPES = new Set<MarketType>(['CRYPTO', 'FOREX', 'COMMODITY', 'TSE_IRAN']);
+  const sanitizeMarketType = (val: unknown): MarketType | undefined =>
+    typeof val === 'string' && ALLOWED_MARKET_TYPES.has(val as MarketType) ? (val as MarketType) : undefined;
+  const sanitizeThinkingLevel = (val: unknown): 'LOW' | 'MEDIUM' | 'HIGH' | undefined => {
+    if (typeof val !== 'string') return undefined;
+    const up = val.trim().toUpperCase();
+    if (up === 'LOW' || up === 'MEDIUM' || up === 'HIGH') return up;
+    return undefined;
+  };
 
   app.post('/api/ai/forecast', aiJson, async (req, res) => {
     try {
       const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
         assetId?: string;
         symbol?: string;
-        marketType?: MarketType;
+        marketType?: unknown;
         query?: string;
         includeAiSynthesis?: boolean;
         model?: string;
-        thinkingLevel?: string;
+        thinkingLevel?: unknown;
+        providerConfig?: unknown;
       };
+
+      const providerConfig = body.providerConfig ? sanitizeProviderConfig(body.providerConfig) : undefined;
 
       const forecast = await runMultiTimeframeForecast({
         assetId: typeof body.assetId === 'string' ? body.assetId.trim().slice(0, 64) : undefined,
         symbol: typeof body.symbol === 'string' ? body.symbol.trim().slice(0, 64) : undefined,
-        marketType: body.marketType,
+        marketType: sanitizeMarketType(body.marketType),
         query: typeof body.query === 'string' ? body.query.trim().slice(0, 64) : undefined
       });
 
@@ -233,8 +351,9 @@ async function startServer() {
       let aiError: string | undefined;
       if (body.includeAiSynthesis !== false) {
         const synth = await generateGeminiForecastSynthesis(forecast, {
-          model: typeof body.model === 'string' ? body.model : undefined,
-          thinkingLevel: typeof body.thinkingLevel === 'string' ? body.thinkingLevel : undefined
+          model: typeof body.model === 'string' ? body.model.trim().slice(0, 120) : undefined,
+          thinkingLevel: sanitizeThinkingLevel(body.thinkingLevel),
+          providerConfig
         });
         aiSynthesis = synth.synthesis;
         aiError = synth.error;
@@ -258,47 +377,137 @@ async function startServer() {
       const body = (req.body && typeof req.body === 'object' ? req.body : {}) as {
         message?: string;
         history?: Array<{ role: 'user' | 'assistant'; content: string }>;
-        activeContext?: {
-          assetId?: string;
-          symbol?: string;
-          name?: string;
-          marketType?: MarketType;
-          timeframe?: string;
-          activePattern?: string;
-          currentWave?: string;
-          currentPrice?: number;
-        };
+        messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+        activeContext?: Record<string, unknown>;
+        assetContext?: Record<string, unknown>;
+        wizardContext?: Record<string, unknown>;
         skillId?: string;
         model?: string;
-        thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH';
+        thinkingLevel?: unknown;
       };
 
-      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
+      const rawMessagesList = Array.isArray(body.messages)
+        ? body.messages.filter(
+            m =>
+              m &&
+              (m.role === 'user' || m.role === 'assistant') &&
+              typeof m.content === 'string' &&
+              m.content.trim().length > 0
+          )
+        : [];
+
+      let message = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
+      let fallbackHistory: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+      if (!message && rawMessagesList.length > 0) {
+        const lastEntry = rawMessagesList[rawMessagesList.length - 1];
+        if (lastEntry.role === 'user') {
+          message = lastEntry.content.trim().slice(0, 4000);
+          fallbackHistory = rawMessagesList.slice(0, -1);
+        }
+      }
       if (!message) {
         res.status(400).json({ ok: false, error: 'متن پیام نمی‌تواند خالی باشد.' });
         return;
       }
 
-      const history = Array.isArray(body.history)
-        ? body.history
-            .filter(
-              h =>
-                h &&
-                (h.role === 'user' || h.role === 'assistant') &&
-                typeof h.content === 'string' &&
-                h.content.trim().length > 0
-            )
-            .slice(-12)
-            .map(h => ({ role: h.role, content: h.content.slice(0, 3000) }))
-        : [];
+      const historySource = Array.isArray(body.history) && body.history.length > 0 ? body.history : fallbackHistory;
+      const history = historySource
+        .filter(
+          h =>
+            h &&
+            (h.role === 'user' || h.role === 'assistant') &&
+            typeof h.content === 'string' &&
+            h.content.trim().length > 0
+        )
+        .slice(-12)
+        .map(h => ({ role: h.role, content: h.content.slice(0, 3000) }));
+
+      const rawCtx =
+        body.activeContext && typeof body.activeContext === 'object'
+          ? body.activeContext
+          : body.assetContext && typeof body.assetContext === 'object'
+          ? { ...body.assetContext, wizardContext: body.wizardContext }
+          : undefined;
+      const sanitizedContext = rawCtx
+        ? {
+            assetId: typeof rawCtx.assetId === 'string' ? rawCtx.assetId.trim().slice(0, 64) : undefined,
+            symbol: typeof rawCtx.symbol === 'string' ? rawCtx.symbol.trim().slice(0, 64) : undefined,
+            name: typeof rawCtx.name === 'string' ? rawCtx.name.trim().slice(0, 96) : undefined,
+            marketType: sanitizeMarketType(rawCtx.marketType),
+            timeframe: typeof rawCtx.timeframe === 'string' ? rawCtx.timeframe.trim().slice(0, 12) : undefined,
+            activePattern: typeof rawCtx.activePattern === 'string' ? rawCtx.activePattern.trim().slice(0, 64) : undefined,
+            currentWave: typeof rawCtx.currentWave === 'string' ? rawCtx.currentWave.trim().slice(0, 64) : undefined,
+            currentPrice:
+              typeof rawCtx.currentPrice === 'number' && Number.isFinite(rawCtx.currentPrice) && rawCtx.currentPrice >= 0
+                ? rawCtx.currentPrice
+                : undefined
+          }
+        : undefined;
+
+      const rawWizard = body.activeContext && typeof body.activeContext === 'object'
+        ? (body.activeContext as Record<string, unknown>).wizardContext
+        : undefined;
+      const sanitizedWizardContext =
+        rawWizard && typeof rawWizard === 'object'
+          ? {
+              step:
+                (rawWizard as Record<string, unknown>).step === 2 || (rawWizard as Record<string, unknown>).step === 3
+                  ? ((rawWizard as Record<string, unknown>).step as 2 | 3)
+                  : (1 as const),
+              step1Phase:
+                (rawWizard as Record<string, unknown>).step1Phase === 'BOTTOM'
+                  ? ('BOTTOM' as const)
+                  : ('TIMEFRAMES' as const),
+              confirmedHighestTF:
+                typeof (rawWizard as Record<string, unknown>).confirmedHighestTF === 'string'
+                  ? String((rawWizard as Record<string, unknown>).confirmedHighestTF).slice(0, 8)
+                  : '1M',
+              confirmedLowestTF:
+                typeof (rawWizard as Record<string, unknown>).confirmedLowestTF === 'string'
+                  ? String((rawWizard as Record<string, unknown>).confirmedLowestTF).slice(0, 8)
+                  : '15M',
+              absoluteBottomPrice:
+                typeof (rawWizard as Record<string, unknown>).absoluteBottomPrice === 'number'
+                  ? ((rawWizard as Record<string, unknown>).absoluteBottomPrice as number)
+                  : 0,
+              macroScenarioCount:
+                typeof (rawWizard as Record<string, unknown>).macroScenarioCount === 'number'
+                  ? ((rawWizard as Record<string, unknown>).macroScenarioCount as number)
+                  : 0,
+              validMacroScenarioCount:
+                typeof (rawWizard as Record<string, unknown>).validMacroScenarioCount === 'number'
+                  ? ((rawWizard as Record<string, unknown>).validMacroScenarioCount as number)
+                  : 0,
+              activeMacroName:
+                typeof (rawWizard as Record<string, unknown>).activeMacroName === 'string'
+                  ? String((rawWizard as Record<string, unknown>).activeMacroName).slice(0, 80)
+                  : undefined,
+              fractalNodeCount:
+                typeof (rawWizard as Record<string, unknown>).fractalNodeCount === 'number'
+                  ? ((rawWizard as Record<string, unknown>).fractalNodeCount as number)
+                  : 0,
+              drillDepth:
+                typeof (rawWizard as Record<string, unknown>).drillDepth === 'number'
+                  ? ((rawWizard as Record<string, unknown>).drillDepth as number)
+                  : 0
+            }
+          : undefined;
+
+      const providerConfig =
+        (body as Record<string, unknown>).providerConfig
+          ? sanitizeProviderConfig((body as Record<string, unknown>).providerConfig)
+          : undefined;
 
       const agentResult = await runElliottAgentGraph({
         message,
         history,
-        activeContext: body.activeContext,
-        skillId: typeof body.skillId === 'string' ? body.skillId : undefined,
-        model: typeof body.model === 'string' ? body.model : undefined,
-        thinkingLevel: body.thinkingLevel
+        activeContext: sanitizedContext
+          ? { ...sanitizedContext, wizardContext: sanitizedWizardContext }
+          : undefined,
+        skillId: typeof body.skillId === 'string' ? body.skillId.trim().slice(0, 64) : undefined,
+        model: typeof body.model === 'string' ? body.model.trim().slice(0, 120) : undefined,
+        thinkingLevel: sanitizeThinkingLevel(body.thinkingLevel),
+        providerConfig
       });
 
       res.json({
@@ -615,6 +824,26 @@ async function startServer() {
   };
   app.get('/api/swagger', renderSwaggerHtml);
   app.get('/api/docs', renderSwaggerHtml);
+
+  // Ensure any unmatched /api/* path or Express middleware error returns JSON (never HTML)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ ok: false, error: 'مسیر API درخواستی یافت نشد.' });
+  });
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith('/api')) {
+        const msg = err instanceof Error ? err.message : 'خطای داخلی سرور API';
+        res.status(400).json({ ok: false, error: msg });
+        return;
+      }
+      next(err);
+    }
+  );
 
   // ---------------------------------------------------------------------------
   // Frontend Serving (Vite Dev Middleware or Dist Bundle)

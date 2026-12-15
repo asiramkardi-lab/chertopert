@@ -8,7 +8,7 @@
  * and a pixel-accurate coordinate bridge for interactive Elliott Wave & PRZ/TMV overlays.
  */
 
-import React, { useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, forwardRef } from 'react';
+import React, { useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import {
@@ -150,6 +150,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
     const committedDatasetKeyRef = useRef<string>('');
     const settledDatasetKeyRef = useRef<string>('');
     const pricePrecisionRef = useRef<number>(2);
+    const [chartInstanceSeq, setChartInstanceSeq] = useState<number>(0);
 
     scaleModeRef.current = scaleMode;
 
@@ -251,8 +252,8 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       return { lo: 90, hi: 110 };
     }, [displayCandles]);
 
-    // Mount TradingView Lightweight Charts instance once
-    useEffect(() => {
+    // Mount TradingView Lightweight Charts instance once BEFORE series hydration layout effect runs
+    useIsomorphicLayoutEffect(() => {
       const el = containerRef.current;
       if (!el) return;
 
@@ -366,6 +367,10 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
 
       chartRef.current = chart;
       isReadyRef.current = true;
+      prevDatasetKeyRef.current = '';
+      committedDatasetKeyRef.current = '';
+      settledDatasetKeyRef.current = '';
+      setChartInstanceSeq(s => s + 1);
       onAvailabilityRef.current?.(true);
 
       const handleLogicalRange = () => {
@@ -519,7 +524,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       });
 
       scheduleViewportSync();
-    }, [scaleMode, invertScale, magnetMode, autoScale, timeframe, lockNavigation]);
+    }, [chartInstanceSeq, scaleMode, invertScale, magnetMode, autoScale, timeframe, lockNavigation]);
 
     // Sync graphical layout & grid theme options live
     useEffect(() => {
@@ -560,6 +565,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
         }
       });
     }, [
+      chartInstanceSeq,
       activeTheme.priceAction.backgroundColor,
       activeTheme.priceAction.gridColor,
       activeTheme.priceAction.gridOpacity
@@ -958,10 +964,12 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
       settleTimerRef.current = window.setTimeout(() => {
         if (committedDatasetKeyRef.current === datasetKey && settledDatasetKeyRef.current !== datasetKey) {
           settledDatasetKeyRef.current = datasetKey;
+          lastViewportSigRef.current = '';
         }
         scheduleViewportSync(true, 10);
       }, 90);
     }, [
+      chartInstanceSeq,
       candles,
       displayCandles,
       datasetBounds,

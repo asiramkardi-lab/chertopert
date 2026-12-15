@@ -47,6 +47,8 @@ import { ScenarioManager } from '../src/components/ScenarioManager';
 import { ScenarioDashboardPanel } from '../src/components/ScenarioDashboardPanel';
 import { WizardStep2Scenarios } from '../src/components/WizardStep2Scenarios';
 import { WizardStep3DrillDown } from '../src/components/WizardStep3DrillDown';
+import { MarketSymbolSelector } from '../src/components/MarketSymbolSelector';
+import { SUPPORTED_ASSETS } from '../src/data/sampleMarketData';
 import { TargetProjectionEngine } from '../src/engine/targetProjectionEngine';
 
 const BASE_TS = 1_700_000_000_000;
@@ -922,5 +924,26 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
     );
     expect(htmlDocs).toContain('mcp-docs-reference');
     expect(htmlDocs).toContain('mcp-docs-audit-guide');
+
+    const htmlGlobalSymbolBar = renderToString(
+      <MarketSymbolSelector
+        currentAsset={SUPPORTED_ASSETS[0]}
+        allAssets={SUPPORTED_ASSETS}
+        customAssets={[]}
+        isMarketLoading={false}
+        liveSourceLabel="Binance Spot"
+        latestPrice={94250.5}
+        priceChangePct={2.45}
+        onSelectAsset={noop}
+        onRefreshMarketData={noop}
+      />
+    );
+    expect(htmlGlobalSymbolBar).toContain('global-market-symbol-bar');
+    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-TSE_IRAN');
+    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-FOREX');
+    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-CRYPTO');
+    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-COMMODITY');
+    expect(htmlGlobalSymbolBar).toContain('94,250.50');
+    expect(htmlGlobalSymbolBar).toContain('+2.45%');
   });
 });

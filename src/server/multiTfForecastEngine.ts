@@ -9,13 +9,13 @@
 
 import { Type } from '@google/genai';
 import type { Candle, MarketType, PatternFamily, WaveDirection, WaveScenario } from '../types/elliott.ts';
-import { DEGREE_CONFIGS, PATTERN_LABELS_FA } from '../types/elliott.ts';
-import { RulesEngine } from '../engine/rulesEngine.ts';
+import { PATTERN_LABELS_FA, RulesEngine } from '../engine/rulesEngine.ts';
 import { TargetProjectionEngine } from '../engine/targetProjectionEngine.ts';
 import { BahariExpectedPathEngine } from '../engine/bahariExpectedPathEngine.ts';
 import { AnglePenetrationEngine } from '../engine/anglePenetrationEngine.ts';
 import { SmartRuleAlertEngine } from '../engine/smartRuleAlertEngine.ts';
-import { getDegreeForTimeframe } from '../engine/fractalEngine.ts';
+import { auditAndSelectStrict19SessionScenarios } from '../engine/elliottStrictSelector.ts';
+import { DEGREE_CONFIGS, getDegreeForTimeframe } from '../engine/fractalEngine.ts';
 import {
   PRESET_ASSETS,
   loadMultiTfForRoute,
@@ -31,6 +31,10 @@ import {
   resolveSafeGeminiModel,
   resolveThinkingLevel
 } from './geminiClient.ts';
+import {
+  callOpenAiCompatibleChat,
+  type LlmProviderConfig
+} from './openaiCompatibleClient.ts';
 
 export type TradeActionSignal =
   | 'STRONG_BUY'
@@ -105,6 +109,7 @@ export interface MultiTimeframeAiSynthesis {
   macroToMicroAlignmentFa: string;
   keyRisksFa: string[];
   model: string;
+  providerLabel?: string;
   usageMetadata?: {
     promptTokenCount?: number;
     candidatesTokenCount?: number;
@@ -176,7 +181,7 @@ function analyzeSingleTimeframe(
   marketType: MarketType
 ): TimeframeForecastRow {
   const degree = getDegreeForTimeframe(tf);
-  const degreeLabelFa = DEGREE_CONFIGS[degree]?.persianName || degree;
+  const degreeLabelFa = DEGREE_CONFIGS[degree]?.nameFa || degree;
 
   // Enforce Advanced Elliott 4-degree / >=4H floor for Tehran Stock Exchange
   if (marketType === 'TSE_IRAN' && (tf === '15M' || tf === '1H')) {
@@ -245,9 +250,13 @@ function analyzeSingleTimeframe(
     };
   }
 
-  // Run deterministic 19-session Advanced Elliott candidate discovery
+  // Run deterministic 19-session Advanced Elliott candidate discovery + strict live-coverage & 19-session audit ranking
   const candidates: WaveScenario[] = RulesEngine.generateCandidateScenarios(candles, tf, degree);
-  const primary = candidates[0];
+  const strictSelection = auditAndSelectStrict19SessionScenarios(candidates, candles, {
+    maxKept: 4,
+    requireCurrentCoverage: true
+  });
+  const primary = strictSelection.kept[0] || candidates[0];
 
   if (!primary || primary.vertices.length < 2) {
     return {
@@ -281,33 +290,37 @@ function analyzeSingleTimeframe(
 
   const projection = TargetProjectionEngine.projectScenario(primary, candles);
   const expectedPath = BahariExpectedPathEngine.buildExpectedPath(primary, candles);
-  const angleReport = AnglePenetrationEngine.analyzeAngleAndPenetration(primary, candles);
-  const smartAudit = SmartRuleAlertEngine.auditScenario(primary, candles);
+  const angleReport = AnglePenetrationEngine.analyze(primary, candles);
+  const smartAudit = SmartRuleAlertEngine.evaluateScenario(primary, candles);
 
   const primaryPrz = projection?.przZones?.[0] || null;
   const entryZone = primaryPrz
-    ? { low: roundSmart(Math.min(primaryPrz.low, primaryPrz.high)), high: roundSmart(Math.max(primaryPrz.low, primaryPrz.high)) }
+    ? {
+        low: roundSmart(Math.min(primaryPrz.lowPrice, primaryPrz.highPrice)),
+        high: roundSmart(Math.max(primaryPrz.lowPrice, primaryPrz.highPrice))
+      }
     : null;
 
-  // Determine directional next expected leg from Expected Path Engine
-  const firstLeg = expectedPath?.legs?.[0] || null;
-  const secondLeg = expectedPath?.legs?.[1] || null;
+  // Determine directional next expected leg from Expected Path Engine (points[0] is ANCHOR; points[1..] are projected legs)
+  const projectedPoints = (expectedPath?.points || []).filter(pt => pt.phaseKind !== 'ANCHOR');
+  const firstLeg = projectedPoints[0] || null;
+  const secondLeg = projectedPoints[1] || null;
   const nextDir: WaveDirection = firstLeg
-    ? firstLeg.targetPrice >= currentPrice
+    ? firstLeg.price >= currentPrice
       ? 'BULLISH'
       : 'BEARISH'
-    : primary.direction;
+    : expectedPath?.nextDirection || primary.direction;
 
   // Build targets from Expected Path + TargetProjectionEngine
   const rawTargets: Array<{ label: string; price: number }> = [];
-  if (firstLeg && Number.isFinite(firstLeg.targetPrice) && firstLeg.targetPrice > 0) {
-    rawTargets.push({ label: `هدف موج ${firstLeg.label}`, price: firstLeg.targetPrice });
+  if (firstLeg && Number.isFinite(firstLeg.price) && firstLeg.price > 0) {
+    rawTargets.push({ label: `هدف موج ${firstLeg.label}`, price: firstLeg.price });
   }
-  if (secondLeg && Number.isFinite(secondLeg.targetPrice) && secondLeg.targetPrice > 0) {
+  if (secondLeg && Number.isFinite(secondLeg.price) && secondLeg.price > 0) {
     const sameSide =
-      nextDir === 'BULLISH' ? secondLeg.targetPrice > currentPrice : secondLeg.targetPrice < currentPrice;
+      nextDir === 'BULLISH' ? secondLeg.price > currentPrice : secondLeg.price < currentPrice;
     if (sameSide) {
-      rawTargets.push({ label: `هدف موج ${secondLeg.label}`, price: secondLeg.targetPrice });
+      rawTargets.push({ label: `هدف موج ${secondLeg.label}`, price: secondLeg.price });
     }
   }
   if (projection?.targets && projection.targets.length > 0) {
@@ -317,7 +330,7 @@ function analyzeSingleTimeframe(
       if (aligns && rawTargets.length < 3) {
         const duplicate = rawTargets.some(r => Math.abs(r.price - t.price) / Math.max(1e-9, currentPrice) < 0.008);
         if (!duplicate) {
-          rawTargets.push({ label: t.labelFa || t.label, price: t.price });
+          rawTargets.push({ label: t.label, price: t.price });
         }
       }
     }
@@ -413,14 +426,14 @@ function analyzeSingleTimeframe(
   const expectedPathSummaryFa =
     expectedPath?.summaryFa ||
     (firstLeg
-      ? `مسیر مورد انتظار: حرکت به سمت موج ${firstLeg.label} در تراز ${roundSmart(firstLeg.targetPrice).toLocaleString()}`
+      ? `مسیر مورد انتظار: حرکت به سمت موج ${firstLeg.label} در تراز ${roundSmart(firstLeg.price).toLocaleString()}`
       : 'در حال تکمیل موج فعلی');
 
   const rationaleParts: string[] = [];
   rationaleParts.push(`الگوی غالب «${patternLabelFa}» در وضعیت «${primary.currentWave}».`);
   if (firstLeg) {
     rationaleParts.push(
-      `گام بعدی مورد انتظار موج ${firstLeg.label} (${firstLeg.ratioLabel}) تا قیمت ${roundSmart(firstLeg.targetPrice).toLocaleString()} (${expectedMovePct >= 0 ? '+' : ''}${expectedMovePct}٪).`
+      `گام بعدی مورد انتظار موج ${firstLeg.label} (${firstLeg.ratioLabel}) تا قیمت ${roundSmart(firstLeg.price).toLocaleString()} (${expectedMovePct >= 0 ? '+' : ''}${expectedMovePct}٪).`
     );
   }
   if (riskRewardRatio !== null) {
@@ -452,10 +465,10 @@ function analyzeSingleTimeframe(
     ruleStatusFa,
     rationaleFa: rationaleParts.join(' '),
     expectedPathSummaryFa,
-    nextLegsPreview: (expectedPath?.legs || []).slice(0, 3).map(l => ({
-      label: l.label,
-      targetPrice: roundSmart(l.targetPrice),
-      ratioLabel: l.ratioLabel
+    nextLegsPreview: projectedPoints.slice(0, 3).map(pt => ({
+      label: pt.label,
+      targetPrice: roundSmart(pt.price),
+      ratioLabel: pt.ratioLabel
     }))
   };
 }
@@ -598,7 +611,12 @@ export async function runMultiTimeframeForecast(params: {
   let dataByTf: Record<string, Candle[]> = {};
   let sourceLabel = 'داده واقعی بازار';
   try {
-    const loaded = await loadMultiTfForRoute(route, requestedTfs);
+    const loaded = await Promise.race([
+      loadMultiTfForRoute(route, requestedTfs),
+      new Promise<never>((_resolve, reject) =>
+        setTimeout(() => reject(new Error('Multi-TF live data fetch timeout')), 7500)
+      )
+    ]);
     dataByTf = loaded.dataByTf;
     sourceLabel = loaded.sourceLabel;
   } catch {
@@ -636,37 +654,23 @@ export async function runMultiTimeframeForecast(params: {
 
 export async function generateGeminiForecastSynthesis(
   forecast: MultiTimeframeForecastResult,
-  options?: { model?: string; thinkingLevel?: string }
+  options?: { model?: string; thinkingLevel?: string; providerConfig?: LlmProviderConfig }
 ): Promise<{ synthesis: MultiTimeframeAiSynthesis | null; error?: string }> {
-  if (!isGeminiConfigured()) {
-    return {
-      synthesis: null,
-      error: 'کلید اتصال Google Gemini روی سرور تنظیم نشده است. نتایج ماتریس قطعی امواج الیوت در بالا نمایش داده شده است.'
-    };
-  }
+  const compactMatrix = forecast.rows.map(r => ({
+    tf: r.timeframe,
+    allowed: r.allowed,
+    signal: r.signal,
+    pattern: r.patternLabelFa,
+    wave: r.currentWave,
+    confidence: r.confidencePct,
+    expectedMovePct: r.expectedMovePct,
+    entryZone: r.entryZone,
+    stopLoss: r.stopLossPrice,
+    tp1: r.targets[0]?.price ?? null,
+    rr: r.riskRewardRatio
+  }));
 
-  try {
-    const ai = getGeminiClient();
-    const model = resolveSafeGeminiModel(options?.model || DEFAULT_GEMINI_MODEL);
-    const thinkingLevel = resolveThinkingLevel(options?.thinkingLevel || 'MEDIUM', model);
-
-    const compactMatrix = forecast.rows.map(r => ({
-      tf: r.timeframe,
-      allowed: r.allowed,
-      signal: r.signal,
-      pattern: r.patternLabelFa,
-      wave: r.currentWave,
-      confidence: r.confidencePct,
-      expectedMovePct: r.expectedMovePct,
-      entryZone: r.entryZone,
-      stopLoss: r.stopLossPrice,
-      tp1: r.targets[0]?.price ?? null,
-      rr: r.riskRewardRatio
-    }));
-
-    const response = await ai.models.generateContent({
-      model,
-      contents: `نماد: ${forecast.name} (${forecast.symbol}) — بازار: ${forecast.marketType} — قیمت فعلی: ${forecast.currentPrice}
+  const userPrompt = `نماد: ${forecast.name} (${forecast.symbol}) — بازار: ${forecast.marketType} — قیمت فعلی: ${forecast.currentPrice}
 اجماع چندتایم‌فریمی: ${forecast.consensus.overallSignalFa} (امتیاز ${forecast.consensus.overallScore}، همگرایی ${forecast.consensus.alignmentPct}٪)
 گرایش کلان: ${forecast.consensus.macroBiasFa}
 زمان‌بندی ریز: ${forecast.consensus.microTimingFa}
@@ -674,11 +678,88 @@ export async function generateGeminiForecastSynthesis(
 ماتریس تایم‌فریم‌ها (از ۱۵ دقیقه تا ماهانه):
 ${JSON.stringify(compactMatrix)}
 
-به زبان فارسی روان، حرفه‌ای و دقیق بر اساس اصول الیوت پیشرفته (۱۹ جلسه، قوانین سه‌گانه، PRZ/TMV، کانال‌بندی و سقف ۴ درجه بورس ایران) تحلیل اجرایی خرید یا فروش این نماد را بنویس.`,
+به زبان فارسی روان، حرفه‌ای و دقیق بر اساس اصول الیوت پیشرفته (۱۹ جلسه، قوانین سه‌گانه، PRZ/TMV، کانال‌بندی و سقف ۴ درجه بورس ایران) تحلیل اجرایی خرید یا فروش این نماد را بنویس.`;
+
+  const systemInstruction =
+    'تو تحلیلگر ارشد امواج الیوت پیشرفته هستی. فقط بر اساس اعداد واقعی ماتریس ارائه‌شده پاسخ بده و هرگز عدد یا سطح قیمتی ساختگی اختراع نکن. پاسخ کوتاه، شفاف و عملیاتی باشد.';
+
+  // OpenAI-Compatible Provider Path
+  if (options?.providerConfig?.provider === 'OPENAI_COMPATIBLE') {
+    const cfg = options.providerConfig;
+    try {
+      const jsonSystemInstruction = `${systemInstruction}
+خروجی را دقیقاً به صورت یک شیء JSON معتبر با کلیدهای زیر برگردان و هیچ متن اضافی بیرون JSON ننویس:
+{"executiveSummaryFa":"...","actionPlanFa":"...","macroToMicroAlignmentFa":"...","keyRisksFa":["...","..."]}`;
+
+      const result = await callOpenAiCompatibleChat({
+        config: cfg,
+        messages: [
+          { role: 'system', content: jsonSystemInstruction },
+          { role: 'user', content: userPrompt }
+        ],
+        jsonMode: true,
+        temperature: 0.2
+      });
+
+      let rawJson = result.text.trim();
+      const fenced = rawJson.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fenced && fenced[1]) rawJson = fenced[1].trim();
+      const firstBrace = rawJson.indexOf('{');
+      const lastBrace = rawJson.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        rawJson = rawJson.slice(firstBrace, lastBrace + 1);
+      }
+
+      const parsed = JSON.parse(rawJson || '{}') as {
+        executiveSummaryFa?: string;
+        actionPlanFa?: string;
+        macroToMicroAlignmentFa?: string;
+        keyRisksFa?: string[];
+      };
+
+      return {
+        synthesis: {
+          executiveSummaryFa: parsed.executiveSummaryFa || forecast.consensus.macroBiasFa,
+          actionPlanFa: parsed.actionPlanFa || forecast.consensus.microTimingFa,
+          macroToMicroAlignmentFa:
+            parsed.macroToMicroAlignmentFa || forecast.consensus.conflictWarningFa || forecast.consensus.macroBiasFa,
+          keyRisksFa: Array.isArray(parsed.keyRisksFa) && parsed.keyRisksFa.length > 0 ? parsed.keyRisksFa.slice(0, 4) : [],
+          model: result.modelUsed,
+          providerLabel: cfg.providerName || 'OpenAI-Compatible',
+          usageMetadata: result.usage
+        }
+      };
+    } catch (err) {
+      return {
+        synthesis: null,
+        error: err instanceof Error ? err.message : 'خطا در دریافت جمع‌بندی از پروایدر OpenAI-Compatible'
+      };
+    }
+  }
+
+  // Default Google Gemini Path (supports optional user-supplied Gemini API key via server proxy)
+  const customGeminiKey =
+    options?.providerConfig?.provider === 'GEMINI' ? options.providerConfig.apiKey : undefined;
+
+  if (!isGeminiConfigured(customGeminiKey)) {
+    return {
+      synthesis: null,
+      error:
+        'کلید اتصال Google Gemini تنظیم نشده است. می‌توانید در پنجره تنظیمات هوش مصنوعی کلید API گوگل را وارد کنید. نتایج ماتریس قطعی امواج الیوت در بالا نمایش داده شده است.'
+    };
+  }
+
+  try {
+    const ai = getGeminiClient(customGeminiKey);
+    const model = resolveSafeGeminiModel(options?.model || DEFAULT_GEMINI_MODEL);
+    const thinkingLevel = resolveThinkingLevel(options?.thinkingLevel || 'MEDIUM', model);
+
+    const response = await ai.models.generateContent({
+      model,
+      contents: userPrompt,
       config: {
         ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
-        systemInstruction:
-          'تو تحلیلگر ارشد امواج الیوت پیشرفته هستی. فقط بر اساس اعداد واقعی ماتریس ارائه‌شده پاسخ بده و هرگز عدد یا سطح قیمتی ساختگی اختراع نکن. پاسخ کوتاه، شفاف و عملیاتی باشد.',
+        systemInstruction,
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -721,6 +802,7 @@ ${JSON.stringify(compactMatrix)}
           parsed.macroToMicroAlignmentFa || forecast.consensus.conflictWarningFa || forecast.consensus.macroBiasFa,
         keyRisksFa: Array.isArray(parsed.keyRisksFa) && parsed.keyRisksFa.length > 0 ? parsed.keyRisksFa.slice(0, 4) : [],
         model,
+        providerLabel: 'Google Gemini',
         usageMetadata: response.usageMetadata
           ? {
               promptTokenCount: response.usageMetadata.promptTokenCount,

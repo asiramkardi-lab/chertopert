@@ -197,6 +197,101 @@ html.dark {
   animation: feiFractalFocusIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Neon Fractal Wave Entrance & Luminous Tube Drawing (pathLength="100" — 100% zoom/pan invariant) */
+@keyframes feiNeonLegDraw {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.12;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes feiNeonAuraBreathe {
+  0%,
+  100% {
+    opacity: 0.52;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes feiNeonEnergyFlow {
+  0% {
+    stroke-dashoffset: 100;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes feiNeonVertexPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes feiNeonRingPulse {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.24);
+  }
+}
+
+.fei-neon-leg-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: feiNeonLegDraw 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fei-neon-subwave-draw {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: feiNeonLegDraw 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fei-neon-aura-breathe {
+  animation: feiNeonAuraBreathe 3s ease-in-out infinite;
+}
+
+.fei-neon-energy-flow {
+  stroke-dasharray: 14 86;
+  animation: feiNeonEnergyFlow 2.6s linear infinite;
+}
+
+.fei-neon-vertex-enter {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: feiNeonVertexPop 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fei-neon-ring-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: feiNeonRingPulse 2.4s ease-in-out infinite;
+}
+
 @keyframes feiFibLayerEnter {
   0% {
     opacity: 0;
@@ -310,6 +405,21 @@ html.dark {
   }
   .fei-wave-segment {
     transition: none;
+  }
+  .fei-neon-leg-draw,
+  .fei-neon-subwave-draw {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+    animation: none;
+    opacity: 1;
+  }
+  .fei-neon-aura-breathe,
+  .fei-neon-energy-flow,
+  .fei-neon-ring-pulse,
+  .fei-neon-vertex-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
   }
 }
 

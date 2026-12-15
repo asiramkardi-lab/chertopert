@@ -151,14 +151,21 @@ describe('TSETMC & Forex (yf) Market Data Pipelines', () => {
     expect(fxData['1D'][0].close).toBeGreaterThan(0.8);
   });
 
-  it('provides distinct curated symbol directories for TSE_IRAN and FOREX hubs', () => {
+  it('provides distinct curated symbol directories for TSE_IRAN, FOREX, CRYPTO, and COMMODITY hubs', () => {
     const tseItems = CURATED_MARKET_CATALOG.filter(a => getMarketHubForType(a.marketType) === 'TSE_IRAN');
     const fxItems = CURATED_MARKET_CATALOG.filter(a => getMarketHubForType(a.marketType) === 'FOREX');
+    const cryptoItems = CURATED_MARKET_CATALOG.filter(a => getMarketHubForType(a.marketType) === 'CRYPTO');
+    const commodityItems = CURATED_MARKET_CATALOG.filter(a => getMarketHubForType(a.marketType) === 'COMMODITY');
     expect(tseItems.some(a => a.id === 'TSE_SHAPNA')).toBe(true);
     expect(tseItems.some(a => a.symbol === 'فولاد')).toBe(true);
     expect(fxItems.some(a => a.id === 'EURUSD')).toBe(true);
     expect(fxItems.some(a => a.id === 'YAHOO_GBPUSD=X')).toBe(true);
+    expect(cryptoItems.some(a => a.id === 'BTCUSDT')).toBe(true);
+    expect(cryptoItems.some(a => a.id === 'ETHUSDT')).toBe(true);
+    expect(commodityItems.some(a => a.id === 'XAUUSD')).toBe(true);
     expect(getMarketHubMeta('TSE_IRAN').labelFa).toBe('بورس ایران');
     expect(getMarketHubMeta('FOREX').labelFa).toBe('فارکس');
+    expect(getMarketHubMeta('CRYPTO').labelFa).toBe('کریپتو');
+    expect(getMarketHubMeta('COMMODITY').labelFa).toBe('طلا و جهانی');
   });
 });

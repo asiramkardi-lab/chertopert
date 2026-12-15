@@ -55,6 +55,12 @@ import {
   cleanFloat
 } from './waveToleranceLayer';
 
+let scenarioIdSeq = 0;
+function nextScenarioStamp(): string {
+  scenarioIdSeq += 1;
+  return `${Date.now()}_${scenarioIdSeq}`;
+}
+
 export type WaveExtensionTarget = 'WAVE_1' | 'WAVE_3' | 'WAVE_5' | null;
 export type MislabelingStatus = 'CLEAN' | 'MISLABELING' | 'VALID_ALTERNATIVE' | 'INVALID';
 
@@ -7270,7 +7276,7 @@ export class RulesEngine {
         }
       ];
 
-      const tsMot = Date.now();
+      const tsMot = nextScenarioStamp();
       for (const spec of motiveSpecs) {
         let bestVerts = baseFiveVerts;
         let bestRankKey = -Infinity;

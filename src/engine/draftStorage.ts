@@ -70,7 +70,7 @@ export function saveCustomAssetsList(assets: StoredMarketAssetConfig[]): void {
   }
 }
 
-export type DraftAppMode = 'WIZARD' | 'STUDIO' | 'MCP_API' | 'DOCS';
+export type DraftAppMode = 'WIZARD' | 'AI_ADVISOR' | 'STUDIO' | 'MCP_API' | 'DOCS';
 
 export interface StudioDrillEntryDraft {
   key: string;
@@ -175,6 +175,7 @@ export function loadDraft(): FeiAutoSaveDraft | null {
     }
     const rawAppMode = parsed.appMode as string | undefined;
     const appMode: DraftAppMode =
+      rawAppMode === 'AI_ADVISOR' ||
       rawAppMode === 'STUDIO' ||
       rawAppMode === 'MCP_API' ||
       rawAppMode === 'DOCS'

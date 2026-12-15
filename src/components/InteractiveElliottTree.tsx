@@ -125,7 +125,8 @@ const TREE_LAYER_ITEMS: ReadonlyArray<{
 
 function collectScenarioHighlightChildren(
   scNode: ElliottTreeScenarioNode,
-  maxDepth = 3
+  maxDepth = 3,
+  seen = new Set<string>()
 ): NonNullable<TreeHoverHighlight['drilledChildren']> {
   const out: NonNullable<TreeHoverHighlight['drilledChildren']> = [];
   const walk = (node: ElliottTreeScenarioNode, d: number) => {
@@ -133,6 +134,11 @@ function collectScenarioHighlightChildren(
     for (const l of node.legs) {
       for (const ch of l.drilledScenarios) {
         if (!ch.isDiscarded && ch.scenario.vertices.length >= 2) {
+          const v0 = ch.scenario.vertices[0];
+          const vLast = ch.scenario.vertices[ch.scenario.vertices.length - 1];
+          const dedupeKey = `${ch.id}::${ch.scenarioId}::${ch.timeframe}::${v0?.timestamp ?? 0}::${vLast?.timestamp ?? 0}`;
+          if (seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
           out.push({
             scenarioId: ch.scenarioId,
             timeframe: ch.timeframe,
@@ -152,17 +158,24 @@ function collectScenarioHighlightChildren(
 function collectLegHighlightChildren(
   leg: ElliottTreeLegBranch
 ): NonNullable<TreeHoverHighlight['drilledChildren']> {
+  const seen = new Set<string>();
   const out: NonNullable<TreeHoverHighlight['drilledChildren']> = [];
   for (const ch of leg.drilledScenarios) {
     if (!ch.isDiscarded && ch.scenario.vertices.length >= 2) {
-      out.push({
-        scenarioId: ch.scenarioId,
-        timeframe: ch.timeframe,
-        label: ch.scenario.name.split('(')[0].trim(),
-        color: ch.scenario.color || ch.degreeConfig.color,
-        vertices: ch.scenario.vertices
-      });
-      out.push(...collectScenarioHighlightChildren(ch, 2));
+      const v0 = ch.scenario.vertices[0];
+      const vLast = ch.scenario.vertices[ch.scenario.vertices.length - 1];
+      const dedupeKey = `${ch.id}::${ch.scenarioId}::${ch.timeframe}::${v0?.timestamp ?? 0}::${vLast?.timestamp ?? 0}`;
+      if (!seen.has(dedupeKey)) {
+        seen.add(dedupeKey);
+        out.push({
+          scenarioId: ch.scenarioId,
+          timeframe: ch.timeframe,
+          label: ch.scenario.name.split('(')[0].trim(),
+          color: ch.scenario.color || ch.degreeConfig.color,
+          vertices: ch.scenario.vertices
+        });
+      }
+      out.push(...collectScenarioHighlightChildren(ch, 2, seen));
     }
   }
   return out;

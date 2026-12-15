@@ -4121,6 +4121,28 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 <feMergeNode in="SourceGraphic" />
               </feMerge>
             </filter>
+            <filter id="elliott-neon-line" x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="2.1" result="neonCoreBlur" />
+              <feGaussianBlur in="SourceGraphic" stdDeviation="5.6" result="neonOuterBloom" />
+              <feColorMatrix
+                in="neonOuterBloom"
+                type="matrix"
+                values="1.18 0 0 0 0  0 1.18 0 0 0  0 0 1.22 0 0  0 0 0 1.15 0"
+                result="neonBoosted"
+              />
+              <feMerge>
+                <feMergeNode in="neonBoosted" />
+                <feMergeNode in="neonCoreBlur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id="elliott-neon-node" x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation="3.2" result="nodeBloom" />
+              <feMerge>
+                <feMergeNode in="nodeBloom" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
             <filter id="zone-hover-glow" x="-10%" y="-25%" width="120%" height="150%">
               <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="zoneBlur" />
               <feMerge>
@@ -6485,8 +6507,12 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             </g>
           )}
 
-          {/* Active Scenario Wave Leg Segments (individually interactive for double-click drill-down) */}
-          <g clipPath="url(#chartPlotClip)">
+          {/* Active Scenario Wave Leg Segments (3-Layer Neon Fractal Tubes with Zoom-Invariant pathLength=100 Draw-On) */}
+          <g
+            key={`neon-active-waves-${activeScenario.id}-${timeframe}-${activeScenario.patternType}-${activeScenario.direction}`}
+            clipPath="url(#chartPlotClip)"
+            data-testid="chart-active-neon-waves"
+          >
           {activeScenario.vertices.length >= 2 &&
             activeScenario.vertices.slice(0, -1).map((vStart, legIdx) => {
               const vEnd = activeScenario.vertices[legIdx + 1];
@@ -6519,6 +6545,17 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 : isSeqCorrectiveLeg
                 ? chartTheme.elliottWaves.correctiveColor
                 : scenarioColor;
+              const isDimmedByHover = Boolean(
+                hoveredTraceData && hoveredTraceData.scenario.id !== activeScenario.id
+              );
+              const legDelayMs = Math.min(legIdx * 90, 620);
+              const baseAuraOpacity = isLightChartBg
+                ? isLegHovered
+                  ? 0.34
+                  : 0.17
+                : isLegHovered
+                ? 0.56
+                : 0.34;
 
               return (
                 <g
@@ -6546,45 +6583,85 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   style={{ pointerEvents: 'auto' }}
                   className={onDoubleClickWaveLeg && interactionMode === 'EDIT' && repositionVertexIndex === null ? 'cursor-pointer' : ''}
                 >
-                  {(effectiveHighlightedLegIndex === legIdx || validatorHighlightLeg === legIdx) && (
-                    <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke={legStrokeColor}
-                      strokeWidth="8.5"
-                      strokeOpacity="0.35"
-                      strokeLinecap="round"
-                      filter="url(#elliott-wave-glow)"
-                      pointerEvents="none"
-                    />
-                  )}
+                  {/* Layer 1: Outer Neon Bloom Halo (zoom-invariant pathLength=100 sequential draw-on) */}
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    pathLength={100}
+                    stroke={legStrokeColor}
+                    strokeWidth={isLegHovered ? waveStrokeWidth + 8.5 : waveStrokeWidth + 5.2}
+                    strokeOpacity={isDimmedByHover ? 0.08 : baseAuraOpacity}
+                    strokeLinecap="round"
+                    filter="url(#elliott-neon-line)"
+                    pointerEvents="none"
+                    className={`fei-neon-leg-draw fei-wave-segment ${isLegHovered ? 'fei-neon-aura-breathe' : ''}`}
+                    style={{ animationDelay: `${legDelayMs}ms` }}
+                  />
                   {isXWaveLeg && (
                     <line
                       x1={x1}
                       y1={y1}
                       x2={x2}
                       y2={y2}
+                      pathLength={100}
                       stroke={chartTheme.elliottWaves.xWaveColor}
-                      strokeWidth="5.5"
-                      strokeOpacity="0.18"
+                      strokeWidth={waveStrokeWidth + 6}
+                      strokeOpacity={isLightChartBg ? 0.16 : 0.28}
                       strokeLinecap="round"
+                      filter="url(#elliott-neon-line)"
                       pointerEvents="none"
+                      className="fei-neon-leg-draw"
+                      style={{ animationDelay: `${legDelayMs}ms` }}
                     />
                   )}
-                  {/* Visible Wave Segment (clean solid line colored by wave role & ChartStudioTheme) */}
+                  {/* Layer 2: Primary Luminous Neon Tube Stroke */}
                   <line
                     x1={x1}
                     y1={y1}
                     x2={x2}
                     y2={y2}
+                    pathLength={100}
                     stroke={legStrokeColor}
-                    strokeWidth={isLegHovered ? waveStrokeWidth + 1.8 : isXWaveLeg ? waveStrokeWidth + 0.3 : waveStrokeWidth}
+                    strokeWidth={isLegHovered ? waveStrokeWidth + 1.9 : isXWaveLeg ? waveStrokeWidth + 0.5 : waveStrokeWidth + 0.25}
                     strokeLinecap="round"
-                    opacity={hoveredTraceData && hoveredTraceData.scenario.id !== activeScenario.id ? 0.32 : 1}
-                    className="fei-wave-segment"
+                    opacity={isDimmedByHover ? 0.32 : 1}
+                    className="fei-neon-leg-draw fei-wave-segment"
+                    style={{ animationDelay: `${legDelayMs}ms` }}
                   />
+                  {/* Layer 3: Bright Inner Plasma Filament Core */}
+                  <line
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    pathLength={100}
+                    stroke="#ffffff"
+                    strokeWidth={Math.max(0.85, (isLegHovered ? waveStrokeWidth + 1.2 : waveStrokeWidth) * 0.34)}
+                    strokeOpacity={isDimmedByHover ? 0.08 : isLightChartBg ? 0.35 : isLegHovered ? 0.85 : 0.58}
+                    strokeLinecap="round"
+                    pointerEvents="none"
+                    className="fei-neon-leg-draw fei-wave-segment"
+                    style={{ animationDelay: `${legDelayMs}ms` }}
+                  />
+                  {/* Layer 4: Subtle Flowing Neon Energy Pulse along Wave Trajectory */}
+                  {!isDimmedByHover && (
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      pathLength={100}
+                      stroke="#ffffff"
+                      strokeWidth={isLegHovered ? 2.4 : 1.35}
+                      strokeOpacity={isLightChartBg ? (isLegHovered ? 0.55 : 0.2) : isLegHovered ? 0.82 : 0.38}
+                      strokeLinecap="round"
+                      pointerEvents="none"
+                      className="fei-neon-energy-flow"
+                      style={{ animationDelay: `${legIdx * 240}ms` }}
+                    />
+                  )}
                   {effectiveShowPatternGuides && isXWaveLeg && hoveredLeg !== legIdx && (
                     <g transform={`translate(${(x1 + x2) / 2}, ${(y1 + y2) / 2 - 11})`} pointerEvents="none">
                       <rect
@@ -6647,19 +6724,29 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             })}
           </g>
 
-          {/* Refined Forecast Path (Phase-Aware Polyline + Wave Pivot Labels) */}
+          {/* Refined Forecast Path (Neon Projected Trajectory + Wave Pivot Labels) */}
           {expectedPathData && (
-            <g clipPath="url(#chartPlotClip)" pointerEvents="none" data-testid="chart-expected-path-layer" className="fei-wave-enter">
+            <g
+              key={`expected-neon-${activeScenario.id}-${timeframe}`}
+              clipPath="url(#chartPlotClip)"
+              pointerEvents="none"
+              data-testid="chart-expected-path-layer"
+              className="fei-wave-enter"
+            >
               <title>{`${expectedPathData.cadenceLabelFa} — ${expectedPathData.summaryFa}`}</title>
-              {/* Subtle Translucent Guide Halo */}
+              {/* Luminous Neon Guide Halo with Delayed Draw-On */}
               <path
                 d={expectedPathData.pathD}
+                pathLength={100}
                 fill="none"
                 stroke={expectedPathData.strokeColor}
-                strokeWidth="4"
-                strokeOpacity={Math.min(0.18, expectedPathData.haloOpacity * 0.7)}
+                strokeWidth="5.2"
+                strokeOpacity={isLightChartBg ? Math.min(0.2, expectedPathData.haloOpacity * 0.75) : Math.min(0.36, expectedPathData.haloOpacity * 1.25)}
                 strokeLinecap="round"
                 strokeLinejoin="round"
+                filter="url(#elliott-neon-line)"
+                className="fei-neon-leg-draw"
+                style={{ animationDelay: `${Math.min(activeScenario.vertices.length * 80, 480)}ms` }}
               />
               {/* Active Pattern Remaining Legs (Crisp 6-4 Dash) */}
               {expectedPathData.currentPatternPathD && (
@@ -6827,10 +6914,10 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             </g>
           )}
 
-          {/* Projected Recursive Sub-Waves Layer (Toggled via "نمایش زیر امواج") */}
+          {/* Projected Recursive Sub-Waves Layer (Toggled via "نمایش زیر امواج" — Neon Draw-On) */}
           {effectiveShowSubWaves && projectedSubwaves.length > 0 && (
             <g clipPath="url(#chartPlotClip)" pointerEvents="none" data-testid="chart-projected-subwaves-layer">
-              {projectedSubwaves.map(sub => {
+              {projectedSubwaves.map((sub, subIdx) => {
                 const rawValidVerts = sub.vertices.filter(v => Number.isFinite(v.price) && v.price > 0);
                 if (rawValidVerts.length < 2) return null;
 
@@ -6890,42 +6977,72 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   : hasAnyMatchedSub
                   ? 0.28
                   : sub.depth === 1
-                  ? 0.86
-                  : 0.68;
+                  ? 0.9
+                  : 0.72;
                 const badgeFill = isLightChartBg ? '#ffffff' : '#060c1a';
                 const badgeText = isLightChartBg ? '#0f172a' : '#f8fafc';
                 const dotFill = isLightChartBg ? '#ffffff' : '#040814';
                 const placedSubBadges: Array<{ x: number; y: number }> = [];
                 const hideCrowdedDeepBadges = !isHighlightedSub && sub.depth >= 2 && totalSpanPx < 36;
+                const subDelayMs = Math.min(subIdx * 75, 480);
 
                 return (
                   <g
-                    key={`proj-sub-${sub.id}`}
-                    className="fei-wave-enter fei-wave-segment"
+                    key={`proj-sub-${sub.id}-${timeframe}`}
+                    className="fei-wave-segment"
                     opacity={hasAnyMatchedSub && !isHighlightedSub ? 0.45 : 1}
                   >
+                    {/* Sub-Wave Neon Halo */}
                     <polyline
                       points={polyPts}
+                      pathLength={100}
                       fill="none"
                       stroke={sub.color}
-                      strokeWidth={isWholeSubHighlighted ? 7.5 : 4.2}
-                      strokeOpacity={isWholeSubHighlighted ? 0.34 : 0.14}
+                      strokeWidth={isWholeSubHighlighted ? 8.2 : 5}
+                      strokeOpacity={
+                        isLightChartBg
+                          ? isWholeSubHighlighted
+                            ? 0.3
+                            : 0.14
+                          : isWholeSubHighlighted
+                          ? 0.48
+                          : 0.26
+                      }
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      filter="url(#elliott-wave-glow)"
-                      className="fei-wave-segment"
+                      filter="url(#elliott-neon-line)"
+                      className="fei-neon-subwave-draw fei-wave-segment"
+                      style={{ animationDelay: `${subDelayMs}ms` }}
                     />
+                    {/* Sub-Wave Crisp Core Line */}
                     <polyline
                       points={polyPts}
+                      pathLength={sub.depth > 1 ? undefined : 100}
                       fill="none"
                       stroke={sub.color}
-                      strokeWidth={isWholeSubHighlighted ? 2.8 : 1.75}
+                      strokeWidth={isWholeSubHighlighted ? 2.9 : 1.9}
                       strokeOpacity={strokeOpacity}
                       strokeDasharray={sub.depth > 1 ? '4 2.5' : undefined}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className="fei-wave-segment"
+                      className={sub.depth > 1 ? 'fei-wave-enter fei-wave-segment' : 'fei-neon-subwave-draw fei-wave-segment'}
+                      style={{ animationDelay: `${subDelayMs}ms` }}
                     />
+                    {/* Sub-Wave Luminous Inner Filament (depth 1) */}
+                    {sub.depth === 1 && (
+                      <polyline
+                        points={polyPts}
+                        pathLength={100}
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth={isWholeSubHighlighted ? 1.15 : 0.7}
+                        strokeOpacity={isLightChartBg ? 0.28 : isWholeSubHighlighted ? 0.72 : 0.42}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="fei-neon-subwave-draw"
+                        style={{ animationDelay: `${subDelayMs}ms` }}
+                      />
+                    )}
                     {isWholeSubHighlighted && (
                       <polyline
                         points={polyPts}
@@ -7292,7 +7409,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                   {/* Also brighten any drilled sub-waves attached to the hovered/selected node */}
                   {effectiveTreeHighlight.drilledChildren &&
                     effectiveTreeHighlight.drilledChildren.length > 0 &&
-                    effectiveTreeHighlight.drilledChildren.map(dc => {
+                    effectiveTreeHighlight.drilledChildren.map((dc, dcIdx) => {
                       const dPts = dc.vertices
                         .filter(v => Number.isFinite(v.price) && v.price > 0)
                         .map(
@@ -7302,7 +7419,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       if (dPts.length < 2) return null;
                       return (
                         <polyline
-                          key={`ctf-dc-${dc.scenarioId}`}
+                          key={`ctf-dc-${dc.scenarioId}-${dc.timeframe}-${dcIdx}`}
                           points={dPts.join(' ')}
                           fill="none"
                           stroke={dc.color || accent}
@@ -7347,8 +7464,11 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             );
           })()}
 
-          {/* Active Scenario Vertices + TrendStrengthIndicator Color-Coded Signal Icons */}
-          <g clipPath="url(#chartPlotClip)">
+          {/* Active Scenario Vertices + Neon Bloom Rings + TrendStrengthIndicator */}
+          <g
+            key={`neon-active-vertices-${activeScenario.id}-${timeframe}-${activeScenario.patternType}-${activeScenario.direction}`}
+            clipPath="url(#chartPlotClip)"
+          >
           {activeScenario.vertices.map((vertex, idx) => {
             const plotLeftBound = tvPlotGeom ? 0 : padding.left;
             const plotRightBound = tvPlotGeom ? tvPlotGeom.plotWidth : width - padding.right;
@@ -7375,6 +7495,8 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
             const badgeY = Math.max(plotTopBound + 12, Math.min(plotBottomBound - 12, vy - (isCompactChart ? 16 : isTabletChart ? 20 : 24)));
             const placeSignalOnLeft = badgeX + 40 > plotRightBound;
             const signalOffsetX = placeSignalOnLeft ? -(badgeW / 2 + 13) : badgeW / 2 + 13;
+            const isLatestVertex = idx === activeScenario.vertices.length - 1;
+            const vertexDelayMs = Math.min(idx * 90 + 50, 680);
 
             const signalColors = (level: TrendSignalLevel) => {
               if (level === 'GREEN') {
@@ -7429,17 +7551,43 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           strokeDasharray="3 2"
                         />
                       )}
+                      {/* Luminous Neon Halo Ring around Wave Pivot */}
+                      <circle
+                        cx={vx}
+                        cy={vy}
+                        r={isDragging ? vertexRadius + 7.5 : isHovered || isSelected ? vertexRadius + 6 : vertexRadius + 4.2}
+                        fill={vertexColor}
+                        fillOpacity={
+                          isLightChartBg
+                            ? isHovered || isSelected || isLatestVertex
+                              ? 0.24
+                              : 0.14
+                            : isHovered || isSelected || isLatestVertex
+                            ? 0.42
+                            : 0.26
+                        }
+                        filter="url(#elliott-neon-node)"
+                        pointerEvents="none"
+                        className={isLatestVertex || isHovered || isSelected ? 'fei-neon-ring-pulse' : 'fei-neon-vertex-enter'}
+                        style={{ animationDelay: `${vertexDelayMs}ms` }}
+                      />
                       <circle
                         cx={vx}
                         cy={vy}
                         r={isDragging ? vertexRadius + 3 : isHovered || isSelected ? vertexRadius + 1.8 : vertexRadius}
                         fill={vertexColor}
                         stroke={repositionVertexIndex === idx ? '#fde68a' : '#ffffff'}
-                        strokeWidth={isSelected || isDragging || repositionVertexIndex === idx ? '2.5' : '1.5'}
+                        strokeWidth={isSelected || isDragging || repositionVertexIndex === idx ? '2.5' : '1.6'}
+                        className="fei-neon-vertex-enter"
+                        style={{ animationDelay: `${vertexDelayMs}ms` }}
                       />
 
                       {/* Label Badge */}
-                      <g transform={`translate(${badgeX}, ${badgeY})`}>
+                      <g
+                        transform={`translate(${badgeX}, ${badgeY})`}
+                        className="fei-neon-vertex-enter"
+                        style={{ animationDelay: `${vertexDelayMs + 35}ms` }}
+                      >
                         <rect
                           x={-badgeW / 2}
                           y={-badgeH / 2 - 1}
@@ -7449,6 +7597,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={isSelected ? vertexColor : chartTheme.elliottWaves.vertexBgColor}
                           stroke={vertexColor}
                           strokeWidth={isCompactChart ? '1.3' : '1.6'}
+                          filter={!isLightChartBg && (isHovered || isSelected || isLatestVertex) ? 'url(#elliott-neon-node)' : undefined}
                         />
                         <text
                           x="0"
