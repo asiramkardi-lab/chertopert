@@ -94,6 +94,14 @@ import { McpWorkspaceViewer } from './components/McpWorkspaceViewer';
 import { McpDocsReference } from './components/McpDocsReference';
 import { ProCommandPalette } from './components/ProCommandPalette';
 import { PositionSizeModal } from './components/PositionSizeModal';
+import {
+  ScenarioExportImportModal,
+  ImportedWorkspaceApplyPayload
+} from './components/ScenarioExportImportModal';
+import {
+  ScenarioImageAsset,
+  prepareImportedScenariosForWorkspace
+} from './engine/scenarioArchiveEngine';
 import { AiForecasterAndChatWorkspace } from './components/AiForecasterAndChatWorkspace';
 import { AiProviderSettingsModal } from './components/AiProviderSettingsModal';
 import { applyAiWizardCommand } from './engine/aiWizardSyncEngine';
@@ -137,7 +145,8 @@ import {
   Minimize2,
   Maximize2,
   Sparkles,
-  Settings2
+  Settings2,
+  Archive
 } from 'lucide-react';
 
 type AppMode = 'WIZARD' | 'AI_ADVISOR' | 'STUDIO' | 'MCP_API' | 'DOCS';
@@ -241,6 +250,15 @@ function AppWorkspaceShell() {
   );
   const [isAiSettingsModalOpen, setIsAiSettingsModalOpen] = useState(false);
   const [aiCapabilities, setAiCapabilities] = useState<AiCapabilitiesDto | null>(null);
+  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+  const [archiveModalTab, setArchiveModalTab] = useState<'EXPORT' | 'IMPORT'>('EXPORT');
+  const [attachedScenarioImages, setAttachedScenarioImages] = useState<ScenarioImageAsset[]>([]);
+  const [archiveImportNotice, setArchiveImportNotice] = useState<string | null>(null);
+
+  const openArchiveModal = useCallback((tab: 'EXPORT' | 'IMPORT' = 'EXPORT') => {
+    setArchiveModalTab(tab);
+    setIsArchiveModalOpen(true);
+  }, []);
 
   const activeAiProviderResolved = useMemo(
     () => resolveActiveProviderPayload(aiProviderSettings),
@@ -2064,12 +2082,15 @@ function AppWorkspaceShell() {
         } else if (k === 'r') {
           e.preventDefault();
           setIsPositionCalcOpen(prev => !prev);
+        } else if (k === 'e') {
+          e.preventDefault();
+          openArchiveModal('EXPORT');
         }
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, [handleToggleAuditPanel, toggleColorMode]);
+  }, [handleToggleAuditPanel, toggleColorMode, openArchiveModal]);
 
   const handleApplyAiWizardCommand = useCallback(
     (
@@ -2304,6 +2325,162 @@ function AppWorkspaceShell() {
       target: firstTarget && firstTarget > 0 ? firstTarget : undefined
     };
   }, [effectiveCandles, effectiveActiveScenario]);
+
+  const handleApplyImportedArchive = useCallback(
+    (payload: ImportedWorkspaceApplyPayload) => {
+      const { parsed, selectedScenarioIds, mode, switchToImportedAssetTf, restoreWizard, selectedImages } =
+        payload;
+      const selectedSet = new Set(selectedScenarioIds);
+      const chosenIncoming = parsed.scenarios.filter(s => selectedSet.has(s.id));
+      if (chosenIncoming.length === 0) return;
+
+      let targetAssetId = selectedAssetId;
+      let targetTf = selectedTimeframe;
+
+      if (switchToImportedAssetTf && parsed.asset) {
+        const matchedExisting = allAvailableAssets.find(
+          a => a.id === parsed.asset!.id || a.symbol === parsed.asset!.symbol
+        );
+        if (matchedExisting) {
+          targetAssetId = matchedExisting.id;
+        } else {
+          const importedAssetConfig: MarketAssetConfig = {
+            id: parsed.asset.id,
+            symbol: parsed.asset.symbol,
+            name: parsed.asset.name,
+            marketType: parsed.asset.marketType,
+            maxAllowedDegree: parsed.asset.maxAllowedDegree || 4,
+            descriptionFa: parsed.asset.descriptionFa || parsed.asset.name,
+            timeframes:
+              parsed.asset.timeframes?.length > 0
+                ? parsed.asset.timeframes
+                : ['1M', '1W', '1D', '4H', '1H']
+          };
+          registerCustomMarketAsset(importedAssetConfig);
+          setCustomAssets(prev => [
+            importedAssetConfig,
+            ...prev.filter(a => a.id !== importedAssetConfig.id)
+          ].slice(0, 12));
+          targetAssetId = importedAssetConfig.id;
+        }
+
+        if (parsed.timeframe) {
+          targetTf = parsed.timeframe;
+        }
+      }
+
+      const targetStudioKey = makeStudioKey(targetAssetId, targetTf);
+      const existingForTarget =
+        targetAssetId === selectedAssetId && targetTf === selectedTimeframe
+          ? scenarios
+          : studioCacheRef.current[targetStudioKey]?.scenarios || [];
+
+      const prepared = prepareImportedScenariosForWorkspace({
+        importedScenarios: chosenIncoming,
+        existingScenarios: existingForTarget,
+        mode,
+        candles: targetTf === selectedTimeframe ? candles : multiTfData[targetTf] || candles,
+        subScenariosByKey: parsed.subScenariosByKey,
+        overlayFlagsByScenarioId: parsed.overlayFlagsByScenarioId,
+        images: selectedImages
+      });
+
+      const mergedSubMap =
+        mode === 'MERGE'
+          ? {
+              ...(targetAssetId === selectedAssetId && targetTf === selectedTimeframe
+                ? studioSubScenariosByKey
+                : studioCacheRef.current[targetStudioKey]?.subScenariosByKey || {}),
+              ...prepared.remappedSubScenarios
+            }
+          : prepared.remappedSubScenarios;
+
+      const mergedOverlayFlags = hydrateOverlayFlagsMapForScenarios(
+        prepared.nextScenarios,
+        targetStudioKey,
+        mode === 'MERGE'
+          ? {
+              ...(targetAssetId === selectedAssetId && targetTf === selectedTimeframe
+                ? studioOverlayFlagsByScenarioId
+                : studioCacheRef.current[targetStudioKey]?.overlayFlagsByScenarioId || {}),
+              ...prepared.remappedOverlayFlags
+            }
+          : prepared.remappedOverlayFlags
+      );
+
+      const nextDrillStack = mode === 'REPLACE' ? parsed.drillStack || [] : [];
+
+      const nextPayload: StudioDraftPayload = {
+        assetId: targetAssetId,
+        timeframe: targetTf,
+        scenarios: prepared.nextScenarios,
+        activeScenarioId: prepared.nextActiveScenarioId,
+        drillStack: nextDrillStack,
+        subScenariosByKey: mergedSubMap,
+        activeSubIdByKey:
+          mode === 'REPLACE' ? parsed.activeSubIdByKey || {} : studioActiveSubIdByKey,
+        overlayFlagsByScenarioId: mergedOverlayFlags,
+        lastAccessedAt: Date.now()
+      };
+
+      // Update studio cache immediately before switching asset/tf so useEffect picks up imported state
+      studioCacheRef.current = {
+        ...studioCacheRef.current,
+        [targetStudioKey]: nextPayload
+      };
+      setStudioCacheByAssetTf(prev => ({
+        ...prev,
+        [targetStudioKey]: nextPayload
+      }));
+
+      if (targetAssetId === selectedAssetId && targetTf === selectedTimeframe) {
+        setScenarios(prepared.nextScenarios);
+        setActiveScenarioId(prepared.nextActiveScenarioId);
+        setStudioDrillStack(nextDrillStack);
+        setStudioSubScenariosByKey(mergedSubMap);
+        setStudioActiveSubIdByKey(nextPayload.activeSubIdByKey);
+        setStudioOverlayFlagsByScenarioId(mergedOverlayFlags);
+      } else {
+        setSelectedAssetId(targetAssetId);
+        setSelectedTimeframe(targetTf);
+        setStudioDrillStack(nextDrillStack);
+      }
+
+      if (restoreWizard && parsed.wizardDraft) {
+        setWizardDraftByAsset(prev => ({
+          ...prev,
+          [targetAssetId]: {
+            ...parsed.wizardDraft!,
+            assetId: targetAssetId,
+            lastAccessedAt: Date.now()
+          }
+        }));
+        setWizardExternalSyncNonce(n => n + 1);
+      }
+
+      if (prepared.remappedImages.length > 0) {
+        setAttachedScenarioImages(prev => [...prepared.remappedImages, ...prev].slice(0, 24));
+      }
+
+      setArchiveImportNotice(
+        `${chosenIncoming.length} سناریو${
+          prepared.remappedImages.length > 0 ? ` و ${prepared.remappedImages.length} تصویر` : ''
+        } با موفقیت ${mode === 'MERGE' ? 'ادغام' : 'بازیابی'} شد.`
+      );
+      window.setTimeout(() => setArchiveImportNotice(null), 5500);
+    },
+    [
+      allAvailableAssets,
+      candles,
+      multiTfData,
+      scenarios,
+      selectedAssetId,
+      selectedTimeframe,
+      studioActiveSubIdByKey,
+      studioOverlayFlagsByScenarioId,
+      studioSubScenariosByKey
+    ]
+  );
 
   return (
     <div
@@ -2589,6 +2766,17 @@ function AppWorkspaceShell() {
           </button>
           <button
             type="button"
+            data-testid="header-export-import-btn"
+            onClick={() => openArchiveModal('EXPORT')}
+            aria-label="خروجی و ورودی سناریوها و تصاویر چارت"
+            title="خروجی و ورودی سناریوها و تصاویر چارت (ZIP / JSON / PNG) — Alt+E"
+            className="min-w-[36px] min-h-[36px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 dark:bg-slate-900 dark:hover:bg-indigo-950/60 border border-slate-200/90 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-500/40 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <Archive className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">خروجی / ورودی</span>
+          </button>
+          <button
+            type="button"
             data-testid="position-calc-trigger"
             onClick={() => setIsPositionCalcOpen(true)}
             aria-label="ماشین‌حساب مدیریت سرمایه و R:R"
@@ -2676,6 +2864,24 @@ function AppWorkspaceShell() {
           ) : undefined
         }
       />
+
+      {/* Import Confirmation Notice */}
+      {archiveImportNotice && (
+        <div
+          role="status"
+          className="px-4 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2 shrink-0"
+        >
+          <span>{archiveImportNotice}</span>
+          <button
+            type="button"
+            onClick={() => setArchiveImportNotice(null)}
+            aria-label="بستن اعلان"
+            className="p-0.5 rounded hover:bg-emerald-500/15"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Restored Local Draft Recovery Notice (shown only in analysis workspaces) */}
       {restoredDraftNotice && (appMode === 'WIZARD' || appMode === 'STUDIO') && (
@@ -3058,6 +3264,7 @@ function AppWorkspaceShell() {
                 overlayFlagsByScenarioId={effectiveScopeOverlayFlagsByScenarioId}
                 onToggleScenarioOverlay={handleToggleStudioOverlay}
                 onResetScenarioOverlays={handleResetStudioOverlays}
+                onOpenExportImport={openArchiveModal}
               />
             </DockableWorkspacePanel>
           </div>
@@ -3243,6 +3450,33 @@ function AppWorkspaceShell() {
         }
         geminiConfigured={aiCapabilities?.geminiConfigured ?? true}
         onSaveSettings={handleSaveAiProviderSettings}
+      />
+
+      {/* Global Scenario & Chart Images Export/Import Center Modal (Alt + E) */}
+      <ScenarioExportImportModal
+        isOpen={isArchiveModalOpen}
+        initialTab={archiveModalTab}
+        onClose={() => setIsArchiveModalOpen(false)}
+        currentAsset={currentAsset}
+        activeTimeframe={effectiveTimeframe}
+        defaultTheme={isDark ? 'dark' : 'light'}
+        scenarios={effectiveScenarios}
+        activeScenarioId={effectiveActiveScenario?.id || ''}
+        candles={effectiveCandles}
+        candlesByTf={multiTfData}
+        subScenariosByKey={studioSubScenariosByKey}
+        activeSubIdByKey={studioActiveSubIdByKey}
+        drillStack={studioDrillStack}
+        overlayFlagsByScenarioId={effectiveScopeOverlayFlagsByScenarioId}
+        wizardDraft={wizardDraftByAsset[currentAsset.id] || null}
+        attachedImages={attachedScenarioImages}
+        onAddAttachedImages={imgs =>
+          setAttachedScenarioImages(prev => [...imgs, ...prev].slice(0, 24))
+        }
+        onRemoveAttachedImage={id =>
+          setAttachedScenarioImages(prev => prev.filter(item => item.id !== id))
+        }
+        onApplyImport={handleApplyImportedArchive}
       />
 
       {/* Safe In-App Confirmation Modal for Single-Asset Reset */}

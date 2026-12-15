@@ -162,6 +162,7 @@ interface SleekSidebarProps {
   embeddedInDockPanel?: boolean;
   controlledTab?: SidebarTab;
   onChangeTab?: (tab: SidebarTab) => void;
+  onOpenExportImport?: (tab?: 'EXPORT' | 'IMPORT') => void;
 }
 
 function resolveStageFromTab(tab: SidebarTab): StudioStageId {
@@ -228,7 +229,8 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
   onResetScenarioOverlays,
   embeddedInDockPanel = false,
   controlledTab,
-  onChangeTab
+  onChangeTab,
+  onOpenExportImport
 }) => {
   const [internalActiveTab, setInternalActiveTab] = useState<SidebarTab>('SCENARIOS');
   const activeTab = controlledTab ?? internalActiveTab;
@@ -625,16 +627,22 @@ export const SleekSidebar: React.FC<SleekSidebarProps> = ({
         <div className="px-3 py-1.5 bg-slate-50/40 dark:bg-[#090f1d] border-t border-slate-100 dark:border-slate-800/70 flex items-center justify-between gap-2 text-[10.5px]">
           <span className="text-slate-500 dark:text-slate-400 truncate">{activeStageMeta.guideText}</span>
           <div className="flex items-center gap-1.5 shrink-0">
-            {currentStage === 'STAGE_1_SCENARIOS' && scenarios.length > 0 && (
+            {currentStage === 'STAGE_1_SCENARIOS' && (scenarios.length > 0 || onOpenExportImport) && (
               <button
                 type="button"
                 data-testid="sidebar-scenarios-export-btn"
-                onClick={handleExportScenarios}
-                title="دریافت خروجی JSON از سناریوهای تاییدشده"
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10.5px] font-semibold text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 dark:text-slate-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-950/50 transition-colors whitespace-nowrap"
+                onClick={() => {
+                  if (onOpenExportImport) {
+                    onOpenExportImport('EXPORT');
+                  } else {
+                    handleExportScenarios();
+                  }
+                }}
+                title="مرکز خروجی و ورودی سناریوها و تصاویر چارت (ZIP / JSON / PNG)"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 dark:text-slate-400 dark:hover:text-indigo-300 dark:hover:bg-indigo-950/50 transition-colors whitespace-nowrap"
               >
                 <Download className="w-3 h-3" />
-                <span>JSON</span>
+                <span>{onOpenExportImport ? 'خروجی / ورودی' : 'JSON'}</span>
               </button>
             )}
             {activeStageMeta.nextStage && (
