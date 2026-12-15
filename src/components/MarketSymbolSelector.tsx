@@ -822,34 +822,6 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
     [recentIds, assetByIdMap]
   );
 
-  // Quick bar pins for the currently active market only
-  const quickPinsForActiveMarket = useMemo(() => {
-    const pins = CURATED_MARKET_CATALOG.filter(
-      item => getMarketHubForType(item.marketType) === activeMarketHub && item.isQuickPin
-    );
-    const hasCurrentInPins = pins.some(p => p.id === currentAsset.id);
-    if (!hasCurrentInPins) {
-      return [currentAsset, ...pins.slice(0, 3)];
-    }
-    return pins;
-  }, [activeMarketHub, currentAsset]);
-
-  // Switch market from the global bar cleanly (restores last used asset in that market)
-  const handleSwitchMarketHub = (hub: MarketHubKey) => {
-    if (hub === activeMarketHub) {
-      openModalOnTab(hub);
-      return;
-    }
-    const preferredId = lastAssetByHubRef.current[hub];
-    const target =
-      assetByIdMap.get(preferredId) ||
-      CURATED_MARKET_CATALOG.find(a => getMarketHubForType(a.marketType) === hub);
-    if (target) {
-      registerCustomMarketAsset(target);
-      onSelectAsset(target);
-    }
-  };
-
   const handleChooseFromModal = (asset: MarketAssetConfig) => {
     registerCustomMarketAsset(asset);
     lastAssetByHubRef.current[getMarketHubForType(asset.marketType)] = asset.id;
@@ -977,47 +949,17 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
   return (
     <>
       {/* ═══════════════════════════════════════════════════════════════════════
-          GLOBAL PERSISTENT MARKET & SYMBOL CONTEXT BAR (Active Across Entire App)
-          Mobile-First: 1 sleek thumb-friendly row + quick market selector trigger
-          Desktop: 4-Market segmented switcher + Live Ticker + Quick Pins + Right Slot
+          GLOBAL PERSISTENT INSTRUMENT & MARKET BAR (Zero Duplication, TradingView-Grade Clarity)
+          Zone 1: Active Symbol Trigger + Inline Live Price/Delta + Star/Refresh
+          Zone 2: Quiet 4-Market Switcher (TSE, Forex, Crypto, Gold/Global)
+          Zone 3: Optional Contextual Right Slot (e.g. Studio Timeframes)
          ═══════════════════════════════════════════════════════════════════════ */}
       <div
         data-testid="global-market-symbol-bar"
-        className="bg-white/95 dark:bg-[#090e1a]/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800/85 px-2 sm:px-3.5 lg:px-4 py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 relative z-30 min-w-0 transition-colors duration-200"
+        className="bg-white/95 dark:bg-[#090e1a]/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800/85 px-2.5 sm:px-4 py-1 flex items-center justify-between gap-2 shrink-0 relative z-30 min-w-0 transition-colors duration-200"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-          {/* 1. Desktop/Tablet 4-Market Segmented Switcher (1-tap jump between TSE, Forex, Crypto, Gold) */}
-          <div
-            role="group"
-            aria-label="انتخاب سریع بازار معاملاتی"
-            data-testid="global-market-hub-switcher"
-            className="hidden md:flex items-center bg-slate-100/95 dark:bg-slate-950/90 border border-slate-200/90 dark:border-slate-800 rounded-xl p-0.5 shrink-0"
-          >
-            {HUB_ORDER.map(hub => {
-              const meta = getMarketHubMeta(hub);
-              const isActive = hub === activeMarketHub;
-              return (
-                <button
-                  key={hub}
-                  type="button"
-                  data-testid={`market-hub-btn-${hub}`}
-                  onClick={() => handleSwitchMarketHub(hub)}
-                  title={`بازار ${meta.labelFa} — ${meta.sourceFa}`}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                    isActive
-                      ? `${meta.activeTabBg} shadow-xs`
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800/70'
-                  }`}
-                >
-                  <MarketHubIcon hub={hub} className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden lg:inline">{meta.labelFa}</span>
-                  <span className="lg:hidden">{meta.compactFa}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 2. Primary Unified Symbol & Market Explorer Trigger (44px thumb target on mobile) */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+          {/* Zone 1: Active Symbol Search Trigger (Single source of truth — zero duplicate market icon on desktop) */}
           <button
             type="button"
             data-testid="global-symbol-trigger"
@@ -1025,131 +967,143 @@ export const MarketSymbolSelector: React.FC<MarketSymbolSelectorProps> = ({
             aria-haspopup="dialog"
             aria-expanded={modalOpen}
             title="انتخاب یا جستجوی نماد در بورس ایران، فارکس، کریپتو و طلا (Alt+S)"
-            className="group flex items-center justify-between sm:justify-start gap-2 min-h-[42px] md:min-h-[34px] px-2.5 sm:px-3 py-1 rounded-xl bg-slate-50 hover:bg-slate-100/95 dark:bg-[#0e1628] dark:hover:bg-[#141f38] border border-slate-200/95 dark:border-slate-700/90 hover:border-indigo-400/70 dark:hover:border-indigo-500/60 text-slate-900 dark:text-slate-100 transition-colors min-w-0 flex-1 sm:flex-initial max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="group flex items-center justify-between sm:justify-start gap-2 min-h-[40px] md:min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-900 dark:text-slate-100 transition-colors min-w-0 flex-1 sm:flex-initial max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <div className="flex items-center gap-2 min-w-0">
-              <span
-                className={`w-7 h-7 md:w-6 md:h-6 rounded-lg flex items-center justify-center shrink-0 ${activeHubMeta.accentBg} ${activeHubMeta.accentText}`}
-              >
-                <MarketHubIcon hub={activeMarketHub} className="w-3.5 h-3.5" />
+              <span className={`shrink-0 ${activeHubMeta.accentText}`}>
+                <MarketHubIcon hub={activeMarketHub} className="w-4 h-4" />
               </span>
 
-              <div className="flex flex-col sm:flex-row sm:items-center sm:gap-2 min-w-0 text-right">
+              <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 min-w-0 text-right">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
                     dir={isLtrTickerSymbol(currentAsset) ? 'ltr' : 'rtl'}
-                    className="text-xs sm:text-[13px] font-extrabold text-slate-950 dark:text-white whitespace-nowrap tabular-nums truncate"
+                    className="text-[13px] sm:text-sm font-extrabold text-slate-950 dark:text-white whitespace-nowrap tabular-nums truncate"
                   >
                     {currentAsset.symbol}
                   </span>
-                  <span className={`md:hidden text-[10.5px] font-semibold whitespace-nowrap ${activeHubMeta.accentText}`}>
+                  <span className={`text-[10.5px] sm:text-[11px] font-semibold whitespace-nowrap ${activeHubMeta.accentText}`}>
                     · {activeHubMeta.compactFa}
                   </span>
                 </div>
-                <span className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[140px] sm:max-w-[155px]">
+                <span className="text-[10.5px] sm:text-[11.5px] text-slate-500 dark:text-slate-400 truncate max-w-[140px] sm:max-w-[180px]">
                   {currentAsset.name}
                 </span>
               </div>
             </div>
 
-            {/* Live Price & Delta (tabular-nums) */}
+            {/* Mobile Inline Live Price inside trigger (since mobile has one unified tappable row) */}
             <div className="flex items-center gap-1.5 shrink-0">
               {formattedPrice && (
-                <div className="flex flex-col sm:flex-row sm:items-center sm:gap-1.5 items-end border-r border-slate-200/90 dark:border-slate-700/80 pr-2">
+                <div className="flex md:hidden flex-col items-end pl-1">
                   <span
                     dir="ltr"
-                    className="font-mono text-[11.5px] sm:text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap"
+                    className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap"
                   >
                     {formattedPrice}
                   </span>
                   {hasChange && (
                     <span
                       dir="ltr"
-                      className={`inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold tabular-nums whitespace-nowrap ${
+                      className={`font-mono text-[10px] font-semibold tabular-nums whitespace-nowrap ${
+                        isPositiveChange
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {`${isPositiveChange ? '+' : ''}${(priceChangePct as number).toFixed(2)}%`}
+                    </span>
+                  )}
+                </div>
+              )}
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors shrink-0" />
+            </div>
+          </button>
+
+          {/* Desktop Inline Live Price, % Change, Favorite Star & Quiet Refresh (Frameless typographic clarity) */}
+          <div className="hidden md:flex items-center gap-2 shrink-0">
+            {formattedPrice && (
+              <>
+                <span className="h-4 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
+                <div className="flex items-baseline gap-1.5 px-1">
+                  <span
+                    dir="ltr"
+                    className="font-mono text-[13px] font-bold text-slate-900 dark:text-slate-100 tabular-nums whitespace-nowrap"
+                  >
+                    {formattedPrice}
+                  </span>
+                  {hasChange && (
+                    <span
+                      dir="ltr"
+                      className={`inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${
                         isPositiveChange
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
                       {isPositiveChange ? (
-                        <TrendingUp className="w-2.5 h-2.5 shrink-0" />
+                        <TrendingUp className="w-3 h-3 shrink-0" />
                       ) : (
-                        <TrendingDown className="w-2.5 h-2.5 shrink-0" />
+                        <TrendingDown className="w-3 h-3 shrink-0" />
                       )}
                       {`${isPositiveChange ? '+' : ''}${(priceChangePct as number).toFixed(2)}%`}
                     </span>
                   )}
                 </div>
-              )}
+              </>
+            )}
 
-              <kbd
-                dir="ltr"
-                className="hidden xl:inline-block text-[10px] font-mono text-slate-500 dark:text-slate-400 border border-slate-300/90 dark:border-slate-700 rounded px-1 py-0.25 whitespace-nowrap"
-              >
-                Alt+S
-              </kbd>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors shrink-0" />
-            </div>
-          </button>
+            <button
+              type="button"
+              onClick={e => toggleFavorite(currentAsset.id, e)}
+              aria-label={favoriteIds.includes(currentAsset.id) ? 'حذف از نشان‌شده‌ها' : 'افزودن به نشان‌شده‌ها'}
+              title={favoriteIds.includes(currentAsset.id) ? 'حذف این نماد از نشان‌شده‌ها' : 'افزودن این نماد به نشان‌شده‌ها'}
+              className={`w-7 h-7 flex items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                favoriteIds.includes(currentAsset.id)
+                  ? 'text-amber-500 hover:bg-amber-500/10'
+                  : 'text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${favoriteIds.includes(currentAsset.id) ? 'fill-current' : ''}`} />
+            </button>
 
-          {/* 3. Mobile 1-Tap Watchlist/Favorites Trigger (< md) */}
-          <button
-            type="button"
-            onClick={() => openModalOnTab('FAVORITES')}
-            aria-label="نمادهای نشان‌شده و تغییر سریع بازار"
-            title="نمادهای نشان‌شده"
-            className="md:hidden min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-800 text-amber-600 dark:text-amber-400 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <Star className="w-4 h-4 fill-current" />
-          </button>
-
-          {/* 4. Active-Market Quick-Switch Strip (Desktop xl+) */}
-          <div className="hidden 2xl:flex items-center bg-slate-100/90 dark:bg-slate-950/90 border border-slate-200/90 dark:border-slate-800/90 rounded-xl p-0.5 shrink-0">
-            {quickPinsForActiveMarket.slice(0, 4).map(pin => {
-              const selected = pin.id === currentAsset.id;
-              return (
-                <button
-                  key={pin.id}
-                  type="button"
-                  onClick={() => {
-                    registerCustomMarketAsset(pin);
-                    onSelectAsset(pin);
-                  }}
-                  dir={isLtrTickerSymbol(pin) ? 'ltr' : 'rtl'}
-                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                    selected
-                      ? 'bg-white text-indigo-700 shadow-xs dark:bg-slate-800 dark:text-indigo-300'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {pin.symbol}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              onClick={onRefreshMarketData}
+              disabled={isMarketLoading}
+              aria-label="به‌روزرسانی داده‌های زنده نماد"
+              title={`به‌روزرسانی داده‌های زنده (${liveSourceLabel || activeHubMeta.sourceFa})`}
+              className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800/80 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isMarketLoading ? 'animate-spin text-indigo-600 dark:text-indigo-400' : ''}`} />
+            </button>
           </div>
 
-          {/* 5. Quiet Unboxed Live Data Source Metadata (Desktop xl+) */}
-          <div className="hidden xl:flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
-            <span className="truncate max-w-[180px]">
-              {liveSourceLabel || activeHubMeta.sourceFa}
-            </span>
+          {/* Mobile Quick Watchlist & Refresh Actions (< md) */}
+          <div className="flex md:hidden items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => openModalOnTab('FAVORITES')}
+              aria-label="نمادهای نشان‌شده"
+              title="نمادهای نشان‌شده"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-amber-500 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <Star className="w-4 h-4 fill-current" />
+            </button>
+            <button
+              type="button"
+              onClick={onRefreshMarketData}
+              disabled={isMarketLoading}
+              aria-label="به‌روزرسانی داده‌های زنده نماد"
+              title="به‌روزرسانی داده‌های زنده نماد"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/80 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isMarketLoading ? 'animate-spin text-indigo-600 dark:text-indigo-400' : ''}`} />
+            </button>
           </div>
-
-          {/* 6. Live Refresh Action */}
-          <button
-            type="button"
-            onClick={onRefreshMarketData}
-            disabled={isMarketLoading}
-            aria-label="به‌روزرسانی داده‌های زنده نماد"
-            title="به‌روزرسانی داده‌های زنده نماد"
-            className="min-h-[42px] min-w-[42px] md:min-h-[34px] md:min-w-[34px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-indigo-700 dark:hover:text-indigo-300 disabled:opacity-50 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isMarketLoading ? 'animate-spin text-indigo-600 dark:text-indigo-400' : ''}`} />
-          </button>
         </div>
 
-        {/* Optional Contextual Right Slot (e.g. Studio Timeframes) */}
+        {/* Zone 3: Optional Contextual Right Slot (e.g. Studio Timeframes) */}
         {rightSlot && (
           <div className="min-w-0 shrink overflow-x-auto scrollbar-none max-w-[44vw] sm:max-w-none">
             {rightSlot}

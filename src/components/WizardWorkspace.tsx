@@ -98,10 +98,10 @@ import {
   ShieldCheck,
   Sparkles,
   ChevronDown,
-  ChevronUp,
   Bot,
   Settings2,
-  Wand2
+  Wand2,
+  X
 } from 'lucide-react';
 import type {
   AiChatConclusionDto,
@@ -164,7 +164,29 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
   onRunAiWizardAutopilot,
   onSendWizardStateToChat
 }) => {
-  const [isAiSyncLogExpanded, setIsAiSyncLogExpanded] = useState(false);
+  const [isAiMenuOpen, setIsAiMenuOpen] = useState(false);
+  const aiMenuRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isAiMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (aiMenuRef.current && !aiMenuRef.current.contains(event.target as Node)) {
+        setIsAiMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsAiMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAiMenuOpen]);
+
   const initialDraft = savedDraftByAsset?.[asset.id] || null;
 
   // Full real multi-TF candles for current asset
@@ -2452,141 +2474,18 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 md:overflow-hidden">
-      {/* Sleek 4-Milestone Sequential Journey Ribbon */}
-      <div className="bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800/90 rounded-xl px-1.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 transition-colors duration-200">
-        <div className="grid grid-cols-4 sm:flex items-center gap-1 sm:gap-2 w-full sm:w-auto min-w-0">
-          {wizardMilestones.map((ms, idx) => {
-            const Icon = ms.icon;
-            return (
-              <React.Fragment key={ms.id}>
-                <button
-                  type="button"
-                  data-testid={`wizard-milestone-${ms.id.toLowerCase()}`}
-                  onClick={ms.onClick}
-                  disabled={!ms.isAccessible}
-                  className={`min-h-[38px] sm:min-h-0 flex items-center justify-center sm:justify-start gap-1 sm:gap-2 py-1 px-1 sm:px-2.5 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
-                    ms.isCurrent
-                      ? 'bg-indigo-50 dark:bg-slate-800/90 text-slate-900 dark:text-white font-bold border border-cyan-500/50 dark:border-cyan-500/45'
-                      : ms.isCompleted
-                      ? 'text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-slate-900 font-semibold border border-transparent'
-                      : ms.isAccessible
-                      ? 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900 border border-transparent'
-                      : 'text-slate-400 dark:text-slate-600 cursor-not-allowed border border-transparent'
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold shrink-0 ${
-                      ms.isCurrent
-                        ? ms.id === 'BOTTOM'
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-cyan-600 text-white'
-                        : ms.isCompleted
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/35'
-                        : 'bg-slate-100 dark:bg-slate-900 text-slate-500 border border-slate-300 dark:border-slate-800'
-                    }`}
-                  >
-                    {ms.isCompleted ? (
-                      <Check className="w-3 h-3" />
-                    ) : !ms.isAccessible ? (
-                      <Lock className="w-2.5 h-2.5" />
-                    ) : (
-                      ms.num
-                    )}
-                  </span>
-                  <Icon className="w-3.5 h-3.5 hidden lg:block shrink-0 opacity-80" />
-                  <span className="truncate sm:hidden">{ms.shortLabel}</span>
-                  <span className="hidden sm:inline truncate">{ms.label}</span>
-                </button>
-                {idx < wizardMilestones.length - 1 && (
-                  <div className="hidden sm:block h-4 w-px bg-slate-200 dark:bg-slate-800/90 shrink-0" />
-                )}
-              </React.Fragment>
-            );
-          })}
-        </div>
-
-        <div className="hidden lg:flex items-center gap-3 text-[11px] font-mono text-slate-600 dark:text-slate-400 shrink-0 tabular-nums">
-          <span>
-            محدوده: <strong className="text-cyan-700 dark:text-cyan-300">{confirmedHighestTF}</strong> ←{' '}
-            <strong className="text-indigo-700 dark:text-indigo-300">{confirmedLowestTF}</strong>
-          </span>
-          {(step > 1 || step1Phase === 'BOTTOM') && (
-            <>
-              <span className="text-slate-400 dark:text-slate-700">·</span>
-              <span>
-                کف مطلق: <strong className="text-amber-700 dark:text-amber-300">{absoluteBottom.price.toLocaleString()}</strong>
-              </span>
-            </>
-          )}
-          {step >= 2 && auditCtx && (
-            <>
-              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
-              <button
-                type="button"
-                data-testid="wizard-open-audit-btn"
-                onClick={() => auditCtx.toggleAudit()}
-                title="باز یا بسته کردن باکس مجزای ممیزی (قابل داک، جابه‌جایی و تمام‌صفحه)"
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10.5px] font-sans font-semibold transition-colors whitespace-nowrap ${
-                  auditCtx.isOpen
-                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
-                    : 'bg-slate-100 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/60 border-slate-300 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500/40 text-slate-700 hover:text-emerald-800 dark:text-slate-300 dark:hover:text-emerald-200'
-                }`}
-              >
-                <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${auditCtx.isOpen ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                <span>باکس ممیزی</span>
-              </button>
-            </>
-          )}
-          {onOpenAiSettings && (
-            <>
-              <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
-              <button
-                type="button"
-                data-testid="wizard-ai-settings-btn"
-                onClick={onOpenAiSettings}
-                title="تنظیمات پیشرفته هوش مصنوعی (Google Gemini / OpenAI-Compatible Base URL، API Key و تست اتصال زنده)"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/50 dark:hover:bg-violet-900/60 border border-violet-300/80 dark:border-violet-500/40 text-[10.5px] font-sans font-bold text-violet-800 dark:text-violet-200 transition-colors whitespace-nowrap"
-              >
-                <Settings2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-                <span>تنظیمات AI</span>
-                {activeAiProviderLabel && (
-                  <span dir="ltr" className="hidden xl:inline font-mono text-[10px] opacity-80 max-w-[120px] truncate">
-                    ({activeAiProviderLabel})
-                  </span>
-                )}
-              </button>
-            </>
-          )}
-          <div className="h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
-          <button
-            type="button"
-            data-testid="wizard-toggle-chart-focus-btn"
-            onClick={() => wizardDock.setIsCollapsed(prev => !prev)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 text-[10.5px] font-sans text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors whitespace-nowrap"
-            title={wizardDock.isCollapsed ? 'باز کردن پنل مراحل ویزارد' : 'بستن موقت پنل برای تمرکز بیشتر روی چارت'}
-          >
-            {wizardDock.isCollapsed ? (
-              <>
-                <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>نمایش پنل</span>
-              </>
-            ) : (
-              <>
-                <PanelLeftClose className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>تمرکز چارت</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Persistent Bi-Directional AI & Chatbot Synchronization Bar */}
+      {/* Unified Single-Row Wizard Journey Ribbon + Anchored AI Assistant Popover */}
       {(() => {
         const assetEvents = aiSyncJournal.filter(e => e.assetId === asset.id);
-        const latestEvent = assetEvents[0];
         const totalPruned = assetEvents.reduce((acc, ev) => acc + (ev.prunedScenarios?.length || 0), 0);
-        const hasSyncedActivity =
-          assetEvents.length > 0 || Boolean(latestAiForecast) || Boolean(latestAiChatConclusion);
+        const hasAiControls = Boolean(
+          onRunAiWizardAutopilot ||
+            onSendWizardStateToChat ||
+            onOpenAiSettings ||
+            latestAiForecast ||
+            latestAiChatConclusion ||
+            assetEvents.length > 0
+        );
 
         const buildWizardAuditPrompt = () => {
           const validMacroCount = macroScenarios.filter(s => s.validityScore >= 60).length;
@@ -2595,156 +2494,325 @@ export const WizardWorkspace: React.FC<WizardWorkspaceProps> = ({
         };
 
         return (
-          <div
-            data-testid="wizard-ai-sync-banner"
-            className="shrink-0 rounded-xl bg-white dark:bg-[#0b1120] border border-violet-500/30 px-3 py-2 text-xs space-y-2"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-                <span className="font-extrabold text-slate-900 dark:text-white whitespace-nowrap">
-                  همگام‌سازی دوطرفه با چت‌بات الیوت
-                </span>
-                {latestAiForecast ? (
-                  <>
-                    <span className="text-slate-300 dark:text-slate-700">·</span>
-                    <span className="font-bold text-violet-700 dark:text-violet-300 whitespace-nowrap">
-                      اجماع ۶ تایم‌فریمی: {latestAiForecast.consensus.overallSignalFa} (
-                      <span className="font-mono tabular-nums">{latestAiForecast.consensus.alignmentPct}%</span>)
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[360px]">
-                    نتایج تحلیلی چت‌بات به‌صورت لحظه‌ای در تایم‌فریم‌ها، کف مطلق، سناریوها و زیرموج‌ها اعمال می‌شود
-                  </span>
-                )}
-                {latestEvent && (
-                  <>
-                    <span className="text-slate-300 dark:text-slate-700 hidden sm:inline">·</span>
-                    <span className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold truncate max-w-[300px]">
-                      {latestEvent.titleFa}
-                    </span>
-                  </>
-                )}
-                {totalPruned > 0 && (
-                  <>
-                    <span className="text-slate-300 dark:text-slate-700">·</span>
-                    <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap">
-                      {totalPruned} سناریوی نامناسب پالایش شد
-                    </span>
-                  </>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                {onRunAiWizardAutopilot && (
-                  <button
-                    type="button"
-                    data-testid="wizard-run-ai-autopilot-btn"
-                    onClick={onRunAiWizardAutopilot}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors whitespace-nowrap"
-                  >
-                    <Wand2 className="w-3 h-3" />
-                    <span>اجرای خودکار AI</span>
-                  </button>
-                )}
-                {onSendWizardStateToChat && (
-                  <button
-                    type="button"
-                    data-testid="wizard-send-to-chat-btn"
-                    onClick={() => onSendWizardStateToChat(buildWizardAuditPrompt())}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition-colors whitespace-nowrap"
-                  >
-                    <Bot className="w-3 h-3" />
-                    <span>تحلیل در چت‌بات</span>
-                  </button>
-                )}
-                {onOpenAiSettings && (
-                  <button
-                    type="button"
-                    onClick={onOpenAiSettings}
-                    className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/60 border border-violet-300 dark:border-violet-500/40 text-[11px] font-bold text-violet-700 dark:text-violet-300 transition-colors whitespace-nowrap"
-                  >
-                    <Settings2 className="w-3 h-3" />
-                    <span>تنظیمات AI</span>
-                  </button>
-                )}
-                {hasSyncedActivity && (
-                  <button
-                    type="button"
-                    onClick={() => setIsAiSyncLogExpanded(v => !v)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors"
-                  >
-                    <span>گزارش AI ({assetEvents.length})</span>
-                    {isAiSyncLogExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                  </button>
-                )}
-                {onOpenAiAdvisor && (
-                  <button
-                    type="button"
-                    onClick={onOpenAiAdvisor}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-violet-100 dark:bg-slate-900 dark:hover:bg-violet-950/60 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-violet-700 dark:text-violet-300 transition-colors whitespace-nowrap"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>تب AI</span>
-                  </button>
-                )}
-              </div>
+          <div className="relative z-30 bg-white dark:bg-[#090f1d] border border-slate-200 dark:border-slate-800/90 rounded-xl px-1.5 sm:px-3.5 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 shrink-0 transition-colors duration-200">
+            {/* 4-Milestone Sequential Stepper */}
+            <div className="grid grid-cols-4 sm:flex items-center gap-1 sm:gap-1.5 flex-1 sm:flex-initial min-w-0">
+              {wizardMilestones.map((ms, idx) => {
+                const Icon = ms.icon;
+                return (
+                  <React.Fragment key={ms.id}>
+                    <button
+                      type="button"
+                      data-testid={`wizard-milestone-${ms.id.toLowerCase()}`}
+                      onClick={ms.onClick}
+                      disabled={!ms.isAccessible}
+                      className={`min-h-[38px] sm:min-h-[32px] flex items-center justify-center sm:justify-start gap-1 sm:gap-2 py-1 px-1 sm:px-2.5 rounded-lg text-[10.5px] sm:text-xs whitespace-nowrap transition-colors min-w-0 ${
+                        ms.isCurrent
+                          ? 'bg-indigo-50 dark:bg-slate-800/90 text-slate-900 dark:text-white font-bold border border-cyan-500/50 dark:border-cyan-500/45'
+                          : ms.isCompleted
+                          ? 'text-emerald-700 dark:text-emerald-300 hover:bg-slate-100 dark:hover:bg-slate-900 font-semibold border border-transparent'
+                          : ms.isAccessible
+                          ? 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-900 border border-transparent'
+                          : 'text-slate-400 dark:text-slate-600 cursor-not-allowed border border-transparent'
+                      }`}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-mono font-bold shrink-0 ${
+                          ms.isCurrent
+                            ? ms.id === 'BOTTOM'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-cyan-600 text-white'
+                            : ms.isCompleted
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/35'
+                            : 'bg-slate-100 dark:bg-slate-900 text-slate-500 border border-slate-300 dark:border-slate-800'
+                        }`}
+                      >
+                        {ms.isCompleted ? (
+                          <Check className="w-3 h-3" />
+                        ) : !ms.isAccessible ? (
+                          <Lock className="w-2.5 h-2.5" />
+                        ) : (
+                          ms.num
+                        )}
+                      </span>
+                      <Icon className="w-3.5 h-3.5 hidden lg:block shrink-0 opacity-80" />
+                      <span className="truncate sm:hidden">{ms.shortLabel}</span>
+                      <span className="hidden sm:inline truncate">{ms.label}</span>
+                    </button>
+                    {idx < wizardMilestones.length - 1 && (
+                      <div className="hidden sm:block h-4 w-px bg-slate-200 dark:bg-slate-800/90 shrink-0" />
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </div>
 
-            {isAiSyncLogExpanded && hasSyncedActivity && (
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                {latestAiChatConclusion && (
-                  <div className="rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 p-2.5 text-[11px] space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-extrabold text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
-                        <Bot className="w-3.5 h-3.5 shrink-0" />
-                        <span>آخرین جمع‌بندی تحلیلی چت‌بات تخصصی الیوت</span>
-                      </span>
-                      <span dir="ltr" className="font-mono text-[10px] text-indigo-700/80 dark:text-indigo-300/80">
-                        {latestAiChatConclusion.providerLabel} · {latestAiChatConclusion.model}
-                      </span>
-                    </div>
-                    <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
-                      {latestAiChatConclusion.answerPreviewFa}
-                      {latestAiChatConclusion.fullAnswerFa.length > latestAiChatConclusion.answerPreviewFa.length ? '…' : ''}
-                    </p>
-                  </div>
+            {/* Quiet Context + Essential Utilities (No Extra Stacked Banner) */}
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+              <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                <span>
+                  <strong className="text-cyan-700 dark:text-cyan-300">{confirmedHighestTF}</strong>
+                  {' ← '}
+                  <strong className="text-indigo-700 dark:text-indigo-300">{confirmedLowestTF}</strong>
+                </span>
+                {(step > 1 || step1Phase === 'BOTTOM') && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span>
+                      کف: <strong className="text-amber-700 dark:text-amber-300">{absoluteBottom.price.toLocaleString()}</strong>
+                    </span>
+                  </>
                 )}
+              </div>
 
-                {assetEvents.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
-                    {assetEvents.slice(0, 9).map(ev => (
-                      <div
-                        key={ev.id}
-                        className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 p-2 text-[11px] space-y-1"
+              {step >= 2 && auditCtx && (
+                <>
+                  <div className="hidden xl:block h-4 w-px bg-slate-200 dark:bg-slate-800/90" />
+                  <button
+                    type="button"
+                    data-testid="wizard-open-audit-btn"
+                    onClick={() => auditCtx.toggleAudit()}
+                    title="باز یا بسته کردن باکس مجزای ممیزی"
+                    className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      auditCtx.isOpen
+                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-xs'
+                        : 'bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/60 border-slate-200 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500/40 text-slate-700 hover:text-emerald-800 dark:text-slate-300 dark:hover:text-emerald-200'
+                    }`}
+                  >
+                    <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${auditCtx.isOpen ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                    <span>ممیزی</span>
+                  </button>
+                </>
+              )}
+
+              {/* Compact Anchored AI Assistant Menu (Replaces the Bulky Secondary Banner) */}
+              {hasAiControls && (
+                <div ref={aiMenuRef} className="relative">
+                  <button
+                    type="button"
+                    data-testid="wizard-ai-menu-btn"
+                    aria-expanded={isAiMenuOpen}
+                    onClick={() => setIsAiMenuOpen(v => !v)}
+                    title="دستیار هوش مصنوعی ویزارد (اجرای خودکار، ارسال به چت‌بات و تنظیمات مدل)"
+                    className={`min-h-[38px] sm:min-h-[32px] inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      isAiMenuOpen
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-slate-50 hover:bg-indigo-50 dark:bg-slate-900 dark:hover:bg-indigo-950/50 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <Sparkles
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isAiMenuOpen ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'
+                      }`}
+                    />
+                    <span className="hidden sm:inline">دستیار AI</span>
+                    <span className="sm:hidden">AI</span>
+                    {assetEvents.length > 0 && (
+                      <span
+                        dir="ltr"
+                        className={`font-mono text-[10px] tabular-nums ${
+                          isAiMenuOpen ? 'text-indigo-100' : 'text-indigo-600 dark:text-indigo-400'
+                        }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-900 dark:text-white truncate">{ev.titleFa}</span>
-                          <button
-                            type="button"
-                            onClick={() => setStep(ev.stepTarget)}
-                            className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
-                          >
-                            گام {ev.stepTarget}
-                          </button>
+                        ({assetEvents.length})
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`w-3 h-3 shrink-0 transition-transform ${
+                        isAiMenuOpen ? 'rotate-180 text-white/90' : 'text-slate-400'
+                      }`}
+                    />
+                  </button>
+
+                  {isAiMenuOpen && (
+                    <div
+                      data-testid="wizard-ai-popover"
+                      className="absolute left-0 top-full mt-2 z-50 w-[min(calc(100vw-1.5rem),380px)] rounded-2xl bg-white dark:bg-[#0D1426] border border-slate-200 dark:border-slate-800 shadow-2xl shadow-slate-900/15 dark:shadow-black/60 overflow-hidden"
+                    >
+                      {/* Popover Header */}
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800/90">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            دستیار هوشمند ویزارد
+                          </span>
                         </div>
-                        <p className="text-slate-600 dark:text-slate-400 leading-relaxed">{ev.detailFa}</p>
-                        {ev.prunedScenarios && ev.prunedScenarios.length > 0 && (
-                          <div className="pt-0.5 text-[10px] text-rose-700 dark:text-rose-300 space-y-0.5">
-                            {ev.prunedScenarios.map(ps => (
-                              <div key={ps.id} className="truncate" title={ps.reasonFa}>
-                                • حذف «{ps.name}»: {ps.reasonFa}
+                        <button
+                          type="button"
+                          onClick={() => setIsAiMenuOpen(false)}
+                          aria-label="بستن منوی دستیار AI"
+                          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="p-3 space-y-3">
+                        {/* Primary 2-Column AI Actions */}
+                        {(onRunAiWizardAutopilot || onSendWizardStateToChat) && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {onRunAiWizardAutopilot && (
+                              <button
+                                type="button"
+                                data-testid="wizard-run-ai-autopilot-btn"
+                                onClick={() => {
+                                  setIsAiMenuOpen(false);
+                                  onRunAiWizardAutopilot();
+                                }}
+                                className="flex items-start gap-2.5 p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-right transition-colors"
+                              >
+                                <Wand2 className="w-4 h-4 shrink-0 mt-0.5" />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold leading-snug">اجرای خودکار AI</div>
+                                  <div className="text-[10.5px] text-emerald-100/90 leading-snug mt-0.5">
+                                    تحلیل کامل تا زیرموج‌ها
+                                  </div>
+                                </div>
+                              </button>
+                            )}
+                            {onSendWizardStateToChat && (
+                              <button
+                                type="button"
+                                data-testid="wizard-send-to-chat-btn"
+                                onClick={() => {
+                                  setIsAiMenuOpen(false);
+                                  onSendWizardStateToChat(buildWizardAuditPrompt());
+                                }}
+                                className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-slate-900 dark:hover:bg-indigo-950/60 border border-slate-200 dark:border-slate-700/80 hover:border-indigo-300 dark:hover:border-indigo-500/40 text-slate-900 dark:text-white text-right transition-colors"
+                              >
+                                <Bot className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold leading-snug">تحلیل در چت‌بات</div>
+                                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                                    بررسی وضعیت فعلی در چت
+                                  </div>
+                                </div>
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Consensus & Latest AI Summary (Only shown when data exists) */}
+                        {(latestAiForecast || latestAiChatConclusion) && (
+                          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800/90">
+                            {latestAiForecast && (
+                              <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                                <span className="text-slate-500 dark:text-slate-400">اجماع ۶ تایم‌فریم</span>
+                                <span className="font-bold text-indigo-700 dark:text-indigo-300 tabular-nums">
+                                  {latestAiForecast.consensus.overallSignalFa} ({latestAiForecast.consensus.alignmentPct}%)
+                                </span>
                               </div>
-                            ))}
+                            )}
+                            {latestAiChatConclusion && (
+                              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 p-2.5 text-[11px] space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-slate-800 dark:text-slate-200">
+                                    آخرین جمع‌بندی چت‌بات
+                                  </span>
+                                  <span dir="ltr" className="font-mono text-[10px] text-slate-400 truncate max-w-[140px]">
+                                    {latestAiChatConclusion.model}
+                                  </span>
+                                </div>
+                                <p className="text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
+                                  {latestAiChatConclusion.answerPreviewFa}
+                                  {latestAiChatConclusion.fullAnswerFa.length > latestAiChatConclusion.answerPreviewFa.length ? '…' : ''}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Recent Synced Activity Log (Only shown when events exist) */}
+                        {assetEvents.length > 0 && (
+                          <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/90">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                                آخرین اقدامات همگام‌شده ({assetEvents.length})
+                              </span>
+                              {totalPruned > 0 && (
+                                <span className="text-[10.5px] font-medium text-amber-700 dark:text-amber-300">
+                                  {totalPruned} سناریو پالایش شد
+                                </span>
+                              )}
+                            </div>
+                            <div className="space-y-1.5 max-h-40 overflow-y-auto pl-0.5">
+                              {assetEvents.slice(0, 6).map(ev => (
+                                <div
+                                  key={ev.id}
+                                  className="rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 text-[11px] space-y-0.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-slate-900 dark:text-white truncate">
+                                      {ev.titleFa}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setStep(ev.stepTarget);
+                                        setIsAiMenuOpen(false);
+                                      }}
+                                      className="text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                                    >
+                                      گام {ev.stepTarget}
+                                    </button>
+                                  </div>
+                                  <p className="text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
+                                    {ev.detailFa}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
                       </div>
-                    ))}
-                  </div>
+
+                      {/* Quiet Footer: AI Settings */}
+                      {onOpenAiSettings && (
+                        <div className="px-3 py-2 bg-slate-50/80 dark:bg-slate-950/60 border-t border-slate-100 dark:border-slate-800/90 flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            data-testid="wizard-ai-settings-btn"
+                            onClick={() => {
+                              setIsAiMenuOpen(false);
+                              onOpenAiSettings();
+                            }}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 hover:text-indigo-700 dark:text-slate-300 dark:hover:text-indigo-300 transition-colors"
+                          >
+                            <Settings2 className="w-3.5 h-3.5 text-slate-400" />
+                            <span>تنظیمات مدل و کلید AI</span>
+                          </button>
+                          {activeAiProviderLabel && (
+                            <span dir="ltr" className="font-mono text-[10px] text-slate-400 dark:text-slate-500 truncate max-w-[155px]">
+                              {activeAiProviderLabel}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="wizard-toggle-chart-focus-btn"
+                onClick={() => wizardDock.setIsCollapsed(prev => !prev)}
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white transition-colors whitespace-nowrap"
+                title={wizardDock.isCollapsed ? 'باز کردن پنل مراحل ویزارد' : 'بستن موقت پنل برای تمرکز بیشتر روی چارت'}
+              >
+                {wizardDock.isCollapsed ? (
+                  <>
+                    <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>نمایش پنل</span>
+                  </>
+                ) : (
+                  <>
+                    <PanelLeftClose className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>تمرکز چارت</span>
+                  </>
                 )}
-              </div>
-            )}
+              </button>
+            </div>
           </div>
         );
       })()}

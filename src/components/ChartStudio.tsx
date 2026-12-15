@@ -4259,7 +4259,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 fill="#fde68a"
                 fontSize={axisFontSize}
                 fontWeight="bold"
-                fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                fontFamily="var(--fei-font-sans)"
               >
                 {formatScalePrice(absoluteBottom.price, scaleMode, percentBaseline)}
               </text>
@@ -4286,7 +4286,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       y={line.y + 3.5}
                       fill={isLightChartBg ? '#475569' : '#64748b'}
                       fontSize={axisFontSize}
-                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                      fontFamily="var(--fei-font-sans)"
                     >
                       {line.label}
                     </text>
@@ -4510,7 +4510,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     fill="#022c22"
                     fontSize={axisFontSize}
                     fontWeight="bold"
-                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                    fontFamily="var(--fei-font-sans)"
                   >
                     {formatScalePrice(lastPrice, scaleMode, percentBaseline)}
                   </text>
@@ -4700,7 +4700,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               fill="#fde68a"
                               fontSize={axisFontSize}
                               fontWeight="bold"
-                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                              fontFamily="var(--fei-font-sans)"
                             >
                               {isCompactChart ? prz.midPrice.toLocaleString() : `PRZ ${prz.midPrice.toLocaleString()}`}
                             </text>
@@ -4905,7 +4905,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                         y={cardY + 15}
                                         fill={isLightChartBg ? '#334155' : '#cbd5e1'}
                                         fontSize="8.8"
-                                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                        fontFamily="var(--fei-font-sans)"
                                       >
                                         {tmv.lowPrice.toLocaleString()}–{tmv.highPrice.toLocaleString()}
                                       </text>
@@ -4917,7 +4917,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                             fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                                             fontSize="8.8"
                                             fontWeight="bold"
-                                            fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                            fontFamily="var(--fei-font-sans)"
                                           >
                                             {r.price.toLocaleString()}
                                           </text>
@@ -4985,7 +4985,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={isIdeal ? (isBullZone ? '#7dd3fc' : '#f3e8ff') : '#c7d2fe'}
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                    fontFamily="var(--fei-font-sans)"
                                   >
                                     {isCompactChart ? '' : isIdeal ? 'TMV ' : 'TGT '}
                                     {lvl.price.toLocaleString()}
@@ -5166,7 +5166,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={isOverlap ? '#a7f3d0' : '#a5f3fc'}
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                    fontFamily="var(--fei-font-sans)"
                                   >
                                     {isCompactChart ? st.tmv100Price.toLocaleString() : `100% ${st.tmv100Price.toLocaleString()}`}
                                   </text>
@@ -5210,7 +5210,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill="#e9d5ff"
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                    fontFamily="var(--fei-font-sans)"
                                   >
                                     {isCompactChart ? st.tmv1618Price.toLocaleString() : `161.8 ${st.tmv1618Price.toLocaleString()}`}
                                   </text>
@@ -5401,7 +5401,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={style.badgeText}
                                     fontSize="9"
                                     fontWeight="700"
-                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                    fontFamily="var(--fei-font-sans)"
                                   >
                                     {layer.ratioLabel}
                                     {isHovered ? ` · ${signedPct}` : ` · ${layer.confidence}%`}
@@ -5427,7 +5427,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={style.badgeText}
                                     fontSize={axisFontSize}
                                     fontWeight="bold"
-                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                    fontFamily="var(--fei-font-sans)"
                                   >
                                     {isCompactChart ? layer.price.toLocaleString() : `${layer.ratio}·${layer.price.toLocaleString()}`}
                                   </text>
@@ -5538,7 +5538,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               fill={color}
                               fontSize={axisFontSize}
                               fontWeight="bold"
-                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                              fontFamily="var(--fei-font-sans)"
                             >
                               {isCompactChart ? '' : isInv ? 'INV ' : target.type === 'TMV' ? 'TMV ' : 'TGT '}
                               {target.price.toLocaleString()}
@@ -5629,7 +5629,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={sc.color}
                           fontSize={isCompactChart ? '8.5' : '10'}
                           fontWeight="700"
-                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                          fontFamily="var(--fei-font-sans)"
                         >
                           {v.label}
                         </text>
@@ -5775,7 +5775,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                   y={Math.max(plotTop + 10, ly - 3)}
                                   fill={scColor}
                                   fontSize="8.5"
-                                  fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                  fontFamily="var(--fei-font-sans)"
                                 >
                                   {scShort} · {layer.ratioLabel} ({layer.price.toLocaleString()})
                                 </text>
@@ -5834,7 +5834,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                     fill={scColor}
                                     fontSize="8"
                                     fontWeight="700"
-                                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                    fontFamily="var(--fei-font-sans)"
                                   >
                                     {scShort} · {zone.ratioLabel}
                                   </text>
@@ -5870,7 +5870,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                 textAnchor="end"
                                 fill={col}
                                 fontSize="8.5"
-                                fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                fontFamily="var(--fei-font-sans)"
                               >
                                 {scShort} · {tgt.isInvalidation ? 'ابطال' : tgt.ratioLabel} {tgt.price.toLocaleString()}
                               </text>
@@ -6150,7 +6150,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       fill={isLightChartBg ? '#0f172a' : '#cbd5e1'}
                       fontSize="8.5"
                       fontWeight="700"
-                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                      fontFamily="var(--fei-font-sans)"
                     >
                       مبنا {fibTimeZoneReport.anchorVertexLabel}
                     </text>
@@ -6236,7 +6236,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         fill={isLightChartBg ? (isGolden ? '#92400e' : '#0369a1') : (isGolden ? '#fde68a' : '#a5f3fc')}
                         fontSize={isCompactChart ? '8' : '9'}
                         fontWeight="800"
-                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                        fontFamily="var(--fei-font-sans)"
                       >
                         {zone.ratioLabel}
                       </text>
@@ -6315,7 +6315,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               y={tipY + 16}
                               fill={isLightChartBg ? '#334155' : '#cbd5e1'}
                               fontSize="8.8"
-                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                              fontFamily="var(--fei-font-sans)"
                             >
                               {zone.confidence}%
                             </text>
@@ -6325,7 +6325,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                               textAnchor="end"
                               fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                               fontSize="8.5"
-                              fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                              fontFamily="var(--fei-font-sans)"
                             >
                               {deltaText} · {zone.estimatedDateLabelFa}
                             </text>
@@ -6447,7 +6447,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       textAnchor="end"
                       fill={guideColor}
                       fontSize="9"
-                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                      fontFamily="var(--fei-font-sans)"
                       opacity={0.85 * guideOpacity}
                     >
                       100% Ref · B={bRetPct}%
@@ -6683,7 +6683,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         fill="#e9d5ff"
                         fontSize="8.5"
                         fontWeight="700"
-                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                        fontFamily="var(--fei-font-sans)"
                       >
                         X-Wave
                       </text>
@@ -6819,7 +6819,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={labelFill}
                           fontSize="8.5"
                           fontWeight="700"
-                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                          fontFamily="var(--fei-font-sans)"
                           opacity={Math.max(0.85, expectedPathData.coreOpacity)}
                         >
                           {pt.label}
@@ -7180,7 +7180,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                                 fill={badgeText}
                                 fontSize="7.8"
                                 fontWeight="800"
-                                fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                                fontFamily="var(--fei-font-sans)"
                               >
                                 {p.label}
                               </text>
@@ -7455,7 +7455,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     fill="#f8fafc"
                     fontSize="9.5"
                     fontWeight="700"
-                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                    fontFamily="var(--fei-font-sans)"
                   >
                     {fullHudTxt}
                   </text>
@@ -7606,7 +7606,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={isSelected ? '#020617' : chartTheme.elliottWaves.vertexTextColor}
                           fontSize={vertexFontSize}
                           fontWeight="800"
-                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                          fontFamily="var(--fei-font-sans)"
                         >
                           {vertex.label}
                         </text>
@@ -7730,7 +7730,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill="#f8fafc"
                           fontSize={isCompactChart ? '8.2' : '9.5'}
                           fontWeight="bold"
-                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                          fontFamily="var(--fei-font-sans)"
                         >
                           {vertex.price.toLocaleString()} ({vertex.label}) · RSI {vStrength.rsi}
                         </text>
@@ -7755,7 +7755,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                           fontSize={isCompactChart ? '8.5' : '9.5'}
                           fontWeight="bold"
-                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                          fontFamily="var(--fei-font-sans)"
                         >
                           {vertex.price.toLocaleString()} ({vertex.label})
                         </text>
@@ -7873,7 +7873,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           fill="#ffffff"
                           fontSize={vertexFontSize}
                           fontWeight="800"
-                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                          fontFamily="var(--fei-font-sans)"
                         >
                           {pt.label}
                         </text>
@@ -7928,7 +7928,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                 />
                 <g transform={`translate(${pillX}, ${pillY})`}>
                   <rect x={-pillW / 2} y="-10" width={pillW} height="19" rx="5" fill="#451a03" stroke="#f59e0b" strokeWidth="1.1" />
-                  <text x="0" y="3" textAnchor="middle" fill="#fde68a" fontSize={isCompactChart ? '9' : '10'} fontWeight="700" fontFamily="JetBrains Mono, Vazirmatn, monospace">
+                  <text x="0" y="3" textAnchor="middle" fill="#fde68a" fontSize={isCompactChart ? '9' : '10'} fontWeight="700" fontFamily="var(--fei-font-sans)">
                     {isCompactChart
                       ? `شروع #${absoluteBottom.candleIndex + 1} · ${absoluteBottom.price.toLocaleString()}`
                       : `کندل شروع #${absoluteBottom.candleIndex + 1} · کف ${absoluteBottom.price.toLocaleString()}`}
@@ -7955,7 +7955,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <g key={d.id}>
                       <line x1={padding.left} y1={y1} x2={width - padding.right} y2={y1} stroke={d.color} strokeWidth="1.4" strokeDasharray="5 3" />
                       <rect x={padding.left + 6} y={y1 - 10} width="72" height="16" rx="4" fill={isLightChartBg ? '#ffffff' : '#080d1a'} stroke={d.color} strokeWidth="0.9" />
-                      <text x={padding.left + 12} y={y1 + 1.5} fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
+                      <text x={padding.left + 12} y={y1 + 1.5} fill={d.color} fontSize="8.5" fontFamily="var(--fei-font-sans)">
                         {formatScalePrice(p1.price, scaleMode, percentBaseline)}
                       </text>
                     </g>
@@ -8096,7 +8096,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         return (
                           <g key={r}>
                             <line x1={leftX} y1={fy} x2={rightX} y2={fy} stroke={d.color} strokeWidth={r === 0.5 || r === 0.618 ? '1.3' : '0.9'} opacity="0.85" />
-                            <text x={rightX + 4} y={fy + 3} fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
+                            <text x={rightX + 4} y={fy + 3} fill={d.color} fontSize="8.5" fontFamily="var(--fei-font-sans)">
                               {(r * 100).toFixed(1)}% ({formatScalePrice(fp, scaleMode, percentBaseline)})
                             </text>
                           </g>
@@ -8121,7 +8121,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         return (
                           <g key={r}>
                             <line x1={leftX} y1={fy} x2={rightX} y2={fy} stroke={d.color} strokeWidth={r === 1 || r === 1.618 ? '1.4' : '0.9'} opacity="0.88" />
-                            <text x={rightX - 4} y={fy - 3} textAnchor="end" fill={d.color} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
+                            <text x={rightX - 4} y={fy - 3} textAnchor="end" fill={d.color} fontSize="8.5" fontFamily="var(--fei-font-sans)">
                               {r.toFixed(3)} ({formatScalePrice(fp, scaleMode, percentBaseline)})
                             </text>
                           </g>
@@ -8152,7 +8152,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                       <rect x={boxLeft} y={slTop} width={boxW} height={slH} fill="#f43f5e" fillOpacity="0.18" stroke="#f43f5e" strokeWidth="1" />
                       <line x1={boxLeft} y1={entryY} x2={boxLeft + boxW} y2={entryY} stroke={isLightChartBg ? '#334155' : '#e2e8f0'} strokeWidth="1.2" />
                       <rect x={boxLeft + 4} y={entryY - 9} width="128" height="17" rx="4" fill={isLightChartBg ? '#ffffff' : '#020617'} stroke={isLong ? '#10b981' : '#f43f5e'} strokeWidth="0.9" />
-                      <text x={boxLeft + 10} y={entryY + 2.5} fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="8.5" fontFamily="JetBrains Mono, Vazirmatn, monospace">
+                      <text x={boxLeft + 10} y={entryY + 2.5} fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="8.5" fontFamily="var(--fei-font-sans)">
                         {isLong ? 'LONG' : 'SHORT'} R:R 1:2 · {formatScalePrice(tpPrice, scaleMode, percentBaseline)}
                       </text>
                     </g>
@@ -8171,7 +8171,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <g key={d.id} pointerEvents="none">
                       <rect x={rx} y={ry} width={rw} height={rh} fill={col} fillOpacity="0.14" stroke={col} strokeWidth="1.2" />
                       <rect x={rx + rw / 2 - 66} y={ry + rh + 4} width="132" height="19" rx="4" fill={isLightChartBg ? '#ffffff' : '#020617'} stroke={col} strokeWidth="1" />
-                      <text x={rx + rw / 2} y={ry + rh + 16.5} textAnchor="middle" fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="9" fontFamily="JetBrains Mono, Vazirmatn, monospace">
+                      <text x={rx + rw / 2} y={ry + rh + 16.5} textAnchor="middle" fill={isLightChartBg ? '#0f172a' : '#f8fafc'} fontSize="9" fontFamily="var(--fei-font-sans)">
                         {`${diff >= 0 ? '+' : ''}${pct}% · ${bars} کندل`}
                       </text>
                     </g>
@@ -8294,7 +8294,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                     <line x1={padding.left} y1={yRsi(70)} x2={width - padding.right} y2={yRsi(70)} stroke={isLightChartBg ? '#94a3b8' : '#475569'} strokeDasharray="3 3" strokeWidth="0.8" />
                     <line x1={padding.left} y1={yRsi(30)} x2={width - padding.right} y2={yRsi(30)} stroke={isLightChartBg ? '#94a3b8' : '#475569'} strokeDasharray="3 3" strokeWidth="0.8" />
                     {pts.length >= 2 && <polyline points={pts.join(' ')} fill="none" stroke="#a78bfa" strokeWidth="1.4" />}
-                    <text x={padding.left + 6} y={rsiTop + 10} fill={isLightChartBg ? '#7c3aed' : '#a78bfa'} fontSize="9" fontFamily="JetBrains Mono, Vazirmatn, monospace">
+                    <text x={padding.left + 6} y={rsiTop + 10} fill={isLightChartBg ? '#7c3aed' : '#a78bfa'} fontSize="9" fontFamily="var(--fei-font-sans)">
                       RSI(14){latestRsi !== null && latestRsi !== undefined ? `: ${latestRsi.toFixed(1)}` : ''}
                     </text>
                   </g>
@@ -8326,7 +8326,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                           textAnchor="middle"
                           fill={isLightChartBg ? '#475569' : '#64748b'}
                           fontSize={isCompactChart ? '8' : '9'}
-                          fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                          fontFamily="var(--fei-font-sans)"
                         >
                           {formatCandleAxisTime(c.timestamp, timeframe, true)}
                         </text>
@@ -8374,7 +8374,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                         fill={isLightChartBg ? '#0f172a' : '#f8fafc'}
                         fontSize={axisFontSize}
                         fontWeight="bold"
-                        fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                        fontFamily="var(--fei-font-sans)"
                       >
                         {formatScalePrice(rawCursorPrice, scaleMode, percentBaseline)}
                       </text>
@@ -8387,7 +8387,7 @@ export const ChartStudio: React.FC<ChartStudioProps> = ({
                             textAnchor="middle"
                             fill={isLightChartBg ? '#0f172a' : '#e2e8f0'}
                             fontSize="8.5"
-                            fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                            fontFamily="var(--fei-font-sans)"
                           >
                             {formatCandleAxisTime(chCandle.timestamp, timeframe, true)}
                           </text>

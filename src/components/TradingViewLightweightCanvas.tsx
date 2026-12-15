@@ -286,7 +286,7 @@ export const TradingViewLightweightCanvas = forwardRef<TradingViewCanvasBridge, 
           layout: {
             background: { type: ColorType.Solid, color: activeTheme.priceAction.backgroundColor },
             textColor: initIsLightBg ? '#475569' : '#94a3b8',
-            fontFamily: "'JetBrains Mono', 'Plus Jakarta Sans', 'Vazirmatn', sans-serif",
+            fontFamily: "'Vazirmatn', 'JetBrains Mono', system-ui, sans-serif",
             fontSize: isMobileInit ? 10.5 : isTabletInit ? 11 : 11.5,
             panes: {
               separatorColor: initIsLightBg ? '#cbd5e1' : '#1e293b',

@@ -220,7 +220,7 @@ function AppWorkspaceShell() {
   const [scenarioCreationError, setScenarioCreationError] = useState<string | null>(null);
   const [studioHoveredLegIndex, setStudioHoveredLegIndex] = useState<number | null>(null);
   const [studioMobileView, setStudioMobileView] = useState<'SPLIT' | 'CHART' | 'PANEL'>('CHART');
-  const [studioSidebarTab, setStudioSidebarTab] = useState<SidebarTab>('DASHBOARD');
+  const [studioSidebarTab, setStudioSidebarTab] = useState<SidebarTab>('SCENARIOS');
   const studioDock = useDockablePanelState('fei-studio-dock-v1', 'LEFT');
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [symbolExplorerOpenNonce, setSymbolExplorerOpenNonce] = useState(0);
@@ -2654,38 +2654,24 @@ function AppWorkspaceShell() {
         }}
         rightSlot={
           appMode === 'STUDIO' ? (
-            <div className="flex flex-wrap items-center gap-2 max-w-full">
-              <div className="flex items-center bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5 font-mono text-xs overflow-x-auto scrollbar-none max-w-full">
-                {currentAsset.timeframes.map(tf => (
-                  <button
-                    key={tf}
-                    onClick={() => {
-                      setStudioDrillStack([]);
-                      setSelectedTimeframe(tf);
-                    }}
-                    className={`px-2.5 py-1 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors ${
-                      effectiveTimeframe === tf
-                        ? 'bg-cyan-600 dark:bg-cyan-500 text-white dark:text-slate-950'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {tf}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                data-testid="studio-ai-settings-btn"
-                onClick={() => setIsAiSettingsModalOpen(true)}
-                title="تنظیمات پیشرفته هوش مصنوعی (Base URL، API Key مدل‌های OpenAI-Compatible و تست اتصال زنده)"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/50 dark:hover:bg-violet-900/60 border border-violet-300/80 dark:border-violet-500/40 text-[11px] font-bold text-violet-800 dark:text-violet-200 whitespace-nowrap shrink-0 transition-colors"
-              >
-                <Settings2 className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-                <span>تنظیمات AI</span>
-                <span dir="ltr" className="hidden xl:inline font-mono text-[10px] opacity-80 max-w-[110px] truncate">
-                  {activeAiProviderResolved.displayModel}
-                </span>
-              </button>
+            <div className="flex items-center bg-slate-100/90 dark:bg-slate-900/90 rounded-lg p-0.5 font-mono text-[11.5px] overflow-x-auto scrollbar-none max-w-full">
+              {currentAsset.timeframes.map(tf => (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => {
+                    setStudioDrillStack([]);
+                    setSelectedTimeframe(tf);
+                  }}
+                  className={`px-2 py-1 rounded-md font-bold whitespace-nowrap shrink-0 transition-colors ${
+                    effectiveTimeframe === tf
+                      ? 'bg-white dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {tf}
+                </button>
+              ))}
             </div>
           ) : undefined
         }
@@ -2781,20 +2767,13 @@ function AppWorkspaceShell() {
       {appMode === 'STUDIO' && (() => {
         const studioRailItems: CollapsedRailItem[] = [
           {
-            id: 'DASHBOARD',
-            label: 'داشبورد',
-            icon: LayoutDashboard,
-            isActive: studioSidebarTab === 'DASHBOARD',
-            onClick: () => {
-              setStudioSidebarTab('DASHBOARD');
-              studioDock.setIsCollapsed(false);
-            }
-          },
-          {
             id: 'SCENARIOS',
-            label: 'سناریوها',
+            label: '۱. سناریوها و تایم‌فریم',
             icon: FolderGit2,
-            isActive: studioSidebarTab === 'SCENARIOS',
+            isActive:
+              studioSidebarTab === 'SCENARIOS' ||
+              studioSidebarTab === 'DASHBOARD' ||
+              studioSidebarTab === 'TF_BOUNDARY',
             onClick: () => {
               setStudioSidebarTab('SCENARIOS');
               studioDock.setIsCollapsed(false);
@@ -2802,7 +2781,7 @@ function AppWorkspaceShell() {
           },
           {
             id: 'FRACTAL_TREE',
-            label: 'درخت فرکتالی',
+            label: '۲. درخت فرکتالی',
             icon: GitBranch,
             isActive: studioSidebarTab === 'FRACTAL_TREE',
             onClick: () => {
@@ -2812,41 +2791,26 @@ function AppWorkspaceShell() {
           },
           {
             id: 'CONFIRMATION_REPORT',
-            label: 'گزارش تأییدیه',
+            label: '۳. تأییدیه و بازرس الگو',
             icon: ClipboardCheck,
-            isActive: studioSidebarTab === 'CONFIRMATION_REPORT',
+            isActive:
+              studioSidebarTab === 'CONFIRMATION_REPORT' ||
+              studioSidebarTab === 'PATTERN_INSPECTOR' ||
+              studioSidebarTab === 'FLAT_ANALYSIS' ||
+              studioSidebarTab === 'TRIANGLE_ANALYSIS' ||
+              studioSidebarTab === 'COMPLEX_ANALYSIS',
             onClick: () => {
               setStudioSidebarTab('CONFIRMATION_REPORT');
               studioDock.setIsCollapsed(false);
             }
           },
           {
-            id: 'PATTERN_INSPECTOR',
-            label: 'بازرس الگو',
-            icon: Layers,
-            isActive: studioSidebarTab === 'PATTERN_INSPECTOR',
-            onClick: () => {
-              setStudioSidebarTab('PATTERN_INSPECTOR');
-              studioDock.setIsCollapsed(false);
-            }
-          },
-          {
             id: 'ANGLE_TARGETS',
-            label: 'تارگت‌ها',
+            label: '۴. تارگت و برنامه ورود',
             icon: Crosshair,
             isActive: studioSidebarTab === 'ANGLE_TARGETS',
             onClick: () => {
               setStudioSidebarTab('ANGLE_TARGETS');
-              studioDock.setIsCollapsed(false);
-            }
-          },
-          {
-            id: 'TF_BOUNDARY',
-            label: 'تایم‌فریم‌ها',
-            icon: Compass,
-            isActive: studioSidebarTab === 'TF_BOUNDARY',
-            onClick: () => {
-              setStudioSidebarTab('TF_BOUNDARY');
               studioDock.setIsCollapsed(false);
             }
           }

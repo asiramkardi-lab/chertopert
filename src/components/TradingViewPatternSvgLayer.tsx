@@ -368,7 +368,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                 fill="#f8fafc"
                 fontSize="8.5"
                 fontWeight="700"
-                fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                fontFamily="var(--fei-font-sans)"
               >
                 {ann.ratioText}
               </text>
@@ -442,7 +442,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                     fill={isSelected ? '#020617' : '#f8fafc'}
                     fontSize={isCompactChart ? '8.5' : '9.5'}
                     fontWeight="800"
-                    fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                    fontFamily="var(--fei-font-sans)"
                   >
                     {c.label}
                   </text>
@@ -608,7 +608,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                   fill="#020617"
                   fontSize="9.5"
                   fontWeight="800"
-                  fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                  fontFamily="var(--fei-font-sans)"
                 >
                   {labelStr}
                 </text>
@@ -654,7 +654,7 @@ export const TradingViewPatternSvgLayer: React.FC<TradingViewPatternSvgLayerProp
                   fill="#e2e8f0"
                   fontSize="8.8"
                   fontWeight="700"
-                  fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                  fontFamily="var(--fei-font-sans)"
                 >
                   {textParts}
                 </text>

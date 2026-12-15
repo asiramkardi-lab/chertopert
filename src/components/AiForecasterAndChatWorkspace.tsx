@@ -363,7 +363,7 @@ const SafeFormattedText: React.FC<{ text: string }> = ({ text }) => {
           return (
             <h4
               key={idx}
-              className="pt-2 text-[14px] font-bold tracking-tight text-slate-950 dark:text-white"
+              className="pt-2 text-[14px] font-bold text-slate-950 dark:text-white"
             >
               {renderInlineTokens(heading)}
             </h4>
@@ -1018,161 +1018,183 @@ export const AiForecasterAndChatWorkspace: React.FC<AiForecasterAndChatWorkspace
          ═══════════════════════════════════════════════════════════════════════ */}
       <header className="shrink-0 z-20 border-b border-slate-200/80 bg-white/95 px-3 py-2 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0B1120]/95 sm:px-4 lg:px-6">
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          {/* Right (RTL Start): Active Symbol Context (opens Global 4-Market Explorer) & Live Price */}
-          <div className="flex items-center gap-3">
-            <div ref={symbolMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenGlobalSymbolExplorer) {
-                    onOpenGlobalSymbolExplorer();
-                  } else {
-                    setIsSymbolMenuOpen(v => !v);
-                  }
-                }}
-                title="تغییر سراسری بازار و نماد (بورس ایران، فارکس، کریپتو و طلا)"
-                className="group flex items-center gap-2.5 rounded-xl border border-slate-200/90 bg-slate-50/80 px-2.5 sm:px-3 py-1.5 text-right transition-all hover:border-indigo-400/70 hover:bg-white dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-500/60 dark:hover:bg-slate-800/90"
-              >
-                <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
-                  <Compass className="h-4 w-4" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span dir="ltr" className="font-mono text-xs sm:text-sm font-bold tracking-tight text-slate-950 dark:text-white">
-                      {targetAsset.symbol}
-                    </span>
-                    <span className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      {formatMarketLabel(targetAsset.marketType)}
-                    </span>
+          {/* Right (RTL Start): Quiet AI Context (global symbol bar lives directly above in App) or standalone fallback picker */}
+          {!onOpenGlobalSymbolExplorer ? (
+            <div className="flex items-center gap-3">
+              <div ref={symbolMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsSymbolMenuOpen(v => !v)}
+                  title="انتخاب نماد"
+                  className="group flex items-center gap-2.5 rounded-xl border border-slate-200/90 bg-slate-50/80 px-2.5 sm:px-3 py-1.5 text-right transition-all hover:border-indigo-400/70 hover:bg-white dark:border-slate-800 dark:bg-slate-900/70 dark:hover:border-indigo-500/60 dark:hover:bg-slate-800/90"
+                >
+                  <div className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                    <Compass className="h-4 w-4" />
                   </div>
-                  <div className="hidden sm:block truncate text-[11px] text-slate-500 dark:text-slate-400 max-w-[170px]">
-                    {targetAsset.name}
-                  </div>
-                </div>
-                <ChevronDown
-                  className={`h-4 w-4 text-slate-400 transition-transform ${!onOpenGlobalSymbolExplorer && isSymbolMenuOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-
-              {/* Fallback Symbol Popover (used only in standalone mode without global explorer) */}
-              {!onOpenGlobalSymbolExplorer && isSymbolMenuOpen && (
-                <div className="absolute right-0 top-full z-40 mt-2 w-[320px] sm:w-[360px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 dark:border-slate-700/80 dark:bg-[#0F172A] dark:shadow-black/50">
-                  <div className="border-b border-slate-100 p-3 dark:border-slate-800">
-                    <div className="relative flex items-center">
-                      <Search className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400" />
-                      <input
-                        type="text"
-                        autoFocus
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                        placeholder="جستجوی نماد (BTC، XAUUSD، شپنا، فولاد...)"
-                        className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-9 pl-8 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-slate-900"
-                      />
-                      {isSearching ? (
-                        <Loader2 className="absolute left-2.5 h-3.5 w-3.5 animate-spin text-indigo-500" />
-                      ) : searchQuery ? (
-                        <button
-                          type="button"
-                          onClick={() => setSearchQuery('')}
-                          className="absolute left-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span dir="ltr" className="font-mono text-xs sm:text-sm font-bold tracking-tight text-slate-950 dark:text-white">
+                        {targetAsset.symbol}
+                      </span>
+                      <span className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {formatMarketLabel(targetAsset.marketType)}
+                      </span>
+                    </div>
+                    <div className="hidden sm:block truncate text-[11px] text-slate-500 dark:text-slate-400 max-w-[170px]">
+                      {targetAsset.name}
                     </div>
                   </div>
+                  <ChevronDown
+                    className={`h-4 w-4 text-slate-400 transition-transform ${isSymbolMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
 
-                  {/* Live search results or quick symbols */}
-                  <div className="max-h-72 overflow-y-auto p-2">
-                    {searchQuery.trim() ? (
-                      searchHits.length > 0 ? (
-                        <div className="space-y-0.5">
-                          {searchHits.map(hit => (
-                            <button
-                              key={`${hit.assetId}-${hit.symbol}`}
-                              type="button"
-                              onClick={() => handleSelectAsset(hit)}
-                              className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-right transition hover:bg-slate-100 dark:hover:bg-slate-800/80"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                                  {hit.symbol}
-                                </div>
-                                <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                                  {hit.name}
-                                </div>
-                              </div>
-                              <span className="shrink-0 text-[10.5px] font-medium text-indigo-600 dark:text-indigo-400">
-                                {formatMarketLabel(hit.marketType)}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : !isSearching ? (
-                        <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                          نمادی با این عبارت پیدا نشد.
-                        </div>
-                      ) : null
-                    ) : (
-                      <div>
-                        <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                          نمادهای پرکاربرد
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5 p-1">
-                          {quickPresetAssets.map(asset => {
-                            const active = asset.id === targetAsset.assetId;
-                            return (
+                {isSymbolMenuOpen && (
+                  <div className="absolute right-0 top-full z-40 mt-2 w-[320px] sm:w-[360px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 dark:border-slate-700/80 dark:bg-[#0F172A] dark:shadow-black/50">
+                    <div className="border-b border-slate-100 p-3 dark:border-slate-800">
+                      <div className="relative flex items-center">
+                        <Search className="pointer-events-none absolute right-3 h-4 w-4 text-slate-400" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={searchQuery}
+                          onChange={e => setSearchQuery(e.target.value)}
+                          placeholder="جستجوی نماد (BTC، XAUUSD، شپنا، فولاد...)"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-9 pl-8 text-xs text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-slate-900"
+                        />
+                        {isSearching ? (
+                          <Loader2 className="absolute left-2.5 h-3.5 w-3.5 animate-spin text-indigo-500" />
+                        ) : searchQuery ? (
+                          <button
+                            type="button"
+                            onClick={() => setSearchQuery('')}
+                            className="absolute left-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="max-h-72 overflow-y-auto p-2">
+                      {searchQuery.trim() ? (
+                        searchHits.length > 0 ? (
+                          <div className="space-y-0.5">
+                            {searchHits.map(hit => (
                               <button
-                                key={asset.id}
+                                key={`${hit.assetId}-${hit.symbol}`}
                                 type="button"
-                                onClick={() =>
-                                  handleSelectAsset({
-                                    assetId: asset.id,
-                                    symbol: asset.symbol,
-                                    name: asset.name,
-                                    marketType: asset.marketType
-                                  })
-                                }
-                                className={`flex flex-col items-start rounded-xl border px-3 py-2 text-right transition ${
-                                  active
-                                    ? 'border-indigo-500/60 bg-indigo-50/80 dark:border-indigo-500/50 dark:bg-indigo-500/15'
-                                    : 'border-slate-200/70 bg-slate-50/50 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700 dark:hover:bg-slate-800/85'
-                                }`}
+                                onClick={() => handleSelectAsset(hit)}
+                                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-right transition hover:bg-slate-100 dark:hover:bg-slate-800/80"
                               >
-                                <span dir="ltr" className="font-mono text-xs font-bold text-slate-900 dark:text-white">
-                                  {asset.symbol}
-                                </span>
-                                <span className="truncate text-[10.5px] text-slate-500 dark:text-slate-400 w-full">
-                                  {asset.name}
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                                    {hit.symbol}
+                                  </div>
+                                  <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                                    {hit.name}
+                                  </div>
+                                </div>
+                                <span className="shrink-0 text-[10.5px] font-medium text-indigo-600 dark:text-indigo-400">
+                                  {formatMarketLabel(hit.marketType)}
                                 </span>
                               </button>
-                            );
-                          })}
+                            ))}
+                          </div>
+                        ) : !isSearching ? (
+                          <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                            نمادی با این عبارت پیدا نشد.
+                          </div>
+                        ) : null
+                      ) : (
+                        <div>
+                          <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                            نمادهای پرکاربرد
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5 p-1">
+                            {quickPresetAssets.map(asset => {
+                              const active = asset.id === targetAsset.assetId;
+                              return (
+                                <button
+                                  key={asset.id}
+                                  type="button"
+                                  onClick={() =>
+                                    handleSelectAsset({
+                                      assetId: asset.id,
+                                      symbol: asset.symbol,
+                                      name: asset.name,
+                                      marketType: asset.marketType
+                                    })
+                                  }
+                                  className={`flex flex-col items-start rounded-xl border px-3 py-2 text-right transition ${
+                                    active
+                                      ? 'border-indigo-500/60 bg-indigo-50/80 dark:border-indigo-500/50 dark:bg-indigo-500/15'
+                                      : 'border-slate-200/70 bg-slate-50/50 hover:border-slate-300 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700 dark:hover:bg-slate-800/85'
+                                  }`}
+                                >
+                                  <span dir="ltr" className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+                                    {asset.symbol}
+                                  </span>
+                                  <span className="truncate text-[10.5px] text-slate-500 dark:text-slate-400 w-full">
+                                    {asset.name}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {displayPrice !== undefined && Number.isFinite(displayPrice) && (
+                <div className="hidden sm:flex flex-col border-r border-slate-200/80 pr-3 dark:border-slate-800">
+                  <span className="text-[10.5px] text-slate-400 dark:text-slate-500">قیمت لحظه‌ای</span>
+                  <div className="flex items-baseline gap-2">
+                    <span dir="ltr" className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-white">
+                      {formatPrice(displayPrice, targetAsset.marketType)}
+                    </span>
+                    {forecast?.sourceLabel && (
+                      <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
+                        {forecast.sourceLabel}
+                      </span>
                     )}
                   </div>
                 </div>
               )}
             </div>
-
-            {/* Live Price Display */}
-            {displayPrice !== undefined && Number.isFinite(displayPrice) && (
-              <div className="hidden sm:flex flex-col border-r border-slate-200/80 pr-3 dark:border-slate-800">
-                <span className="text-[10.5px] text-slate-400 dark:text-slate-500">قیمت لحظه‌ای</span>
-                <div className="flex items-baseline gap-2">
-                  <span dir="ltr" className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-white">
-                    {formatPrice(displayPrice, targetAsset.marketType)}
-                  </span>
-                  {forecast?.sourceLabel && (
-                    <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
-                      {forecast.sourceLabel}
-                    </span>
-                  )}
-                </div>
+          ) : (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                <Sparkles className="h-4 w-4" />
               </div>
-            )}
-          </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                <span className="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                  پیش‌بین و چت‌بات الیوت
+                </span>
+                {forecast ? (
+                  <>
+                    <span className="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
+                    <span className="hidden sm:inline-flex items-center gap-1 text-[11.5px] font-semibold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
+                      <span>{forecast.consensus.overallSignalFa}</span>
+                      <span dir="ltr" className="font-mono tabular-nums text-[11px] opacity-85">
+                        ({forecast.consensus.alignmentPct}%)
+                      </span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="hidden md:inline text-slate-300 dark:text-slate-700">·</span>
+                    <span className="hidden md:inline text-[11.5px] text-slate-500 dark:text-slate-400 truncate">
+                      تحلیل ۶ تایم‌فریم و همگام با ویزارد
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Left (RTL End): Model Settings + Analyze CTA + Layout Focus */}
           <div className="flex items-center gap-2">
@@ -1181,21 +1203,22 @@ export const AiForecasterAndChatWorkspace: React.FC<AiForecasterAndChatWorkspace
               type="button"
               data-testid="open-ai-provider-settings-btn"
               onClick={handleOpenSettings}
-              className="flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:border-indigo-400/70 hover:text-indigo-700 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:border-indigo-500/60 dark:hover:text-indigo-300"
+              className="flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-medium text-slate-700 transition hover:border-indigo-400/70 hover:text-indigo-700 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:border-indigo-500/60 dark:hover:text-indigo-300 whitespace-nowrap shrink-0"
               title="تنظیمات پروایدر و مدل هوش مصنوعی (Google Gemini / OpenAI-Compatible)"
             >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  activeProviderMeta.ready ? 'bg-emerald-500' : 'bg-amber-500'
+              <Settings2
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  activeProviderMeta.ready
+                    ? 'text-indigo-600 dark:text-indigo-400'
+                    : 'text-amber-600 dark:text-amber-400'
                 }`}
               />
               <span className="hidden md:inline text-slate-500 dark:text-slate-400">
                 {activeProviderMeta.label}:
               </span>
-              <span dir="ltr" className="max-w-[130px] truncate font-mono text-[11.5px] font-semibold">
+              <span dir="ltr" className="max-w-[120px] sm:max-w-[140px] truncate font-mono text-[11px] font-semibold">
                 {activeProviderMeta.model}
               </span>
-              <Settings2 className="h-3.5 w-3.5 text-slate-400" />
             </button>
 
             {/* Primary Refresh / Run Forecast CTA */}
@@ -1340,15 +1363,15 @@ export const AiForecasterAndChatWorkspace: React.FC<AiForecasterAndChatWorkspace
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <span className={`inline-flex items-center gap-1.5 text-lg font-extrabold tracking-tight ${consensusTone.text}`}>
+                          <span className={`inline-flex items-center gap-1.5 text-lg font-extrabold ${consensusTone.text}`}>
                             {consensusTone.icon === 'UP' && <TrendingUp className="h-5 w-5" />}
                             {consensusTone.icon === 'DOWN' && <TrendingDown className="h-5 w-5" />}
                             {consensusTone.icon === 'NEUTRAL' && <Activity className="h-5 w-5" />}
                             {forecast.consensus.overallSignalFa}
                           </span>
                           <span className="text-xs text-slate-400 dark:text-slate-500">•</span>
-                          <span className="font-mono text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                            همگرایی {forecast.consensus.alignmentPct}%
+                          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            همگرایی <span dir="ltr" className="font-mono tabular-nums">{forecast.consensus.alignmentPct}%</span>
                           </span>
                           {forecast.consensus.bestEntryTimeframe && (
                             <>
@@ -2260,7 +2283,7 @@ export const AiForecasterAndChatWorkspace: React.FC<AiForecasterAndChatWorkspace
                     <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
                       <Sparkles className="h-5 w-5" />
                     </div>
-                    <h3 className="mt-3 text-[15px] font-bold tracking-tight text-slate-950 dark:text-white">
+                    <h3 className="mt-3 text-[15px] font-bold text-slate-950 dark:text-white">
                       دستیار موج‌شماری {targetAsset.symbol}
                     </h3>
                     <p className="mx-auto mt-1 max-w-sm text-xs leading-6 text-slate-500 dark:text-slate-400">

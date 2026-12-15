@@ -199,7 +199,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                       y={ly + 3}
                       fill={isDark ? '#64748b' : '#475569'}
                       fontSize="8.5"
-                      fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                      fontFamily="var(--fei-font-sans)"
                       textAnchor="middle"
                     >
                       {deg}°
@@ -259,7 +259,7 @@ export const AnglePenetrationWidget: React.FC<AnglePenetrationWidgetProps> = ({
                 fill={isDark ? '#ffffff' : '#0f172a'}
                 fontSize="11"
                 fontWeight="bold"
-                fontFamily="JetBrains Mono, Vazirmatn, monospace"
+                fontFamily="var(--fei-font-sans)"
               >
                 {activeDeg.toFixed(1)}°
               </text>

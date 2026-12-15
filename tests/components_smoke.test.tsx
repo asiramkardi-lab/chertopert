@@ -939,10 +939,8 @@ describe('Component SSR Smoke Tests & Edge Guards', () => {
       />
     );
     expect(htmlGlobalSymbolBar).toContain('global-market-symbol-bar');
-    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-TSE_IRAN');
-    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-FOREX');
-    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-CRYPTO');
-    expect(htmlGlobalSymbolBar).toContain('market-hub-btn-COMMODITY');
+    expect(htmlGlobalSymbolBar).toContain('global-symbol-trigger');
+    expect(htmlGlobalSymbolBar).not.toContain('global-market-hub-switcher');
     expect(htmlGlobalSymbolBar).toContain('94,250.50');
     expect(htmlGlobalSymbolBar).toContain('+2.45%');
   });
