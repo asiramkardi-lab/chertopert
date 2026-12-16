@@ -53,6 +53,7 @@
 | [`specs/05-export-import-and-snapshots.md`](./specs/05-export-import-and-snapshots.md) | خروجی/ورودی و رندر تصاویر | رندرر Canvas 2D با ابعاد `1440×810` و SVG Fallback، ساختار بسته ZIP و JSON نسخه ۲، تبدیل نسخه‌های قدیمی و Merge هوشمند، UX مدال Export/Import و Lightbox |
 | [`specs/06-backend-mcp-and-testing.md`](./specs/06-backend-mcp-and-testing.md) | بک‌اند، MCP و تست‌ها | مرجع هر ۲۴ روت Express، لیست کامل ۷۲ ابزار MCP، ۱۸ منبع، ۱۸ مهارت، اتصال Streamable HTTP/Stdio، OpenAPI/Swagger و فهرست ۳۸ مجموعه تست |
 | [`specs/07-components-and-shortcuts-catalog.md`](./specs/07-components-and-shortcuts-catalog.md) | کاتالوگ ۶۶ کامپوننت و میانبرها | فهرست کامل تمام ۶۶ فایل `src/components/` با وظیفه و تعاملات + جدول کامل میانبرهای صفحه‌کلید و رویدادهای سراسری |
+| [`specs/08-devops-docker-and-cicd.md`](./specs/08-devops-docker-and-cicd.md) | Docker، Compose و CI/CD | معماری ۶ مرحله‌ای `Dockerfile`، سرویس‌های امن `docker-compose.yml`، خط لوله GitHub Actions، اسکن Trivy/Hadolint و Dependabot |
 
 ---
 

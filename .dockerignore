@@ -1,0 +1,38 @@
+# Dependencies & build outputs
+node_modules
+dist
+dist-server
+server.mjs
+mcp-server.mjs
+coverage
+*.tsbuildinfo
+
+# Version control & CI/CD
+.git
+.gitignore
+.github
+.aistudio
+
+# Environment & secrets (never bake secrets into Docker layers)
+.env
+.env.*
+!.env.example
+
+# Documentation & tests (not needed in runtime image)
+sdd
+tests
+*.md
+!metadata.json
+
+# Docker & compose files
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# IDE & OS clutter
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*

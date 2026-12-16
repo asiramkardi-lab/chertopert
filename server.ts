@@ -864,9 +864,23 @@ async function startServer() {
     });
   }
 
-  app.listen(3000, '0.0.0.0', () => {
-    console.log('[FEI Studio Server] Listening on http://0.0.0.0:3000 (REST + MCP /mcp)');
+  const port = Number(process.env.PORT) || 3000;
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`[FEI Studio Server] Listening on http://0.0.0.0:${port} (REST + MCP /mcp)`);
   });
+
+  const gracefulShutdown = (signal: string) => {
+    console.log(`[FEI Studio Server] Received ${signal}, shutting down gracefully...`);
+    server.close(() => {
+      console.log('[FEI Studio Server] HTTP server closed.');
+      process.exit(0);
+    });
+    // Force exit if keep-alive connections hang beyond 8s
+    setTimeout(() => process.exit(1), 8_000).unref();
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 startServer().catch(err => {
