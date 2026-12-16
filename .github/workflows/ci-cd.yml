@@ -244,7 +244,7 @@ jobs:
 
       - name: Generate SLSA Build Provenance Attestation
         if: github.event_name != 'pull_request' && steps.build_push.outputs.digest != ''
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           subject-digest: ${{ steps.build_push.outputs.digest }}
