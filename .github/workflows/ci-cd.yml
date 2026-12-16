@@ -209,7 +209,7 @@ jobs:
           echo "All live container smoke checks passed."
 
       - name: Scan container image with Trivy (HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: fei-smoke:ci
           format: sarif
